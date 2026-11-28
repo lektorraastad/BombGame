@@ -161,6 +161,8 @@ The circle, the bomb, the spotlight and the text box don't change. Four small th
 ### 4.6 The out screen (`07-out.png`)
 This is what a knocked-out student sees when the game has no ghost mode. Today it is two lines of text.
 
+Ghost mode is the only choice for knocked-out students in the game today, so no student reaches this screen yet. It is the fallback, and it will be what students see if a setting without ghost mode is added later.
+
 - The student keeps the circle, live, exactly as the waiting screen shows it.
 - Under it: "You're out" and "Watch the rest of the game. You'll be back in the next one."
 - There is no text box.
