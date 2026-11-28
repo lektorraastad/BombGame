@@ -1,6 +1,6 @@
 # Wordfire: first impressions (batch 7)
 
-Status: written for Roy's approval, 2026-11-28. Not approved yet.
+Status: approved by Roy, 2026-11-28.
 
 Batch 7 is the first of two batches from Roy's request for design polish before the first classroom trial. It covers every student screen from joining to playing. Batch 8 will cover the end of the game: the top three and the fuse animation on both screens. Batch 8 gets its own design.
 
