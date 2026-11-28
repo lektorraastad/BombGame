@@ -95,6 +95,7 @@ The example is fixed. It is the same for every student and every theme. The bomb
 - The room code stays one real `<input id="code">`, laid over the four slots with its own text see-through. This is the technique the word box already uses (`wordTiles` in `render-player.js`). The ids `code`, `nick`, `joinbtn`, `joinform` and `joinerror` stay, because `player-page.js`, `session.js` and the end-to-end tests use them.
 - The page's markup may stay in `index.html` or move into a renderer. Left to the builder.
 - The reconnect case (a saved code and name) fills the slots and the plate as if typed.
+- **The theme:** the join page always shows the Workshop theme, as it does today. A browser only learns the room's theme after it has joined, and finding it out earlier would need new server work, which this batch avoids. Every screen after joining follows the room's theme. **(Claude's call)**
 - Under about 900 px wide the halves stack, the form first. **(Claude's call)**
 
 ### 4.3 The emoji page (`03-emoji-page.png`)
@@ -134,7 +135,8 @@ This is the lobby screen, and also the "you'll join the next game" screen.
 - The list of other players shows at most two rows, then "+ N more". **(Claude's call)**
 
 **Fitting the screen**
-- The page fits a school laptop (1366×768) with the browser's own bars, without scrolling. The circle shrinks to fit a shorter window.
+- The page fits a school laptop without scrolling. A 1366×768 screen leaves about 620 to 660 px of page once the browser's own bars are counted, so the target is a 1366×620 window as well as 1366×768. **(Claude's call)**
+- Everything on the page scales with the window's height, the left half as well as the circle. The mockup was drawn at 1366×700 and fills it, so the sizes in it are the largest, not fixed.
 - Under about 900 px wide the halves stack, you first, and the circle shrinks to the width. **(Claude's call)**
 
 ### 4.4 The playing screen (`05-playing.png`, with `04-playing-before.png` for comparison)
@@ -150,6 +152,7 @@ The circle, the bomb, the spotlight and the text box don't change. Four small th
 
 ### 4.5 The ghost screen (`06-ghost.png`)
 - **The message:** a dashed, muted "Ghost" label, like a knocked-out seat, then "You're out, but keep answering for ghost points". Today it is "YOU'RE OUT — keep playing as a ghost" in capitals.
+- **Whose turn:** the line "Thea's turn" that sits beside today's message goes, as in the mockup. The circle already shows whose turn it is, with the arrow and the coloured name plate. **(Claude's call: Roy approved the picture, but nobody pointed this out to him.)**
 - **The answer to your last word:** the same small label, "✓ +1 ghost point".
 - **Your ghost numbers:** two small rounded labels under the text box.
   - "Ghost points" and the number.
@@ -166,7 +169,7 @@ This is what a knocked-out student sees when the game has no ghost mode. Today i
 Roy chose this knowing it is a change from "watch the screen at the front".
 
 ### 4.7 The laptop's results (`08-results.png`)
-Two cards of the same size, side by side. **(Claude's call to include this in batch 7: Roy chose this picture, then chose the top three for batch 8. Batch 8 replaces the left card and keeps the right one. Including it now means the laptops have a finished ending in the meantime.)**
+Two cards of the same size, side by side. Build this as the last, separate piece of the batch, so it can be dropped without touching the rest. **(Claude's call to include this in batch 7: Roy chose this picture, then chose the top three for batch 8. Batch 8 replaces the left card and keeps the right one. Including it now means the laptops have a finished ending in the meantime.)**
 
 - **The winner's card:** a yellow banner with the trophy and "Winner", and a yellow edge. Inside, the winner's emoji and their name in letter tiles, with today's win moment. A shared win shows every winner, and the banner reads "Winners". With no winner the card's banner reads "Game over" and the card says "No winner this time". **(Claude's call for the last two.)**
 - **Your game card:** a banner in the tile colour with "Your game" and your emoji and name plate. Inside:
@@ -187,13 +190,13 @@ Nothing new moves on the playing, ghost or out screens. With reduced motion, eve
 
 ### 4.9 Colours and type
 - Every colour is one of the theme's named colours, or a mix of two of them. The new pairings need a line each in the themes' readability test: the tile ink on the spark colour (the join button, the lit bonus tiles, the award labels, the winner's banner), and the muted colour on the panel (the empty bonus tiles, the ghost labels).
-- In the Night fuse theme the spark colour is red, so the join button and the lit tiles are red there. That follows the theme and needs no special case. It is one more thing for Roy to look at on the projector.
+- In the Night fuse theme the spark colour is red, so the lit bonus tiles, the award labels and the winner's banner are red there. That follows the theme and needs no special case. It is one more thing for Roy to look at. The join button is not affected, because the join page is always Workshop (4.2).
 - Rubik for the logo, tiles, plates, headings, labels and numbers. Lexend for sentences and hints. No third typeface.
 
 ### 4.10 Documents
 - `docs/design-principles.md`: the "Joining", "Lobby" and "Student screens" paragraphs are rewritten to match, and principle 6 says where movement is now allowed.
 - `README.md`: wherever it describes what students see when they join.
-- `docs/screenshots/`: refreshed with `npm run screenshots`. The join page gets a picture in every theme, not only Workshop.
+- `docs/screenshots/`: refreshed with `npm run screenshots`. The join page keeps its one Workshop picture, because that is the only theme it shows.
 - `CLAUDE.md`: batch 7 added to "Where things are" and "What's next".
 
 ## 5. Checks
@@ -207,7 +210,7 @@ Nothing new moves on the playing, ghost or out screens. With reduced motion, eve
 **End to end**
 - Joining with the new form: typing, deleting and pasting a code; the reconnect case.
 - Picking an emoji, a taken emoji, and "Surprise me", across two students.
-- At 1366×768: the join page and the emoji page show without scrolling, and the playing screen still shows the circle and the text box without scrolling.
+- At 1366×768 and at 1366×620: the join page and the emoji page show without scrolling, and the playing, ghost and out screens show the circle, and the text box where there is one, without scrolling.
 - Today's end-to-end tests still pass, with their selectors updated where the markup changed.
 
 **By eye**
