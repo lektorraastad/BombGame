@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Wordfire</title>
+<link rel="stylesheet" href="/app/themes.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/mock/mock.css"><link rel="stylesheet" href="/mock/pick.css"><link rel="stylesheet" href="/mock/results.css">
+<style>
+  .pair { grid-template-columns: 530px 530px; gap: 40px; align-items: stretch; min-height: 0; margin-top: 60px; }
+  .c { background: var(--panel); border-radius: 22px; overflow: hidden; display: flex; flex-direction: column; border: 3px solid var(--tile-edge); }
+  .c.win { border-color: var(--spark); }
+  .band { height: 80px; padding: 0 26px 5px; display: flex; align-items: center; gap: 12px; font-family: var(--font-display); font-weight: 800; font-size: 30px; line-height: 1.1;
+    background: var(--tile); color: var(--tile-ink); box-shadow: inset 0 -6px 0 var(--tile-edge); }
+  .win .band { background: var(--spark); justify-content: center; box-shadow: inset 0 -6px 0 color-mix(in srgb, var(--spark) 68%, var(--tile-ink)); }
+  .band .trophy { width: 36px; height: 36px; filter: brightness(0) saturate(100%) invert(11%) sepia(24%) saturate(1200%) hue-rotate(350deg); }
+  .band .who2 { margin-left: auto; } .band .who2 .avatar { width: 46px; height: 46px; }
+  .band .who2 .plate { box-shadow: 0 2px 5px color-mix(in srgb, var(--tile-ink) 40%, transparent); }
+  .win .winner { flex: 1; justify-content: center; gap: 6px; padding: 20px; background: radial-gradient(ellipse 64% 58% at 50% 44%, var(--stage-light), transparent 82%); }
+  .winner .avatar.big { width: 204px; height: 204px; margin-bottom: 10px; }
+  .winner .tiles { font-size: 62px; }
+  .body { padding: 22px 26px 26px; display: grid; gap: 18px; align-content: space-between; flex: 1; }
+  .stat { border: 2px solid color-mix(in srgb, var(--muted) 22%, transparent); }
+  .award .star { font-size: 18px; }
+  .next { margin-top: 26px; }
+</style></head><body class="mock">
+<script type="module">
+  import { top, me, STATS, AWARDS, avatarImg, trophyImg, tiles } from "/mock/results.js";
+  document.body.innerHTML = `<div class="wrap">${top()}<div class="pair">
+    <section class="c win"><div class="band">${trophyImg()}Winner</div><div class="winner">${avatarImg(33, "big")}${tiles("Ingrid")}</div></section>
+    <section class="c"><div class="band">Your game${me()}</div><div class="body"><div class="stats">${STATS}</div>
+      <div class="row"><span class="k">Your longest</span>${tiles("additional")}</div><div class="row"><span class="k">Your rarest</span>${tiles("deceptive")}</div>
+      <div class="row"><span class="k">Your awards</span><div class="awards">${AWARDS}</div></div></div></section>
+  </div><p class="next">Game over. Waiting for the next game…</p></div>`;
+</script></body></html>

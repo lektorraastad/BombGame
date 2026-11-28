@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Wordfire</title>
+<link rel="stylesheet" href="/app/themes.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/mock/game.css">
+</head><body class="mock">
+<script type="module">
+  import { gameView, mount, letterRow, avatarImg } from "/mock/game.js";
+  const view = gameView(), page = mount(view, { lastResult: { ok: true } });
+  page.querySelector(".corner").outerHTML = `<div class="m-me"><span class="lives">❤❤❤</span><span class="sc">Score <b>4</b></span></div>`;
+  page.querySelector(".status").innerHTML = `<span class="m-turn">${avatarImg(6)}Thea's turn</span><span class="hint">You can answer silently for points</span>`;
+  page.querySelector(".result").outerHTML = `<div class="m-result">✓ +1 point</div>`;
+  page.querySelector(".letters").outerHTML = letterRow(view.me.bonusLeft);
+</script></body></html>

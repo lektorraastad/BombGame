@@ -1,0 +1,9 @@
+/* The open circle, tidied (open-2 to open-5). */
+.wheel::before { content: ""; position: absolute; inset: -20px; border-radius: 50%; background: radial-gradient(circle, var(--stage-light) 24%, transparent 70%); }
+.wheel .tok { width: 54px; margin: -27px 0 0 -27px; }
+.wheel .tok.mine { width: 66px; margin: -33px 0 0 -33px; z-index: 2; }
+.wheel .tok.taken .avatar { opacity: 0.22; }
+.wheel .tok.taken::after { border-top-width: 2px; opacity: 0.8; }
+.wheel .hub .bomb { --bomb-size: 144px; }
+.you h1 { margin-top: 24px; }
+.side .count { color: var(--muted); font-size: 18px; margin: 26px 0 0; }

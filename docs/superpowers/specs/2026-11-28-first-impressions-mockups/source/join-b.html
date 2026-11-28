@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Wordfire</title>
+<link rel="stylesheet" href="/app/themes.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/mock/mock.css">
+<style id="bombcss"></style>
+<style>
+  body.mock { display: grid; grid-template-columns: 1fr 1fr; align-items: center; padding: 0 7vw; column-gap: 5vw; }
+  .b-show { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; }
+  .b-show::before { content: ""; position: absolute; inset: -120px -160px; background: radial-gradient(ellipse 46% 50% at 50% 52%, var(--stage-light), transparent); z-index: -1; }
+  .b-show .logo { height: 64px; margin-bottom: 52px; }
+  .b-bomb { --bomb-size: 240px; margin-bottom: 0; }
+  .b-bomb .p-prompt { font-size: 19cqw; }
+  .b-bomb .p-ask { font-size: 5.5cqw; }
+  .b-word { font-size: 44px; margin: 10px 0 28px; }
+  .b-line { font-size: 22px; margin: 0; max-width: 21em; }
+  .b-form { position: relative; width: 100%; max-width: 480px; justify-self: start; }
+</style></head>
+<body class="mock">
+<div class="b-show">
+  <div id="logo"></div>
+  <div class="b-bomb" id="bomb"></div>
+  <div class="b-word" id="word"></div>
+  <p class="b-line">Type a word with the bomb's letters in it, before it goes off.</p>
+</div>
+<div class="b-form"><div class="m-card" id="form"></div></div>
+<script type="module">
+  import { renderLogo } from "/app/logo.js";
+  import { renderBomb, BOMB_CSS } from "/app/bomb.js";
+  import { tiles, matchedTiles } from "/app/tiles.js";
+  import { form, filled } from "/mock/form.js";
+  document.getElementById("bombcss").textContent = BOMB_CSS;
+  document.getElementById("logo").innerHTML = renderLogo("large");
+  document.getElementById("bomb").innerHTML = renderBomb(
+    { lit: true, arrow: null, countdownMs: null, fuse: null, explosion: null, tension: null },
+    `<div class="p-ask">CONTAINS</div><div class="p-prompt">${tiles("OR")}</div>`);
+  document.getElementById("word").innerHTML = matchedTiles("word", { text: "or", type: "contains" });
+  document.getElementById("form").innerHTML = form(filled);
+</script>
+</body></html>

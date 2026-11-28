@@ -1,0 +1,25 @@
+/* Shared by the five emoji-page mockups. */
+body.mock { padding: 18px 40px 0; }
+.wrap { max-width: 1240px; margin: 0 auto; }
+.top { margin-bottom: 18px; }
+.cols { display: grid; grid-template-columns: 340px 1fr; gap: 36px; align-items: center; min-height: 500px; }
+.you { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.you::before { content: ""; position: absolute; inset: -40px -60px; background: radial-gradient(ellipse 50% 46% at 50% 40%, var(--stage-light), transparent); z-index: -1; }
+.you .avatar { width: 168px; height: 168px; }
+.plate { font-family: var(--font-display); font-weight: 800; font-size: 40px; line-height: 1.05; background: var(--plate); color: var(--plate-ink);
+  border-radius: 999px; padding: 4px 22px 7px; margin-top: 8px; box-shadow: 0 3px 9px color-mix(in srgb, var(--stage) 60%, black); display: inline-block; }
+.you .cap { color: var(--muted); font-size: 17px; margin: 14px 0 0; }
+.you h1 { font-size: 30px; margin: 34px 0 4px; }
+.you .wait { font-size: 19px; margin: 0; }
+.m-card { padding: 22px 26px 26px; }
+.m-card h2, h2.pickhead { font-size: 26px; margin: 0 0 14px; }
+.tok { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; border-radius: 50%; position: relative; }
+.tok .avatar { width: 74%; height: 74%; }
+.tok.mine { background: var(--plate); box-shadow: 0 0 0 4px var(--spark); }
+.tok.taken .avatar { opacity: 0.28; filter: grayscale(1); }
+.tok.taken::after { content: ""; position: absolute; left: 18%; right: 18%; top: 50%; border-top: 3px solid var(--muted); transform: rotate(-45deg); }
+.inroom { margin-top: 26px; display: flex; align-items: center; gap: 14px; }
+.inroom b { font-family: var(--font-display); font-weight: 800; font-size: 20px; white-space: nowrap; }
+.names { margin: 0; }
+.names li { background: var(--plate); color: var(--plate-ink); border: 0; padding: 3px 14px 4px 8px; font-size: 18px; white-space: nowrap;
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--stage) 60%, black); }
