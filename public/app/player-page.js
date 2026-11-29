@@ -3,11 +3,16 @@ import { createConnection } from "./net.js";
 import { createCountdown, URGENT_MS } from "./countdown.js";
 import { renderPlayer, reasonText, wordTiles } from "./render-player.js";
 import { themeOf } from "./theme.js";
-import { BOMB_CSS } from "./bomb.js";
+import { BOMB_CSS, ARROW_SWING_MS } from "./bomb.js";
+import { AVATARS } from "./avatars.js";
+import { seatOf } from "./emoji-ring.js";
+import { isMe } from "./render-lobby.js";
 import { createMotion } from "./motion.js";
 import { initialJoin, saveJoin, clearJoin, terminalError, joinStatusText, submitOutcome, rememberKick, wasKicked, KICKED_TEXT } from "./session.js";
 
 const TYPING_GAP_MS = 100; // at most 10 typing messages a second
+/** How long the large emoji on the emoji page pops when it changes (within the arrow's swing). */
+const POP_MS = 400;
 
 /** @param {string} id */
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -40,6 +45,54 @@ let joined = false;
 /** @type {ReturnType<typeof createConnection> | null} */ let conn = null;
 const countdown = createCountdown(() => Date.now());
 const motion = createMotion(() => Date.now());
+
+/** The player's own emoji in the last view (undefined before the first view). @type {unknown} */
+let myAvatar;
+/** The emoji page's arrow swinging to a new own emoji, and when it started. @type {{ from: number, to: number, at: number } | null} */
+let pickSwing = null;
+
+/**
+ * Notes a change of the player's own emoji. The first view never swings (nor one from or to an
+ * emoji with no seat); otherwise the arrow swings from the old seat to the new the short way
+ * round, as the game's arrow does (motion.js), and the screen is redrawn on animation frames
+ * until the swing has finished.
+ * @param {any} v
+ */
+function noteAvatar(v) {
+  const avatar = v.me?.avatar;
+  const before = myAvatar;
+  myAvatar = avatar;
+  if (before === undefined || avatar === before) return;
+  const from = seatOf(/** @type {number} */ (before));
+  const to = seatOf(avatar);
+  if (!from || !to) {
+    pickSwing = null;
+    return;
+  }
+  const d = (((to.angle - from.angle) % 360) + 360) % 360; // 0 to 359.9…, clockwise
+  const turn = d > 180 ? d - 360 : d; // -179.9… to 180: half a turn goes clockwise
+  const swinging = pickSwing !== null;
+  pickSwing = { from: to.angle - turn, to: to.angle, at: Date.now() };
+  if (!swinging) requestAnimationFrame(swingFrame);
+}
+
+/** One frame of the emoji page's swing: draw, and again next frame until it has finished. */
+function swingFrame() {
+  if (!pickSwing) return;
+  draw();
+  if (pickSwing) requestAnimationFrame(swingFrame);
+}
+
+/** The arrow's swing for this draw, or null (still) once ARROW_SWING_MS has passed. */
+function currentPick() {
+  if (!pickSwing) return null;
+  const elapsedMs = Date.now() - pickSwing.at;
+  if (elapsedMs >= ARROW_SWING_MS) {
+    pickSwing = null;
+    return null;
+  }
+  return { from: pickSwing.from, to: pickSwing.to, elapsedMs };
+}
 
 /** @param {string} text */
 function joinError(text) {
@@ -93,6 +146,7 @@ function onMessage(msg) {
     document.documentElement.dataset.theme = themeOf(view);
     countdown.update(view);
     motion.view(view);
+    noteAvatar(view);
     const text = view.prompt ? view.prompt.text : "";
     if (text !== lastPromptText) lastResult = undefined;
     lastPromptText = text;
@@ -204,11 +258,13 @@ function draw(again = true) {
   // For a moment after the last explosion the circle stays up (motion.heldView), then the results show.
   const shown = motion.heldView(view);
   const countdownMs = countdown.remainingMs();
+  const pick = currentPick();
   const bomb = motion.bombState(countdownMs, shown.phase === "playing" && !shown.paused);
   const html = renderPlayer(shown, {
     countdownMs, lastResult, status, bomb, ringAspect,
     word: motion.word(), refused: motion.refused(), hearts: motion.hearts(), sparks: motion.sparks(), win: motion.win(),
     examples: motion.examplesShown(shown) ? shown.examples : null,
+    pick,
   });
   // Kept as it is when it can be, the text box keeps its text, cursor, focus and any half-typed accent.
   if (!old || !replaceAround(root, html, old)) {
@@ -223,6 +279,12 @@ function draw(again = true) {
     } else if (pickFocus !== undefined) {
       /** @type {HTMLElement | null} */ (root.querySelector(`button[data-avatar="${Number(pickFocus)}"]`))?.focus();
     }
+  }
+  // The large emoji pops when it changes: picked up where it is on each draw of the swing.
+  const big = /** @type {HTMLElement | null} */ (root.querySelector("main.lobby .you .avatar.big"));
+  if (big && pick && pick.elapsedMs < POP_MS) {
+    big.classList.add("pop");
+    big.style.animationDelay = `-${Math.round(pick.elapsedMs)}ms`;
   }
   // A new screen or window size can change the oval's shape: then draw once more with the real one.
   const ring = root.querySelector(".arena .circle")?.getBoundingClientRect();
@@ -240,11 +302,23 @@ new ResizeObserver(() => draw()).observe($("game"));
 // release of a click, the button under the pointer is the new one.
 $("game").addEventListener("click", (ev) => {
   const at = ev.detail > 0 ? document.elementFromPoint(ev.clientX, ev.clientY) : null;
-  const hit = ev.target instanceof Element ? ev.target.closest("button[data-avatar]") : null;
-  const btn = /** @type {HTMLButtonElement | null} */ (hit ?? at?.closest("button[data-avatar]") ?? null);
+  /** @param {string} sel */
+  const find = (sel) => (ev.target instanceof Element ? ev.target.closest(sel) : null) ?? at?.closest(sel) ?? null;
+  if (find("#surprise")) return surprise();
+  const btn = /** @type {HTMLButtonElement | null} */ (find("button[data-avatar]"));
   if (!btn || btn.disabled || !$("game").contains(btn)) return;
   conn?.send({ t: "avatar", avatar: Number(btn.dataset.avatar) });
 });
+
+/** Surprise me: one emoji at random among those neither mine nor another player's. None free: nothing. */
+function surprise() {
+  if (!view) return;
+  const players = Array.isArray(view.players) ? view.players : [];
+  const used = new Set([view.me?.avatar, ...players.filter((/** @type {any} */ p) => !isMe(view, p)).map((/** @type {any} */ p) => p.avatar)]);
+  const free = AVATARS.map((_, i) => i).filter((i) => !used.has(i));
+  if (free.length === 0) return;
+  conn?.send({ t: "avatar", avatar: free[Math.floor(Math.random() * free.length)] });
+}
 
 // The text box is replaced on every view, so listen on the container.
 let lastTypingAt = 0;

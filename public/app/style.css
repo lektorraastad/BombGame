@@ -98,34 +98,100 @@ button:disabled { cursor: default; }
 .projector .logo-small { position: absolute; top: 2vh; left: 3vw; height: 3.4vh; z-index: 1; }
 .logo-large { height: 9vh; }
 .gamepage main h1 { font-size: 34px; margin: 12px 0; }
-.names { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.names li {
-  background: var(--panel); border: 3px solid var(--muted); border-radius: 999px; padding: 6px 14px;
-  font-family: var(--font-display); font-weight: 800;
-}
 .big { font-size: 26px; }
 
-/* Emoji avatars (avatars.js): a picture beside each name, and the picker on student screens. */
+/* Emoji avatars (avatars.js): a picture beside each name. */
 .avatar { display: inline-block; width: 1.4em; height: 1.4em; flex: none; vertical-align: middle; }
-.names li { display: inline-flex; align-items: center; gap: 0.35em; }
 .ctl td.name .avatar { width: 24px; height: 24px; margin-right: 2px; }
-.picker { margin: 14px 0 0; }
-.picker h2 { font-size: 22px; margin: 0 0 8px; }
-.picker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: 8px; }
-.picker button {
-  position: relative; margin: 0; padding: 5px; aspect-ratio: 1; display: flex; align-items: center; justify-content: center;
-  border-width: 3px; border-radius: 10px; box-shadow: inset 0 -4px 0 var(--tile-edge);
+
+/* ---- The emoji page (render-lobby.js): the lobby and the "you'll join the next game" screen ----
+   Two halves centred as a pair: you on the left, the circle of 60 emoji round the bomb on the
+   right. Everything scales with the window's height (the mockup's sizes, drawn at 1366x700, are
+   the largest), so the page fits 1366x768 and 1366x620 without scrolling. Under 900px wide the
+   halves stack, you first, and the page may scroll. */
+/* overflow-x: the soft lights reach past the halves; never a sideways scroll on a phone. */
+.gamepage:has(> main.lobby) { max-width: 1240px; padding: 14px 16px 10px; overflow-x: clip; }
+main.lobby {
+  display: grid; grid-template-columns: minmax(0, 500px) min(600px, 100vh - 110px, 55vw);
+  justify-content: center; align-items: center; gap: 0 clamp(24px, 6vw, 84px);
 }
-.picker button .avatar { width: 100%; height: 100%; }
-/* Mine: pressed, ringed in the highlight colour. */
-.picker button[aria-pressed="true"] { border-color: var(--tile-ink); box-shadow: 0 0 0 4px var(--spark); }
-.picker button:focus-visible { outline-color: var(--names); }
-/* Taken by someone else: faded, grey, a dashed edge and struck through, so not by colour alone. */
-.picker button.taken { background: transparent; border: 3px dashed var(--muted); box-shadow: none; }
-.picker button.taken .avatar { opacity: 0.35; filter: grayscale(1); }
-.picker button.taken::after {
-  content: ""; position: absolute; left: 8%; right: 8%; top: 50%; border-top: 3px solid var(--muted); transform: rotate(-45deg);
+main.lobby > .banner { grid-column: 1 / -1; }
+
+/* You: three groups (you, what to do, who is here) with the same space between them. */
+.you { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; }
+.you::before {
+  content: ""; position: absolute; z-index: -1; inset: clamp(-50px, -6vh, -30px) -40px auto; height: clamp(230px, 47vh, 330px);
+  background: radial-gradient(ellipse 50% 50% at 50% 46%, var(--stage-light), transparent);
 }
+.you .avatar.big { width: clamp(96px, 21vh, 148px); height: clamp(96px, 21vh, 148px); }
+.you-plate {
+  font-family: var(--font-display); font-weight: 800; font-size: clamp(26px, 5.7vh, 40px); line-height: 1.05;
+  background: var(--plate); color: var(--plate-ink); border-radius: 999px; padding: 0.1em 0.55em 0.17em; margin-top: 4px;
+  box-shadow: 0 3px 9px color-mix(in srgb, var(--stage) 60%, black); max-width: 100%; overflow-wrap: anywhere;
+}
+.you-word { font-size: clamp(19px, 3.9vh, 27px); margin-top: clamp(8px, 2vh, 14px); }
+.you-cap { color: var(--muted); font-size: clamp(13px, 2.3vh, 16px); margin: clamp(6px, 1.7vh, 12px) 0 0; }
+.gamepage main.lobby h1 { font-size: clamp(22px, 4.6vh, 32px); margin: clamp(14px, 4.3vh, 30px) 0 4px; }
+.you-line { font-size: clamp(15px, 2.7vh, 19px); margin: 0; }
+.surprise {
+  width: auto; margin: clamp(8px, 2.3vh, 16px) 0 0; padding: 0.33em 1.05em 0.52em 0.86em; font-size: clamp(17px, 3vh, 21px);
+  border-width: 3px; border-radius: 12px; display: inline-flex; align-items: center; gap: 0.48em;
+}
+.surprise .avatar { width: 1.24em; height: 1.24em; }
+main.lobby .result { min-height: 0; margin: clamp(4px, 1vh, 8px) 0 0; font-size: clamp(15px, 2.6vh, 18px); }
+main.lobby .result:empty { display: none; }
+.room-count { color: var(--muted); font-weight: 600; font-size: clamp(15px, 2.6vh, 18px); margin: clamp(14px, 4.3vh, 30px) 0 0; }
+.names { list-style: none; padding: 0; margin: clamp(6px, 1.4vh, 10px) 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 500px; }
+.names li {
+  display: inline-flex; align-items: center; gap: 0.35em; white-space: nowrap;
+  font-family: var(--font-display); font-weight: 800; font-size: clamp(12px, 2vh, 13px);
+  background: var(--plate); color: var(--plate-ink); border-radius: 999px; padding: 0.2em 0.7em 0.27em 0.42em;
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--stage) 60%, black);
+}
+.names li.more { padding-left: 0.7em; }
+/* Your emoji pops once when it changes; player-page.js keys it to the change. */
+@media (prefers-reduced-motion: no-preference) {
+  .you .avatar.big.pop { animation: you-pop 400ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+  @keyframes you-pop { from { transform: scale(0.6); } to { transform: scale(1); } }
+}
+
+/* The circle: a square box with the 60 emoji at their places (emoji-ring.js, in % of the box) and
+   the bomb in the middle (the box's one child in the flow, so the grid centres it), a soft light
+   behind it all. Sizes inside are in cqw of the box. */
+.picker { width: 100%; min-width: 0; }
+.ring {
+  position: relative; isolation: isolate; width: min(600px, 100vh - 110px, 100%); aspect-ratio: 1; margin: 0 auto;
+  container-type: size; border-radius: 50%; display: grid; place-items: center; --bomb-size: 24cqw;
+}
+.ring::before {
+  content: ""; position: absolute; z-index: -1; inset: -7%; border-radius: 50%;
+  background: radial-gradient(circle, var(--stage-light) 30%, transparent 70%);
+}
+/* Each emoji is a real button, with no plate, border or shadow. */
+.ring .pick {
+  position: absolute; width: 9.3cqw; height: 9.3cqw; margin: -4.65cqw 0 0 -4.65cqw; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 50%; background: none; box-shadow: none;
+}
+.ring .pick .avatar { width: 74%; height: 74%; }
+.ring .pick:active:not(:disabled):not([aria-pressed="true"]) { box-shadow: none; }
+.ring .pick:focus-visible { outline-color: var(--names); }
+/* Mine: a little larger, on a plate disc ringed in spark, with a soft shadow. */
+.ring .pick[aria-pressed="true"] {
+  width: 11.3cqw; height: 11.3cqw; margin: -5.65cqw 0 0 -5.65cqw; z-index: 2; background: var(--plate);
+  box-shadow: 0 0 0 4px var(--spark), 0 5px 12px 4px color-mix(in srgb, var(--stage) 55%, black);
+}
+/* Taken by someone else: faint, grey and struck through, so not by colour alone. */
+.ring .pick.taken .avatar { opacity: 0.2; filter: grayscale(1); }
+.ring .pick.taken::after {
+  content: ""; position: absolute; left: 18%; right: 18%; top: 50%; border-top: 2px solid var(--muted); opacity: 0.8; transform: rotate(-45deg);
+}
+
+@media (max-width: 899px) {
+  main.lobby { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .ring { width: min(600px, 100%); }
+}
+
 .lives { font-size: 34px; color: var(--lives); letter-spacing: 4px; line-height: 1.1; }
 .result { min-height: 1.6em; margin-top: 12px; font-size: 26px; font-weight: 600; }
 .result.good { color: var(--answered); }

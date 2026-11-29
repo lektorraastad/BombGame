@@ -571,6 +571,26 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     // And Ann's picker now shows Ben's new emoji as taken.
     await ann.locator(`.picker button[data-avatar="${freeAvatar}"][disabled]`).waitFor({ timeout: WAIT });
     assert.deepEqual(await host.locator(".seat .name").allTextContents(), ["Ann", "Ben"]);
+
+    // Surprise me: Ben gets one of the emoji that were free, and Ann's picker shows it taken.
+    const wasFree = await ben.evaluate(() =>
+      [...document.querySelectorAll('.picker .ring button[data-avatar]:not([disabled])[aria-pressed="false"]')].map((b) => (b as HTMLElement).dataset.avatar));
+    assert.equal(wasFree.length, 58);
+    await ben.locator("#surprise").click();
+    const surprised = ben.locator(`.picker .ring button[aria-pressed="true"]:not([data-avatar="${freeAvatar}"])`);
+    await surprised.waitFor({ timeout: WAIT });
+    const got = await surprised.getAttribute("data-avatar");
+    assert.ok(wasFree.includes(got), `${got} was free`);
+    await ann.locator(`.picker .ring button[data-avatar="${got}"][disabled]`).waitFor({ timeout: WAIT });
+
+    // With reduced motion a pick shows at once: pressed, and nothing on the circle moves.
+    await ann.emulateMedia({ reducedMotion: "reduce" });
+    const next = ann.locator('.picker .ring button:not([disabled])[aria-pressed="false"]').nth(7);
+    const nextAvatar = await next.getAttribute("data-avatar");
+    await next.click();
+    await ann.locator(`.picker .ring button[data-avatar="${nextAvatar}"][aria-pressed="true"]`).waitFor({ timeout: WAIT });
+    assert.equal(await ann.evaluate(() => document.querySelector(".picker .ring")!.getAnimations({ subtree: true }).length), 0);
+    assert.equal(await ann.evaluate(() => document.querySelector("main.lobby")!.getAnimations({ subtree: true }).length), 0);
   });
 
   test("classic: valid word passes the turn and shows Last word", async () => {
@@ -635,7 +655,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     await out.locator(".ghostscore", { hasText: "Ghost points: 1" }).waitFor({ timeout: WAIT });
   });
 
-  test("student laptop (1366×768): the picker in view in the lobby; the circle and the text box without scrolling", async () => {
+  test("student laptop (1366×768 and 1366×620): the emoji page in view in the lobby; the circle and the text box without scrolling", async () => {
     const LAPTOP = { width: 1366, height: 768 };
     /**
      * The element is wholly inside the window, and the page isn't scrolled. Found and measured in one
@@ -650,10 +670,16 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       }, sel);
     const { host, code } = await hostRoom();
     const players = [await joinPlayer(code, "Ann", LAPTOP), await joinPlayer(code, "Ben", LAPTOP), await joinPlayer(code, "Cat", LAPTOP)];
-    for (const p of players) {
-      assert.equal(await inView(p, "main.lobby h1"), true, "You're in!");
-      assert.equal(await inView(p, ".picker-grid"), true, "the whole picker");
+    // The emoji page fits a laptop's window, and the smaller page a laptop leaves once its browser's
+    // bars are counted, with nothing to scroll.
+    for (const size of [LAPTOP, { width: 1366, height: 620 }]) {
+      for (const p of players) {
+        await p.setViewportSize(size);
+        for (const sel of ["main.lobby h1", ".picker .ring", "#surprise"]) assert.equal(await inView(p, sel), true, `${sel} at ${size.height}`);
+        assert.equal(await p.evaluate(() => document.documentElement.scrollHeight <= innerHeight), true, `nothing to scroll at ${size.height}`);
+      }
     }
+    for (const p of players) await p.setViewportSize(LAPTOP);
     // Easy "contains" prompts only: each has a known word of 11 letters or more, for the long-word
     // check below. (Some harder prompts, or "starts"/"ends" ones, have none longer than 9 or 10.)
     await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60, liveTyping: true, band: "easy", promptTypes: ["contains"] });

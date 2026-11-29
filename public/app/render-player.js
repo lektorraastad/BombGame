@@ -27,6 +27,7 @@ import { renderLogo } from "./logo.js";
  *   sparks?: import("./render-circle.js").CircleOptions["sparks"],  // motion.sparks(): silent and ghost answers
  *   examples?: string[] | null,
  *   win?: import("./render-projector.js").WinMoment,
+ *   pick?: import("./render-lobby.js").Pick | null,  // the emoji page's arrow swinging to a new pick
  * }} PlayerUi
  */
 
