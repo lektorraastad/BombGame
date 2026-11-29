@@ -182,3 +182,42 @@ test("two rings: the dim seats fade further as the winner walks", () => {
   assert.ok(!one.includes("--x:"), "one ring: no further fade");
   assert.match(CSS, /\.finale \.seat\.small\.dim > \.avatar[^{]*\{[^}]*opacity: 0\.2;/);
 });
+
+/** A gathered name's x, y (its centre, from the middle) and font, in cqh. */
+const spotOf = (g: { style: string }) => ({
+  x: Number(/left:calc\(50% \+ (-?[\d.]+)cqh\)/.exec(g.style)?.[1]),
+  y: Number(/top:(-?[\d.]+)%/.exec(g.style)?.[1]) - 50,
+  font: Number(/font-size:([\d.]+)cqh/.exec(g.style)?.[1]),
+});
+
+test("one ring on a narrow oval (the laptop's 4:3): 2nd and 3rd move in, clear of the side seats", () => {
+  const at = (aspect: number) => gnames(renderFinale(results(12, { 3: 1, 8: 2, 6: 3 }, { 8: "Jonas", 6: "Thea" }), { elapsedMs: null, compact: true, aspect }))
+    .filter((g) => g.place !== "1").map(spotOf);
+  for (const s of at(2.1)) assert.equal(Math.abs(s.x), 28.85, "the projector's wide ring: as before");
+  for (const s of at(4 / 3)) assert.ok(Math.abs(s.x) <= 24.5 && Math.abs(s.x) >= 20, `x ${s.x}`);
+});
+
+test("laptop, two rings: 2nd and 3rd further apart and larger, inside the inner ring, the winner's emoji clear of its name", () => {
+  const aspect = 4 / 3;
+  const view = results(24, { 0: 1, 9: 2, 20: 3 }, { 0: "Ingrid", 9: "Jonas", 20: "Emil" });
+  const laptop = renderFinale(view, { elapsedMs: null, compact: true, aspect });
+  const big = renderFinale(view, { elapsedMs: null, compact: false, aspect });
+  const two = (html: string) => gnames(html).filter((g) => g.place !== "1").map((g) => ({ ...spotOf(g), letters: (g.inner.match(/class="tile"/g) ?? []).length }));
+  const [l, b] = [two(laptop), two(big)];
+  for (let k = 0; k < 2; k++) {
+    assert.ok(Math.abs(l[k].x) > Math.abs(b[k].x) + 2, `further apart: ${l[k].x} against ${b[k].x}`);
+    assert.ok(l[k].font > b[k].font, `larger: ${l[k].font} against ${b[k].font}`);
+    const cx = Math.abs(l[k].x) + (1.12 * l[k].letters * l[k].font) / 2;
+    const cy = l[k].y + 0.65 * l[k].font;
+    assert.ok((cx / (30 * aspect - 8)) ** 2 + (cy / (29 - 4)) ** 2 < 1, `inside the inner ring: ${cx}, ${cy}`);
+  }
+  // The winner: the emoji's bottom (its centre from --wy, 6.5cqh x --s2 tall) at least 1cqh above
+  // the top of its raised tiles (0.6em above the centre, raised 0.2em more).
+  const seat = seats(laptop).find((s) => s.attrs.includes('data-place="1"'))!;
+  const top = Number(/top:([\d.]+)%/.exec(seat.style)?.[1]);
+  const wy = Number(/--wy:(-?[\d.]+)cqh/.exec(seat.style)?.[1]);
+  const s2 = Number(/--s2:([\d.]+)/.exec(seat.style)?.[1]);
+  const emojiBottom = top + wy - 50 + 3.25 * s2;
+  const win = spotOf(gnames(laptop).find((g) => g.place === "1")!);
+  assert.ok(win.y - 0.8 * win.font - emojiBottom >= 1, `gap ${win.y - 0.8 * win.font - emojiBottom}`);
+});

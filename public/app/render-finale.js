@@ -32,7 +32,8 @@ const QUIET = { lit: false, arrow: null, countdownMs: null, fuse: null, explosio
  * Where each place gathers, from the mockup (a 900 x 520 ring; 1 px there is 1/5.2 cqh here). x is
  * from the middle in cqh, y the seat's centre from the middle in cqh; s scales the emoji, font is the
  * name's tiles in cqh.
- * @type {Record<1 | 2 | 3, { x: number, y: number, s: number, font: number }>}
+ * @typedef {{ x: number, y: number, s: number, font: number, drop?: number }} PlaceSpot
+ * @type {Record<1 | 2 | 3, PlaceSpot>}
  */
 const SPOTS = {
   1: { x: 0, y: -7.69, s: 2.3, font: 6.92 },
@@ -42,12 +43,34 @@ const SPOTS = {
 /**
  * With two rings the middle is the inner ring (30% x 29% of the box, less a seat's size), so the
  * spots move in and up and everything is 0.8 the size. The x of 2 and 3 also shrinks on a narrower
- * ring. @param {1 | 2 | 3} place @param {number} aspect
+ * ring. @param {1 | 2 | 3} place @param {number} aspect @returns {PlaceSpot}
  */
 function twoRingSpot(place, aspect) {
   if (place === 1) return { x: 0, y: -9, s: 1.84, font: 5.54 };
   const x = Math.min(22, 0.42 * innerRoom(aspect));
   return { x: place === 2 ? -x : x, y: 9, s: 1.2, font: 3.38 };
+}
+/**
+ * The laptop's two rings: its ring never fades, so the group stays in the inner ring for good. It
+ * uses that room's full height: the winner higher and a little larger, its name dropped (drop, cqh)
+ * clear of its emoji; 2 and 3 further out (to where the inner ring's lower seats begin) and larger.
+ * @param {1 | 2 | 3} place @param {number} aspect @returns {PlaceSpot}
+ */
+function laptopTwoRingSpot(place, aspect) {
+  if (place === 1) return { x: 0, y: -12.7, s: 1.9, font: 5.3, drop: 0.8 };
+  const x = Math.min(22, 0.52 * innerRoom(aspect));
+  return { x: place === 2 ? -x : x, y: 6, s: 1.3, font: 3.7 };
+}
+/**
+ * One ring: the mockup's spots, with 2 and 3 moved in on a narrow ring (the laptop's 4:3), so their
+ * names clear the side seats. The projector's wide ring keeps the mockup's x.
+ * @param {1 | 2 | 3} place @param {number} aspect @returns {PlaceSpot}
+ */
+function oneRingSpot(place, aspect) {
+  const spot = SPOTS[place];
+  if (place === 1) return spot;
+  const x = Math.min(Math.abs(spot.x), 18 * aspect);
+  return { ...spot, x: place === 2 ? -x : x };
 }
 /** How far out from the middle (cqh) the inner ring leaves room, sideways. @param {number} aspect */
 const innerRoom = (aspect) => 30 * aspect - 9;
@@ -65,7 +88,7 @@ const PER_ROW = 4;
 /** The burst's letters: "WORDFIRE" twice. */
 const BURST = Array.from("WORDFIREWORDFIRE");
 
-/** @typedef {{ x: number, y: number, s: number, font: number, f: number }} Spot */
+/** drop: how much lower (cqh) the name sits than DOWN puts it. @typedef {{ x: number, y: number, s: number, font: number, f: number, drop: number }} Spot */
 
 /** @param {unknown} n */
 const hearts = (n) => "❤".repeat(Math.max(0, Math.min(Math.floor(Number(n)) || 0, 10)));
@@ -94,11 +117,12 @@ function placesOf(view, seated) {
  * smaller when shared, and smaller still when they wouldn't fit across. Many winners stand in rows.
  * @param {1 | 2 | 3} place @param {string[]} names in seat order @param {number} aspect
  * @param {boolean} two two rings: the inner ring's middle
+ * @param {boolean} compact the laptop's circle
  * @returns {Spot[]} x, y of the seat's centre from the middle in cqh; the name's tiles go DOWN
  *   below it; f is the size against the place's own spot
  */
-function gather(place, names, aspect, two) {
-  const spot = two ? twoRingSpot(place, aspect) : SPOTS[place];
+function gather(place, names, aspect, two, compact) {
+  const spot = two ? (compact ? laptopTwoRingSpot : twoRingSpot)(place, aspect) : oneRingSpot(place, aspect);
   const k = names.length;
   const rowsN = Math.ceil(k / PER_ROW);
   const perRow = Math.ceil(k / rowsN);
@@ -108,7 +132,8 @@ function gather(place, names, aspect, two) {
   const rowWidth = (/** @type {string[]} */ row) => row.reduce((w, n) => w + width(n), 0) + SIDE_GAP * (row.length - 1);
   const widest = Math.max(...rows.map(rowWidth));
   // Place 1 has the width of the ring; 2 and 3 their half, clear of the middle and of the edge.
-  const edge = two ? innerRoom(aspect) : aspect * 50 - 4;
+  // (On the laptop 2 and 3 sit lower in the inner ring, where it is narrower.)
+  const edge = two ? (compact ? 0.86 : 1) * innerRoom(aspect) : aspect * 50 - 4;
   const room = place === 1
     ? (two ? 2 * 0.9 * innerRoom(aspect) : 0.86 * aspect * 100)
     : 2 * Math.max(8, Math.min(Math.abs(spot.x) - 3, edge - Math.abs(spot.x)));
@@ -122,7 +147,7 @@ function gather(place, names, aspect, two) {
     let x = spot.x - (rowWidth(row) * f) / 2;
     for (const name of row) {
       const w = width(name) * f;
-      out.push({ x: x + w / 2, y, s: spot.s * f, font: spot.font * f, f });
+      out.push({ x: x + w / 2, y, s: spot.s * f, font: spot.font * f, f, drop: (spot.drop ?? 0) * f });
       x += w + SIDE_GAP * f;
     }
   });
@@ -176,7 +201,7 @@ export function renderFinale(view, opts) {
   for (const place of /** @type {const} */ ([1, 2, 3])) {
     const idx = seatPlaces.flatMap((p, i) => (p === place ? [i] : []));
     if (!idx.length) continue;
-    gather(place, idx.map((i) => String(seated[i].nickname ?? "")), aspect, small).forEach((s, k) => spots.set(idx[k], s));
+    gather(place, idx.map((i) => String(seated[i].nickname ?? "")), aspect, small, Boolean(opts.compact)).forEach((s, k) => spots.set(idx[k], s));
   }
   /** When a top-three seat walks to the middle: 2 and 3 after the flame passes, 1 at the lap's end. @param {number} i */
   const walkAt = (i) => (seatPlaces[i] === 1 ? FINALE.WINNER_WALK : passMs[i] + FINALE.WALK_AFTER);
@@ -218,7 +243,7 @@ export function renderFinale(view, opts) {
     const walk = walkAt(i);
     empties += `<div class="empty${small ? " small" : ""}" style="left:${pos.left.toFixed(1)}%;top:${pos.top.toFixed(1)}%;--t:${at(walk + FINALE.EMPTY_AFTER - FINALE.WALK_AFTER)}" aria-hidden="true"></div>`;
     const lift = seatPlaces[i] === 1 ? `;--l:${at(FINALE.POP)}` : "";
-    const top = 50 + spot.y + DOWN * spot.s + DOWN_PLUS * spot.f;
+    const top = 50 + spot.y + DOWN * spot.s + DOWN_PLUS * spot.f + spot.drop;
     names += `<div class="gname" data-place="${seatPlaces[i]}" style="left:calc(50% + ${num(spot.x)}cqh);top:${num(top)}%;font-size:${num(spot.font)}cqh;--t0:${at(walk + FINALE.TILES_AFTER)}${lift}">${tiles(String(seated[i].nickname ?? ""))}</div>`;
   }
 

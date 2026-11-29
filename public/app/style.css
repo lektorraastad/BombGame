@@ -1085,7 +1085,7 @@ main:not(.p-lobby) .finale .seat:not(.small) { --av: 1.5em; }
 .finale .seat.hi > .avatar { opacity: 1; filter: none; }
 .finale .seat.hi > .name, .finale .seat.hi > .lives { font-size: 0; opacity: 0; }
 .finale .seat > .place {
-  grid-column: 2 / 3; grid-row: 1 / 3; position: absolute; right: 100%; top: -0.15em; z-index: 1; font-size: calc(var(--av) * 0.37);
+  grid-column: 2 / 3; grid-row: 1 / 3; position: absolute; right: calc(100% + 0.1em); top: -0.15em; z-index: 1; font-size: calc(var(--av) * 0.37);
 }
 .finale .place .tile { min-width: 1.15em; }
 /* The yellow ring that pulses out once from a top-three seat as the flame reaches it. */
@@ -1173,6 +1173,17 @@ main:not(.p-lobby) .finale .seat:not(.small) { --av: 1.5em; }
 .r-finale .circle:has(> .seat:nth-child(19)) .seat:not(.small) { --k: 1.44; }
 .r-finale .seat.small { --k: 1.6; }
 .r-finale .youwon { padding: 6px 0 0; }
+/* Narrow seats round the ring, so the names gathered in the middle clear the side seats: the emoji
+   above the name, as on two rings (.circle.compact .seat.small above), and no hearts or "out". */
+.r-finale .circle .seat:not(.small) > .avatar, .r-finale .circle .seat:not(.small) > .name,
+.r-finale .circle .seat:not(.small) > .lives { grid-column: 2 / 4; justify-self: center; }
+.r-finale .circle .seat:not(.small) > .avatar { grid-row: 1; }
+.r-finale .circle .seat:not(.small) > .name { grid-row: 2; }
+.r-finale .circle .seat:not(.small) > .lives { grid-row: 3; }
+.r-finale .seat.dim > .lives { display: none; }
+.r-finale .circle .seat > .place, .r-finale .circle .seat.hi::before { grid-column: 2 / 4; grid-row: 1; }
+/* The card as tall as its content, level with the circle's middle. */
+.r-cards:has(> .r-finale) > .your-game { align-self: center; }
 /* Stacked: the finale is as wide as the card. (Here, after .r-two's own flex, so the card's height
    is its content's again, as the rule above meant, not the 530px basis.) */
 @media (max-width: 1099px) { .r-two, .r-two.r-finale { max-width: 530px; flex-basis: auto; } .r-finale .circle.finale { width: 100%; } }
