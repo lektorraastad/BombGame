@@ -1,6 +1,6 @@
 # Batch 8, the end of the game: what Roy has already chosen
 
-Status: notes for the batch 8 design, 29 November 2026. **Not a design yet.** The design still has to be written and approved by Roy before anything is built.
+Status: notes from before the batch 8 design, 29 November 2026. **Superseded:** the approved design is `2026-11-29-top-three-fuse-design.md`, and batch 8 went live on 29 November 2026 (PR #10). Keep this file as the record of Roy's choices and the mockups.
 
 Roy chose all of this from mockups in the batch 7 chat (28–29 November 2026). Don't ask him again about anything marked "chosen". Items marked **(Claude's proposal)** were put to Roy, and he raised no objection, but he hasn't explicitly confirmed them.
 
@@ -39,8 +39,8 @@ The mockups are in `2026-11-29-batch-8-mockups/`:
 - **The lap takes about three seconds** with 15 students, and stays the same length with 30.
 - **On the laptops** the animation plays once, then stays still, beside the "Your game" card.
 
-## Still open (for the design)
-- **How the animation and the award cards fit on the big screen.** It wasn't drawn yet. Claude promised Roy one mockup of this before writing the design. Today the projector shows "Game over", the winner's podium and up to four award cards. After 10 s (`WORDS_STEP_MS` in `src/engine/room.ts`), or on Show words, it shows the words wall. The fuse animation is about 8 s, so the 10 s timer and the order (animation, then awards, then words) need deciding.
+## Settled while designing (were open)
+- **How the animation and the award cards fit on the big screen: chosen by Roy** (the cards below, `04`/`05`, timing approved in `07`). Before that it was open: Today the projector shows "Game over", the winner's podium and up to four award cards. After 10 s (`WORDS_STEP_MS` in `src/engine/room.ts`), or on Show words, it shows the words wall. The fuse animation is about 8 s, so the 10 s timer and the order (animation, then awards, then words) need deciding.
 - **Sound on the big screen: chosen by Roy on 29 November** (sound option A, `08-…mp4`): tick-tock, explosion and falling note as today; a soft fizz while the flame runs, quieter as it slows; the correct-word chime as third and second place arrive in the middle; and, in place of batch 4's fanfare, **the winner's own tune** (idea 3, `09-…mp4`, `source/tunes.js`): a note per letter of the name as its tiles pop in, from a five-note scale (C D E G A over two octaves, letter a = 0, mod 10), then on the burst the name's first and last notes over a C chord. Its volume is matched to the other sounds when built. Laptops stay silent.
 - **Reduced motion:** the end state only, with no lap.
 - **The laptop's winner card** (live since batch 7) is replaced by the animated circle. The "Your game" card stays.
