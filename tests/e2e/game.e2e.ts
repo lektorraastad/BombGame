@@ -692,6 +692,14 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       assert.equal(await inView(p, ".circle.compact"), true, "the circle");
       assert.equal(await p.evaluate(() => document.documentElement.scrollHeight <= innerHeight), true, "nothing to scroll");
     }
+    // The playing screen's small texts (corner, turn line, hint, bonus letters) fit the smaller window too.
+    for (const p of players) {
+      await p.setViewportSize({ width: 1366, height: 620 });
+      await p.waitForTimeout(300);
+      for (const sel of ["#word", ".circle.compact", ".corner", ".letters"]) assert.equal(await inView(p, sel), true, `${sel} at 1366×620`);
+      assert.equal(await p.evaluate(() => document.documentElement.scrollHeight <= innerHeight), true, "nothing to scroll at 620");
+      await p.setViewportSize(LAPTOP);
+    }
 
     // Typed letters show as tiles in the box, which keeps the focus, and on the others' circles.
     await on.locator("#word").pressSequentially("qz");

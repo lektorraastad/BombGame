@@ -105,7 +105,7 @@ export function resultLine(r, prompt) {
   if (r.ok) {
     // A new emoji shows in the picker itself, so it needs no message.
     if (r.kind === "avatar") return `<div class="result good" aria-live="polite"></div>`;
-    const text = r.kind === "ghost" ? "✓ +1 ghost point" : "✓ +1";
+    const text = r.kind === "ghost" ? "✓ +1 ghost point" : "✓ +1 point";
     return `<div class="result good" aria-live="polite">${text}</div>`;
   }
   return `<div class="result bad" aria-live="polite">✗ ${esc(reasonText(r.reason, prompt))}</div>`;
@@ -134,6 +134,20 @@ function whoseTurn(view) {
     return p ? `${esc(p.nickname)}'s turn` : "";
   }
   return "Everyone answers";
+}
+
+/**
+ * The turn line under the circle: for someone else's turn their emoji before their name, as on their
+ * seat; in Everyone at once plain words, with no emoji.
+ * @param {any} view
+ */
+function turnLine(view) {
+  const mode = view.mode ?? {};
+  if (typeof mode.current === "string") {
+    const p = view.players.find((/** @type {any} */ x) => x.id === mode.current);
+    if (p) return `<div class="yourturn turnline">${avatarImg(p.avatar)}<span>${esc(p.nickname)}'s turn</span></div>`;
+  }
+  return `<div class="yourturn">${whoseTurn(view)}</div>`;
 }
 
 const WORD_BOX =
@@ -182,8 +196,20 @@ export function renderPlayer(view, ui) {
  * @param {any} me @param {boolean} withHearts
  */
 function corner(me, withHearts) {
-  const lives = withHearts ? `<div class="lives" aria-label="${esc(me.lives)} lives">${hearts(me.lives)}</div>` : "";
-  return `<div class="corner">${lives}<div class="score">Score: ${esc(me.score)}</div></div>`;
+  const lives = withHearts ? `<span class="lives" aria-label="${esc(me.lives)} lives">${hearts(me.lives)}</span>` : "";
+  return `<div class="corner">${lives}<span class="score">Score <b>${esc(me.score)}</b></span></div>`;
+}
+
+/**
+ * The bonus letters as small tiles: a used letter lit, a letter still needed outlined, in the setting's
+ * order. Nothing when none are left. Without the full list it draws the letters left, all outlined.
+ * @param {string[]} all @param {string[]} left
+ */
+export function bonusTiles(all, left) {
+  if (!Array.isArray(left) || !left.length) return "";
+  const tile = (/** @type {string} */ l, /** @type {boolean} */ got) => `<span class="lt${got ? " got" : ""}">${esc(String(l).toUpperCase())}</span>`;
+  const row = Array.isArray(all) ? all.map((l) => tile(l, !left.includes(l))) : left.map((l) => tile(l, false));
+  return `<div class="letters"><span class="letters-k">Use every letter for an extra <span class="heart">❤</span></span><span class="letters-v">${row.join("")}</span></div>`;
 }
 
 /** @param {any} view @param {PlayerUi} ui */
@@ -200,9 +226,7 @@ function screen(view, ui) {
 
   if (mine?.spectator) return renderLobby(view, ui, "spectator");
 
-  const letters = me.bonusLeft.length
-    ? `<div class="letters">Letters left: ${me.bonusLeft.map((/** @type {string} */ l) => esc(l.toUpperCase())).join(" ")}</div>`
-    : "";
+  const letters = bonusTiles(me.bonusLetters, me.bonusLeft);
 
   if (me.activity) {
     const a = me.activity;
@@ -224,9 +248,9 @@ function screen(view, ui) {
       + `<div class="status"><div class="yourturn">Your turn!</div></div>`
       + `${wordBox(true)}${resultLine(ui.lastResult, prompt)}${letters}</main>`;
   }
-  const hint = me.canAnswerSilently ? "Answer silently for points" : "Wait for your turn";
+  const hint = me.canAnswerSilently ? "You can answer silently for points" : "Wait for your turn";
   return `<main class="waiting">${paused}${corner(me, true)}${arena(view, ui)}`
-    + `<div class="status"><div class="yourturn">${whoseTurn(view)}</div><p class="hint">${hint}</p></div>`
+    + `<div class="status">${turnLine(view)}<p class="hint">${hint}</p></div>`
     + `${wordBox(false)}${resultLine(ui.lastResult, prompt)}${letters}</main>`;
 }
 

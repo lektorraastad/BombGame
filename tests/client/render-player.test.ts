@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { renderPlayer, reasonText, renderPicker, wordTiles } from "../../public/app/render-player.js";
+import { renderPlayer, reasonText, renderPicker, wordTiles, bonusTiles } from "../../public/app/render-player.js";
 import { AVATARS, avatarImg, trophyImg } from "../../public/app/avatars.js";
 import { tiles, matchedTiles } from "../../public/app/tiles.js";
 import { screenAngle } from "../../public/app/circle-geometry.js";
@@ -69,9 +69,9 @@ test("my turn vs waiting vs ghost vs spectator states", () => {
   const waiting = renderPlayer(view({ mode: { seats: ["p1", "p2"], current: "p2", lastWord: null } }, { isOn: false }), ui());
   assert.ok(!waiting.includes("my-turn"));
   assert.ok(waiting.includes("Wait for your turn"));
-  assert.ok(!waiting.includes("Answer silently"));
+  assert.ok(!waiting.includes("answer silently"));
   const silent = renderPlayer(view({ mode: { seats: ["p1", "p2"], current: "p2", lastWord: null } }, { isOn: false, canAnswerSilently: true }), ui());
-  assert.ok(silent.includes("Answer silently for points"));
+  assert.ok(silent.includes("You can answer silently for points"));
   assert.ok(!silent.includes("Wait for your turn"));
   assert.ok(waiting.includes("Jon's turn"));
 
@@ -113,7 +113,7 @@ test("everyone mode, paused, results and connection banner", () => {
 });
 
 test("last result shows plain English", () => {
-  assert.ok(renderPlayer(view(), ui({ lastResult: { ok: true, kind: "turn" } })).includes("✓ +1"));
+  assert.ok(renderPlayer(view(), ui({ lastResult: { ok: true, kind: "turn" } })).includes("✓ +1 point"));
   const bad = renderPlayer(view(), ui({ lastResult: { ok: false, reason: "not-a-word" } }));
   assert.ok(bad.includes("✗ Not a word in our dictionary"));
   const miss = renderPlayer(view(), ui({ lastResult: { ok: false, reason: "doesnt-match" } }));
@@ -252,7 +252,7 @@ test("the circle comes first, then the status line, the text box, the result lin
     assert.ok(i >= 0, s);
     return i;
   };
-  const order = [at('<div class="circle compact">'), at("Your turn!"), at('id="word-tiles"'), at('id="word"'), at("✗ Already used"), at("Letters left: X Z")];
+  const order = [at('<div class="circle compact">'), at("Your turn!"), at('id="word-tiles"'), at('id="word"'), at("✗ Already used"), at('<div class="letters">')];
   assert.deepEqual([...order].sort((a, b) => a - b), order);
   assert.ok(!html.includes("Type a word that"), "the prompt type is on the bomb now");
 });
@@ -260,10 +260,11 @@ test("the circle comes first, then the status line, the text box, the result lin
 test("the status lines keep their wording", () => {
   assert.match(renderPlayer(onTurn(), ui()), /<div class="yourturn">Your turn!<\/div>/);
   const waiting = renderPlayer(waitingView(), ui());
-  assert.match(waiting, /<div class="yourturn">Jon&#39;s turn<\/div>|<div class="yourturn">Jon's turn<\/div>/);
+  assert.match(waiting, /<div class="yourturn turnline"><img[^>]*><span>Jon(&#39;|')s turn<\/span><\/div>/);
   assert.ok(waiting.includes("Wait for your turn"));
-  assert.ok(renderPlayer(waitingView({}, { canAnswerSilently: true }), ui()).includes("Answer silently for points"));
+  assert.ok(renderPlayer(waitingView({}, { canAnswerSilently: true }), ui()).includes("You can answer silently for points"));
   assert.match(renderPlayer(everyoneView(), ui()), /<div class="yourturn">Everyone answers<\/div>/);
+  assert.ok(!/<img/.test(renderPlayer(everyoneView(), ui()).match(/<div class="yourturn">.*?<\/div>/s)?.[0] ?? "<img"));
   const ghost = renderPlayer(ghostView(), ui());
   assert.ok(ghost.includes("<h1>YOU'RE OUT — keep playing as a ghost</h1>"));
   assert.ok(ghost.includes("Jon's turn"));
@@ -281,17 +282,16 @@ test("the waiting screen shows the current player's typing in the spotlight, not
 
 test("own hearts and score sit in the corner; nobody else's score is shown", () => {
   const html = renderPlayer(onTurn(), ui());
-  const corner = html.match(/<div class="corner">.*?<\/div><\/div>/s)?.[0] ?? "";
-  assert.ok(corner.includes('<div class="lives" aria-label="3 lives">❤❤❤</div>'), corner);
-  assert.ok(corner.includes('<div class="score">Score: 4</div>'), corner);
-  assert.equal(html.match(/Score:/g)?.length, 1);
+  const corner = html.match(/<div class="corner">.*?<\/div>/s)?.[0] ?? "";
+  assert.equal(corner, '<div class="corner"><span class="lives" aria-label="3 lives">❤❤❤</span><span class="score">Score <b>4</b></span></div>');
+  assert.equal(html.match(/Score </g)?.length, 1);
   // The corner comes before the circle, so it sits at the top.
   assert.ok(html.indexOf('<div class="corner">') < html.indexOf('<div class="circle compact">'));
   const waiting = renderPlayer(waitingView({}, { lives: 2, score: 9 }), ui());
-  assert.ok(waiting.includes('<div class="lives" aria-label="2 lives">❤❤</div>') && waiting.includes("Score: 9"));
+  assert.ok(waiting.includes('<span class="lives" aria-label="2 lives">❤❤</span>') && waiting.includes("Score <b>9</b>"));
   // A ghost has no hearts left: the corner keeps the score only.
   const ghost = renderPlayer(ghostView(), ui());
-  assert.ok(ghost.includes('<div class="corner"><div class="score">Score: 0</div></div>'));
+  assert.ok(ghost.includes('<div class="corner"><span class="score">Score <b>0</b></span></div>'));
 });
 
 test("the text box is still the same input, with a tile mirror behind it", () => {
@@ -455,4 +455,32 @@ test("the laptop says Shared win or No winner this time", () => {
 test("the laptop results keep the win moment", () => {
   const html = renderPlayer(resultsOf(["p2"]), ui({ countdownMs: null, win: { pids: ["p2"], elapsedMs: 200 } }));
   assert.ok(html.includes("p-winner winning") && html.includes("win-burst"));
+});
+
+test("the turn line shows the current player's emoji before the name, escaped and not cut", () => {
+  const html = renderPlayer(waitingView(), ui());
+  const line = html.match(/<div class="yourturn turnline">.*?<\/div>/s)?.[0] ?? "";
+  assert.ok(line.startsWith('<div class="yourturn turnline"><img'), line);
+  assert.ok(line.indexOf("<img") < line.indexOf("Jon"));
+  const evil = renderPlayer(view({ players: withIds.map((p: any) => (p.id === "p2" ? { ...p, nickname: "<b>x</b>" } : p)), mode: { seats: ["p1", "p2"], current: "p2", lastWord: null } }, { isOn: false }), ui());
+  assert.ok(!evil.includes("<b>x</b>") && evil.includes("&lt;b&gt;x&lt;/b&gt;"));
+  const long = renderPlayer(view({ players: withIds.map((p: any) => (p.id === "p2" ? { ...p, nickname: "Abcdefghijklmnop" } : p)), mode: { seats: ["p1", "p2"], current: "p2", lastWord: null } }, { isOn: false }), ui());
+  assert.ok(long.includes("<span>Abcdefghijklmnop&#39;s turn</span>") || long.includes("<span>Abcdefghijklmnop's turn</span>"));
+});
+
+test("bonusTiles: used letters are 'lt got', letters still needed 'lt', in the setting's order, upper case", () => {
+  assert.equal(bonusTiles(["a", "b", "c"], []), "");
+  const h = bonusTiles(["a", "b", "c"], ["b"]);
+  assert.ok(h.startsWith('<div class="letters"><span class="letters-k">Use every letter for an extra <span class="heart">❤</span></span><span class="letters-v">'), h);
+  assert.ok(h.includes('<span class="letters-v"><span class="lt got">A</span><span class="lt">B</span><span class="lt got">C</span></span></div>'), h);
+  assert.equal(bonusTiles(undefined as any, ["x"]).match(/<span class="lt">X<\/span>/g)?.length, 1);
+  assert.ok(!bonusTiles(["<"], ["<"]).includes("<span class=\"lt\"><<"));
+});
+
+test("the playing screens: letters only while some are left; no bonusLetters does not throw", () => {
+  assert.ok(!renderPlayer(onTurn(), ui()).includes('class="letters"'));
+  const h = renderPlayer(view({ players: withIds }, { id: "p1", bonusLeft: ["b"] }), ui());
+  assert.equal(h.match(/<span class="lt">B<\/span>/g)?.length, 1);
+  const g = renderPlayer(view({ players: withIds }, { id: "p1", bonusLeft: ["b"], bonusLetters: ["a", "b"] }), ui());
+  assert.ok(g.includes('<span class="lt got">A</span><span class="lt">B</span>'));
 });

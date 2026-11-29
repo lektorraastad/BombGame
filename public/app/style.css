@@ -308,11 +308,12 @@ main.turn-on, main.waiting, main.ghost {
 
 /* The student's own hearts and score, in the top corner, out of the circle's way. */
 .corner {
-  position: absolute; top: 0; right: 0; z-index: 3; display: flex; flex-direction: column; align-items: flex-end; gap: 2px;
-  pointer-events: none; text-align: right;
+  position: absolute; top: 0; right: 0; z-index: 3; display: flex; align-items: center; gap: 14px; pointer-events: none;
+  background: var(--panel); border: 2px solid color-mix(in srgb, var(--muted) 40%, transparent); border-radius: 14px; padding: 6px 14px 7px;
 }
-.corner .lives { font-size: 28px; }
-.corner .score { font-family: var(--font-display); font-weight: 800; font-size: 20px; color: var(--names); }
+.corner .lives { font-size: 22px; letter-spacing: 3px; line-height: 1.1; }
+.corner .score { font-size: 16px; color: var(--muted); display: flex; align-items: baseline; gap: 7px; }
+.corner .score b { font-family: var(--font-display); font-weight: 800; font-size: 24px; color: var(--names); line-height: 1; }
 
 /* The status line under the circle: whose turn, and what to do. */
 .status { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 16px; min-height: 42px; margin-top: 4px; }
@@ -323,6 +324,9 @@ main.turn-on, main.waiting, main.ghost {
   background: var(--tile); color: var(--tile-ink); border: 4px solid var(--turn); border-radius: 12px; padding: 2px 14px;
 }
 .ghost .status h1 { font-size: 22px; margin: 0; color: var(--muted); }
+.turnline { display: inline-flex; align-items: center; gap: 8px; font-size: 24px; }
+.turnline .avatar { width: 34px; height: 34px; }
+.status .hint { font-size: 18px; }
 .status .turn { font-family: var(--font-display); font-weight: 800; font-size: 22px; }
 
 /* The text box, along the bottom. The real input is on top, its text see-through; under it the
@@ -341,7 +345,22 @@ main.turn-on, main.waiting, main.ghost {
 #word::placeholder { color: var(--muted); opacity: 1; }
 .word.my-turn { border-color: var(--turn); box-shadow: 0 0 0 5px var(--turn); }
 main.turn-on .result, main.waiting .result, main.ghost .result { min-height: 1.4em; margin-top: 6px; font-size: 22px; }
-main.turn-on .letters, main.waiting .letters { margin-top: 2px; }
+/* The result of your last word: a small label, by shape as well as colour (the tick or cross). */
+main.turn-on .result:not(:empty), main.waiting .result:not(:empty) {
+  display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; min-height: 0; font-size: 18px; border-radius: 999px; padding: 3px 14px 4px;
+  background: var(--panel); border: 2px solid var(--answered); color: var(--answered);
+}
+main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty) { border-color: var(--refusal); color: var(--refusal); }
+/* The bonus letters as small tiles. */
+.letters { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 10px; }
+.letters-k { color: var(--muted); font-size: 15px; white-space: nowrap; }
+.letters-k .heart { color: var(--lives); }
+.letters-v { display: inline-flex; gap: 3px; }
+.lt {
+  width: 21px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; font-family: var(--font-display);
+  font-weight: 800; font-size: 13px; color: var(--muted); border: 2px solid color-mix(in srgb, var(--muted) 45%, transparent);
+}
+.lt.got { background: var(--spark); color: var(--tile-ink); border-color: var(--tile-ink); box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--spark) 68%, var(--tile-ink)); }
 .ghost h1 { font-size: 26px; color: var(--muted); }
 .ghostscore { margin-top: 4px; display: flex; justify-content: center; gap: 6px 18px; flex-wrap: wrap; }
 
