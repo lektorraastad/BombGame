@@ -5,11 +5,13 @@ import { join } from "node:path";
 import { loadWordData, everydayWords } from "../../src/words/load.ts";
 import { buildWordData } from "../../src/words/build.ts";
 import { readRaw } from "../../scripts/build-words.ts";
-import { levelOf } from "../../src/engine/prompts.ts";
+import { levelOf, MIN_ANSWERS } from "../../src/engine/prompts.ts";
 import type { Prompt } from "../../src/engine/types.ts";
 
 const root = join(import.meta.dirname, "..", "..");
 const gen = (name: string) => readFileSync(join(root, "data", "generated", name), "utf8");
+/** A repeatable stand-in for Math.random, so a test deals the same prompts every run. */
+const seeded = (seed: number) => () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
 const near = (actual: number, expected: number) =>
   assert.ok(Math.abs(actual - expected) <= Math.max(3, expected * 0.1), `${actual} not within 10% of ${expected}`);
 
@@ -63,6 +65,7 @@ test("no blocked word is known or in the dictionary", () => {
 
 test("the loader's checker accepts a known word, rejects a blocked word, and the bank can deal every band", () => {
   const { checker, bank, blockedNames } = loadWordData(gen);
+  const allowed = new Set([...gen("beginner.txt").split("\n").map((l) => l.trim()).filter(Boolean), ...everydayWords(gen)]);
   assert.ok(checker.isWord("station"));
   assert.ok(!checker.isWord("fuck"));
   assert.ok(checker.isWord("fan"), "the Norwegian list must not block English answers");
@@ -72,11 +75,45 @@ test("the loader's checker accepts a known word, rejects a blocked word, and the
     for (const t of types) {
       assert.ok(bank.size(band, [...t]) > 0, `${band} ${t}`);
       for (const stage of band === "rising" ? [1, 2, 3] : [1]) {
-        const p = bank.next({ band, types: [...t], random: Math.random, avoid: [], stage });
-        assert.ok(checker.examples(p, 3, Math.random).length > 0, `${band} ${t} stage ${stage}`);
+        const random = seeded(2);
+        const p = bank.next({ band, types: [...t], random, avoid: [], stage });
+        // Batch 6 (design 4.2): at most three, only beginner or everyday words, and possibly none.
+        // How many prompts get none is pinned in the next test.
+        const ex = checker.examples(p, 3, random);
+        assert.ok(ex.length <= 3, `${band} ${t} stage ${stage}: ${ex}`);
+        for (const w of ex) assert.ok(allowed.has(w) && checker.matches(p, w), `${band} ${t} stage ${stage}: ${p.text} ${w}`);
       }
     }
   }
+});
+
+test("prompts with no everyday example: none in Easy, Normal or Rising; in Hard, the 25 the batch 6 design counted", () => {
+  // Batch 6 (design 4.2) shows fewer examples rather than word forms or rare words, so a few
+  // hard prompts (mostly plural endings such as -ls, -gs, -sts) get none. If this number changes,
+  // the word lists changed: check the new prompts still make a fair lesson before updating it.
+  const { checker, bank } = loadWordData(gen);
+  const prompts = (JSON.parse(gen("prompts.json")) as Prompt[]).filter((p) => p.count >= MIN_ANSWERS);
+  // The levels each band deals from (src/engine/prompts.ts). Rising deals from Easy's or Normal's levels after stage 1.
+  const bands = {
+    easy: ["veryEasy", "easy"],
+    normal: ["veryEasy", "easy", "medium"],
+    rising: ["veryEasy"],
+    hard: ["veryEasy", "easy", "medium", "hard"],
+  } as const;
+  const types = ["contains", "starts", "ends"] as const;
+  const empty: Record<string, string[]> = {};
+  for (const [band, levels] of Object.entries(bands)) {
+    const inBand = prompts.filter((p) => (levels as readonly string[]).includes(levelOf(p)));
+    for (const t of types) {
+      assert.equal(bank.size(band as keyof typeof bands, [t]), inBand.filter((p) => p.type === t).length, `${band} ${t}: level list is out of date`);
+    }
+    empty[band] = inBand.filter((p) => checker.examples(p, 3, seeded(1)).length === 0).map((p) => `${p.type}:${p.text}`);
+  }
+  assert.deepEqual(empty.easy, []);
+  assert.deepEqual(empty.normal, []);
+  assert.deepEqual(empty.rising, []);
+  const count = (type: string) => empty.hard.filter((k) => k.startsWith(type + ":")).length;
+  assert.deepEqual({ contains: count("contains"), starts: count("starts"), ends: count("ends") }, { contains: 6, starts: 0, ends: 19 });
 });
 
 test("generated files are up to date with data/raw", () => {
