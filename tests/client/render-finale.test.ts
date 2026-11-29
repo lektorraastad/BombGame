@@ -1,0 +1,157 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { renderFinale } from "../../public/app/render-finale.js";
+import { FINALE, lapPlan, fusePath } from "../../public/app/finale.js";
+import { tiles } from "../../public/app/tiles.js";
+import { esc } from "../../public/app/escape.js";
+
+const CSS = readFileSync(new URL("../../public/app/style.css", import.meta.url), "utf8");
+
+type P = Record<string, unknown>;
+const player = (id: string, over: P = {}): P => ({
+  id, nickname: id, lives: 0, alive: false, connected: true, spectator: false, avatar: 0, ...over,
+});
+/** A results view: everyone seated in order, with these places (seat index to place). */
+function results(n: number, placed: Record<number, 1 | 2 | 3>, names: Record<number, string> = {}): any {
+  const players = Array.from({ length: n }, (_, i) =>
+    player(`p${i}`, { nickname: names[i] ?? `p${i}`, alive: placed[i] === 1, lives: placed[i] === 1 ? 2 : 0 }));
+  const places = Object.entries(placed).map(([i, place]) => ({ id: `p${i}`, place }));
+  return {
+    phase: "results", players, mode: { seats: players.map((p) => p.id) },
+    results: { winners: places.filter((p) => p.place === 1).map((p) => p.id), places },
+  };
+}
+const seatPlacesOf = (n: number, placed: Record<number, 1 | 2 | 3>) =>
+  Array.from({ length: n }, (_, i) => placed[i] ?? 0) as (0 | 1 | 2 | 3)[];
+
+/** Each seat's opening tag and inner HTML, in order. Seats hold no nested <div>. */
+const seats = (html: string) =>
+  [...html.matchAll(/<div class="(seat[^"]*)"((?: [\w-]+="[^"]*")*)>(.*?)<\/div>/gs)].map((m) => ({
+    cls: m[1].split(" "), attrs: m[2], style: /style="([^"]*)"/.exec(m[2])?.[1] ?? "", inner: m[3],
+  }));
+/** Each gathered name: its place, style and inner HTML. */
+const gnames = (html: string) =>
+  [...html.matchAll(/<div class="gname" data-place="(\d)" style="([^"]*)">(.*?)<\/div>/gs)].map((m) => ({ place: m[1], style: m[2], inner: m[3] }));
+
+const PLACED = { 13: 1, 8: 2, 3: 3 } as const;
+const NAMES = { 13: "Ingrid", 8: "Jonas", 3: "Emil" };
+
+test("end picture: top three in the middle, others dim", () => {
+  const html = renderFinale(results(15, PLACED, NAMES), { elapsedMs: null, compact: false });
+  assert.ok(html.startsWith(`<div class="circle finale"><div class="seat `), "the seats first: the seat sizes count them");
+  const g = gnames(html);
+  assert.equal(g.length, 3);
+  assert.deepEqual(g.map((x) => x.place).sort(), ["1", "2", "3"]);
+  assert.equal(g.find((x) => x.place === "1")?.inner, tiles("Ingrid"));
+  const all = seats(html);
+  assert.equal(all.length, 15);
+  assert.equal(all.filter((s) => s.cls.includes("dim")).length, 12);
+  const hi = all.filter((s) => s.cls.includes("hi"));
+  assert.deepEqual(hi.map((s) => /data-place="(\d)"/.exec(s.attrs)?.[1]), ["3", "2", "1"]);
+  const placeTiles = [...html.matchAll(/<span class="tiles place"><span class="tile[^"]*">(\d)<\/span><\/span>/g)].map((m) => m[1]);
+  assert.deepEqual(placeTiles.sort(), ["1", "2", "3"]);
+  // Every animation sits at its end: every delay is far in the past.
+  for (const m of html.matchAll(/--[a-z0-9]+:(-?\d+)ms/g)) assert.ok(Number(m[1]) <= -FINALE.END, m[0]);
+  // The fuse, the flame, the bomb and the pieces of the burst are all there to animate.
+  assert.match(html, /<svg class="fuse" viewBox="0 0 100 100" preserveAspectRatio="none"/);
+  for (const part of ["ash", "edge", "core"]) assert.match(html, new RegExp(`<path class="${part}"`));
+  assert.equal((html.match(/<path class="(edge|core)" pathLength="100"/g) ?? []).length, 2);
+  assert.match(html, /class="circle-centre"/);
+  assert.equal((html.match(/<span class="b"/g) ?? []).length, 16);
+  assert.match(html, /class="warm"/);
+  assert.match(html, /class="halo"/);
+  assert.equal((html.match(/class="empty/g) ?? []).length, 3);
+});
+
+test("delays come from elapsed", () => {
+  const html = renderFinale(results(15, PLACED, NAMES), { elapsedMs: 1000, compact: false });
+  const { passMs } = lapPlan(15, seatPlacesOf(15, PLACED), 1);
+  const all = seats(html);
+  all.forEach((s, i) => {
+    assert.ok(s.style.includes(`--p:${Math.round(passMs[i] - 1000)}ms`), `seat ${i}: ${s.style}`);
+    assert.ok(s.style.includes(`--d:${Math.round(passMs[i] - 1000)}ms`), `seat ${i}: ${s.style}`);
+  });
+  assert.ok(all[13].style.includes(`--w:${FINALE.WINNER_WALK - 1000}ms`), all[13].style);
+  assert.ok(all[8].style.includes(`--w:${Math.round(passMs[8] + FINALE.WALK_AFTER - 1000)}ms`), all[8].style);
+  const first = gnames(html).find((g) => g.place === "1");
+  assert.ok(first?.style.includes(`--t0:${FINALE.WINNER_TILES - 1000}ms`), first?.style);
+  assert.ok(first?.style.includes(`--l:${FINALE.POP - 1000}ms`), first?.style);
+});
+
+test("the flame is drawn on the fuse's path, in the same viewBox", () => {
+  const aspect = 1.5;
+  const html = renderFinale(results(15, PLACED, NAMES), { elapsedMs: 0, compact: false, aspect });
+  const plan = lapPlan(15, seatPlacesOf(15, PLACED), aspect);
+  const { d } = fusePath(15, plan.start, plan.dir, aspect);
+  assert.ok(html.includes(`<path class="core" pathLength="100" d="${d}"/>`));
+  assert.ok(html.includes(`style="offset-path:path('${d}')"`), "the flame follows the fuse");
+  const boxes = [...html.matchAll(/<svg class="(fuse[^"]*)" viewBox="([^"]*)"/g)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(boxes, [["fuse", "0 0 150 100"], ["fuse-top", "0 0 150 100"]]);
+  assert.match(html, /<g class="flame"/);
+  assert.ok(html.indexOf("fuse-top") > html.lastIndexOf('class="seat'), "the flame passes over the seats");
+});
+
+test("names are escaped", () => {
+  const html = renderFinale(results(4, { 0: 1, 1: 2 }, { 0: "<b>&", 2: `"'` }), { elapsedMs: null, compact: false });
+  assert.ok(!html.includes("<b>"));
+  assert.ok(html.includes(`<span class="name">${esc("<b>&")}</span>`));
+  assert.ok(html.includes(tiles("<b>&")));
+  assert.ok(html.includes(`<span class="name">${esc(`"'`)}</span>`));
+});
+
+test("two winners: both gnames place 1, side by side", () => {
+  const html = renderFinale(results(10, { 2: 1, 7: 1, 5: 3 }), { elapsedMs: null, compact: false, aspect: 1.8 });
+  const ones = gnames(html).filter((g) => g.place === "1");
+  assert.equal(ones.length, 2);
+  const x = ones.map((g) => Number(/left:calc\(50% \+ (-?[\d.]+)cqh\)/.exec(g.style)?.[1]));
+  const top = ones.map((g) => /top:([\d.]+)%/.exec(g.style)?.[1]);
+  assert.ok(x[0] < 0 && x[1] > 0, `${x}`);
+  assert.ok(Math.abs(x[0] + x[1]) < 0.05, "centred on the spot");
+  assert.equal(top[0], top[1]);
+  const size = (s: string) => Number(/font-size:([\d.]+)cqh/.exec(s)?.[1]);
+  const alone = gnames(renderFinale(results(10, { 2: 1, 5: 3 }), { elapsedMs: null, compact: false, aspect: 1.8 })).find((g) => g.place === "1");
+  assert.ok(alone && Math.abs(size(ones[0].style) - 0.75 * size(alone.style)) < 0.02, "0.75 of one winner alone");
+  // Both winners walk with the first, at the end of the lap.
+  const now = renderFinale(results(10, { 2: 1, 7: 1, 5: 3 }), { elapsedMs: 0, compact: false, aspect: 1.8 });
+  const w = seats(now).filter((s) => s.cls.includes("hi") && s.attrs.includes('data-place="1"'));
+  assert.equal(w.length, 2);
+  for (const s of w) assert.ok(s.style.includes(`--w:${FINALE.WINNER_WALK}ms`), s.style);
+});
+
+test("compact adds the class and keeps the same structure", () => {
+  const view = results(15, PLACED, NAMES);
+  const big = renderFinale(view, { elapsedMs: 2000, compact: false });
+  const small = renderFinale(view, { elapsedMs: 2000, compact: true });
+  assert.ok(small.startsWith(`<div class="circle finale compact">`));
+  assert.equal(small.replace(`<div class="circle finale compact">`, `<div class="circle finale">`), big);
+});
+
+test("meId marks the seat .me", () => {
+  const html = renderFinale(results(15, PLACED, NAMES), { elapsedMs: null, compact: false, meId: "p5" });
+  const all = seats(html);
+  assert.ok(all[5].cls.includes("me"));
+  assert.equal(all.filter((s) => s.cls.includes("me")).length, 1);
+});
+
+test("more than 20: seats are small and on two rings", () => {
+  const html = renderFinale(results(30, { 0: 1, 9: 2, 20: 3 }), { elapsedMs: null, compact: false });
+  const all = seats(html);
+  assert.equal(all.length, 30);
+  assert.ok(all.every((s) => s.cls.includes("small")));
+  assert.ok(all[1].cls.includes("ring-1") && !all[0].cls.includes("ring-1"));
+  assert.ok(all.filter((s) => !s.cls.includes("hi")).every((s) => s.cls.includes("dim")));
+});
+
+test("CSS: the finale moves only with motion allowed, through the lap's stops", () => {
+  const start = CSS.indexOf("The finale (render-finale.js)");
+  assert.ok(start > 0, "the finale's section");
+  const end = CSS.indexOf("/* ---- ", start);
+  const section = CSS.slice(start, end < 0 ? undefined : end);
+  const media = section.indexOf("@media (prefers-reduced-motion: no-preference)");
+  assert.ok(media > 0);
+  assert.ok(!/animation\s*:/.test(section.slice(0, media)), "no animation outside the motion block");
+  assert.ok(!/#[0-9a-f]{3,8}\b/i.test(section), "theme colours only");
+  const stops = FINALE.STOPS.map(([t, f]) => `${Math.round(t * 100)}% { stroke-dashoffset: ${-Math.round(f * 100)}; }`.replace("-0;", "0;"));
+  for (const s of stops) assert.ok(section.includes(s), s);
+});
