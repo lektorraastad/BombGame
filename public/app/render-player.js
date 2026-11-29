@@ -11,6 +11,7 @@ import { podium, winnersOf, renderSummaryCard } from "./render-results.js";
 import { tiles } from "./tiles.js";
 import { renderLobby, isMe } from "./render-lobby.js";
 import { renderLogo } from "./logo.js";
+import { renderFinale } from "./render-finale.js";
 
 /**
  * @typedef {{ text: string, type: "contains" | "starts" | "ends" }} PromptInfo
@@ -27,6 +28,7 @@ import { renderLogo } from "./logo.js";
  *   sparks?: import("./render-circle.js").CircleOptions["sparks"],  // motion.sparks(): silent and ghost answers
  *   examples?: string[] | null,
  *   win?: import("./render-projector.js").WinMoment,
+ *   finale?: { elapsedMs: number } | null,  // motion.finale(): the finale's clock on the results; null for its end picture
  *   pick?: import("./render-lobby.js").Pick | null,  // the emoji page's arrow swinging to a new pick
  * }} PlayerUi
  */
@@ -254,18 +256,27 @@ function screen(view, ui) {
 }
 
 /**
- * The results on a laptop, through both of the projector's steps: the winner (with the win moment)
- * beside the student's own private "Your game" card. The class's cards and wall are the projector's.
+ * The results on a laptop, through both of the projector's steps: the student's own private "Your
+ * game" card, beside the finale (render-finale.js) in the student's own circle (their seat has .me).
+ * It plays once and stays on its end picture: laptops have no cards step and no wall. With no places
+ * (the host ended the game), the winner's card as before, which says "No winner this time".
  * @param {any} view @param {PlayerUi} ui
  */
 function results(view, ui) {
   const winners = winnersOf(view);
   const won = winners.some((/** @type {any} */ p) => isMe(view, p));
-  const title = winners.length ? `${trophyImg()}${winners.length > 1 ? "Winners" : "Winner"}` : "Game over";
-  // --n (the longest winner's letters) lets one row of name tiles shrink to the card's width.
-  const n = Math.max(1, ...winners.map((/** @type {any} */ p) => Array.from(p.nickname).length));
-  return `<main class="results"><div class="r-cards">`
-    + `<section class="r-two win"><h2 class="r-band">${title}</h2><div class="p-podium" style="--n:${n}">${podium(view, ui.win ?? null)}</div>`
-    + `${won ? `<p class="youwon">You won!</p>` : ""}</section>`
+  const youWon = won ? `<p class="youwon">You won!</p>` : "";
+  const places = Array.isArray(view.results?.places) ? view.results.places : [];
+  let left;
+  if (places.length) {
+    const ring = renderFinale(view, { elapsedMs: ui.finale?.elapsedMs ?? null, compact: true, aspect: ui.ringAspect, meId: view.me?.id });
+    left = `<section class="r-two r-finale">${ring}${youWon}</section>`;
+  } else {
+    const title = winners.length ? `${trophyImg()}${winners.length > 1 ? "Winners" : "Winner"}` : "Game over";
+    // --n (the longest winner's letters) lets one row of name tiles shrink to the card's width.
+    const n = Math.max(1, ...winners.map((/** @type {any} */ p) => Array.from(p.nickname).length));
+    left = `<section class="r-two win"><h2 class="r-band">${title}</h2><div class="p-podium" style="--n:${n}">${podium(view, ui.win ?? null)}</div>${youWon}</section>`;
+  }
+  return `<main class="results"><div class="r-cards">${left}`
     + `${renderSummaryCard(view)}</div><p class="hint">Game over. Waiting for the next game…</p></main>`;
 }

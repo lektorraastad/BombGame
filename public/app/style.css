@@ -1153,6 +1153,30 @@ main:not(.p-lobby) .finale .seat:not(.small) { --av: 1.5em; }
    one-ring group does (the origin, above the middle, keeps the group's centre in place). */
 .has-finale:has(> .r-awards):has(.seat.small) .p-finale > .circle { translate: 0 -13vh; scale: 1.25; transform-origin: 50% 34%; }
 
+/* The laptop's results with places (render-player.js): the finale in the student's own circle, bare
+   (no panel), beside the "Your game" card; stacked above it under 1100px (.r-two, above). An oval
+   about 4:3, as wide as its half of the page and short enough to leave the line under it on screen.
+   Seat sizes as on the playing circle (.arena above); --k scales the top three's emoji in the middle
+   to the mockup's size (6.5cqh of emoji before the place's own scale, as on the projector), which the
+   laptop's smaller seats would otherwise undershoot. */
+.r-two.r-finale { flex: 1 1 640px; max-width: 700px; background: none; border: none; overflow: visible; justify-content: center; gap: 4px; }
+.r-finale .circle.finale {
+  background: var(--bomb-glow); max-width: none; margin: 0 auto;
+  width: min(100%, calc((100vh - 150px) * 4 / 3)); width: min(100%, calc((100dvh - 150px) * 4 / 3)); aspect-ratio: 4 / 3; height: auto;
+}
+.r-finale .circle.compact:not(:has(> .seat:nth-child(19))) { --seat-size: max(12px, 3.4cqh); }
+.r-finale .circle.compact:has(> .seat:nth-child(19)):not(:has(> .seat:nth-child(21))) { --seat-size: max(11px, 3cqh); }
+.r-finale .circle.compact:has(.seat.small) { --seat-size: max(10px, 3cqh); }
+.r-finale .circle { --bomb-size: 32cqh; }
+.r-finale .circle:has(.seat.small) { --bomb-size: 37cqh; }
+.r-finale .seat:not(.small) { --k: 1.27; }
+.r-finale .circle:has(> .seat:nth-child(19)) .seat:not(.small) { --k: 1.44; }
+.r-finale .seat.small { --k: 1.6; }
+.r-finale .youwon { padding: 6px 0 0; }
+/* Stacked: the finale is as wide as the card. (Here, after .r-two's own flex, so the card's height
+   is its content's again, as the rule above meant, not the 530px basis.) */
+@media (max-width: 1099px) { .r-two, .r-two.r-finale { max-width: 530px; flex-basis: auto; } .r-finale .circle.finale { width: 100%; } }
+
 @media (prefers-reduced-motion: no-preference) {
   /* The lap (FINALE.WAIT, FINALE.LAP and FINALE.STOPS): the fuse burns away behind the flame, which
      covers 86% of the way in the first 70% of the time. */

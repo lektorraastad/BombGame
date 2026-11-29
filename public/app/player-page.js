@@ -302,7 +302,7 @@ function draw(again = true) {
   const bomb = motion.bombState(countdownMs, shown.phase === "playing" && !shown.paused);
   const html = renderPlayer(shown, {
     countdownMs, lastResult, status, bomb, ringAspect,
-    word: motion.word(), refused: motion.refused(), hearts: motion.hearts(), sparks: motion.sparks(), win: motion.win(),
+    word: motion.word(), refused: motion.refused(), hearts: motion.hearts(), sparks: motion.sparks(), win: motion.win(), finale: motion.finale(),
     examples: motion.examplesShown(shown) ? shown.examples : null,
     pick,
   });
@@ -329,7 +329,7 @@ function draw(again = true) {
     big.style.animationDelay = `-${Math.round(pick.elapsedMs)}ms`;
   }
   // A new screen or window size can change the oval's shape: then draw once more with the real one.
-  const ring = root.querySelector(".arena .circle")?.getBoundingClientRect();
+  const ring = root.querySelector(".arena .circle, .r-finale .circle")?.getBoundingClientRect();
   if (ring && ring.width > 0 && ring.height > 0 && Math.abs(ring.width / ring.height - ringAspect) > 0.005) {
     ringAspect = ring.width / ring.height;
     if (again) draw(false);
