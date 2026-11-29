@@ -74,3 +74,8 @@ test("fusePath with one ring", () => {
     prev = f;
   }
 });
+
+test("tuneNotes ignores stray accent marks", () => {
+  assert.deepEqual(tuneNotes(["åse"]), tuneNotes(["Åse"]));
+  assert.deepEqual(tuneNotes(["̊"]), []);
+});

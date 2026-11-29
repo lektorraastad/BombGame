@@ -152,9 +152,12 @@ const ALPHABET = "abcdefghijklmnopqrstuvwxyzæøå";
 export function tuneNotes(names) {
   /** @type {number[]} */
   const notes = [];
-  for (const ch of (Array.isArray(names) ? names : []).join("").toLowerCase()) {
+  for (const ch of (Array.isArray(names) ? names : []).join("").normalize("NFC").toLowerCase()) {
     let i = ALPHABET.indexOf(ch);
-    if (i < 0) i = ALPHABET.indexOf(ch.normalize("NFD").replace(/[̀-ͯ]/g, ""));
+    if (i < 0) {
+      const base = ch.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      i = base.length === 1 ? ALPHABET.indexOf(base) : -1;
+    }
     if (i < 0) continue;
     notes.push(SCALE[i % SCALE.length]);
     if (notes.length >= 12) break;
