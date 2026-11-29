@@ -9,6 +9,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { THEME_IDS } from "../public/app/theme.js";
+import { FINALE } from "../public/app/finale.js";
 import { startDevServer } from "./dev-server.ts";
 import { findPlaywright, notFound } from "./playwright-path.ts";
 
@@ -283,6 +284,37 @@ function halfTyped(p: Prompt, used: Set<string>): { word: string; typed: string 
 }
 
 // ---------------------------------------------------------------------------------------------
+// The finale's clock on the projector: the page records when its results first appear.
+
+/** When the mid-lap shot is taken, in ms after the results show. */
+const FINALE_LAP_SHOT_MS = 3000;
+
+/** In the page: window.__resultsAt, the moment the projector's results first appear. A string: it runs as written. */
+const WATCH_RESULTS = `new MutationObserver(() => {
+  if (window.__resultsAt === undefined && document.querySelector("#projector main.p-results")) window.__resultsAt = performance.now();
+}).observe(document, { childList: true, subtree: true })`;
+
+/**
+ * In the page: every animation paused at `ms` after the results showed. Each one is moved by the
+ * same amount (each started at its own draw, but all run on the same clock), so the picture is the
+ * finale exactly at that time.
+ */
+const HOLD_AT = (ms: number) => {
+  const shift = performance.now() - (window as any).__resultsAt - ms;
+  for (const a of document.getAnimations()) {
+    a.pause();
+    a.currentTime = Number(a.currentTime ?? 0) - shift;
+  }
+};
+
+/** Waits until `ms` after the projector's results showed. */
+async function untilAfterResults(page: any, ms: number): Promise<void> {
+  const since = await page.evaluate(() => performance.now() - (window as any).__resultsAt);
+  if (!Number.isFinite(since)) throw new Error("the projector's results were not seen");
+  if (ms > since) await sleep(ms - since);
+}
+
+// ---------------------------------------------------------------------------------------------
 // The names: ordinary first names, a few long ones (16 characters is the most allowed).
 
 const CLASS_OF_30 = [
@@ -322,6 +354,7 @@ async function smallRoom(): Promise<void> {
     comeback: false, promptTypes: ["contains"], band: "easy", liveTyping: true, exampleAnswers: true,
   });
   await ctl.cmd({ cmd: "start" });
+  await host.evaluate(WATCH_RESULTS);
 
   // Ingrid always answers, and wins. Jonas answers until Aisha's ghost screen is taken and the class
   // has played enough words for the wall, and answers silently on a few of the others' turns. The
@@ -396,8 +429,19 @@ async function smallRoom(): Promise<void> {
   if (!sparkShotDone) console.warn("  no spark was caught on the projector: no spark screenshot");
   if (silentLeft > 0) console.warn(`  Jonas answered only ${SILENT_WORDS - silentLeft} of ${SILENT_WORDS} words silently`);
   await host.locator(".p-results.step-awards").waitFor({ timeout: WAIT });
-  await sleep(1800); // the winner's moment (1.5 s) is over: the shots show where it ends
-  // The awards show for 10 s: only the projector is shot now. Jonas's card stays through both steps.
+  // The finale: the fuse part-way round, 3 s after the results show (Workshop only), held still.
+  await untilAfterResults(host, FINALE_LAP_SHOT_MS - 300);
+  await host.evaluate(HOLD_AT, FINALE_LAP_SHOT_MS);
+  await shoot(host, "workshop-27-projector-finale-lap");
+  // On again from there; one already over stays paused at its end (play() would start it again).
+  await host.evaluate(() => {
+    for (const a of document.getAnimations()) {
+      if (a.playState === "paused" && Number(a.currentTime) < Number(a.effect?.getComputedTiming().endTime ?? 0)) a.play();
+    }
+  });
+  // Its end picture, with the top three and the award cards: the awards step lasts 21.5 s with
+  // places, so there is time for every theme. Jonas's card stays through both steps.
+  await untilAfterResults(host, FINALE.END + 500);
   await everyTheme(ctl, [[host, "13-projector-results"]]);
   if (ctl.view().results?.step !== "awards") console.warn("  the wall came before every awards shot was taken");
   await ctl.cmd({ cmd: "showWords" });

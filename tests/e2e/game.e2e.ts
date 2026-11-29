@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { startDevServer } from "../../scripts/dev-server.ts";
 import { findPlaywright, notFound } from "../../scripts/playwright-path.ts";
+import { FINALE } from "../../public/app/finale.js";
 
 const PLAYWRIGHT = findPlaywright();
 const HAVE_PLAYWRIGHT = PLAYWRIGHT !== null;
@@ -14,6 +15,8 @@ if (!HAVE_PLAYWRIGHT) test("Playwright is installed", () => assert.fail(notFound
 delete process.env.HOST_PASSCODE; // the dev server then uses "test"
 const PASSCODE = "test";
 const WAIT = 15_000;
+/** The finale's length, from when the results show to its end picture. */
+const FINALE_END_MS = FINALE.END;
 
 const generated = (f: string) => readFileSync(new URL(`../../data/generated/${f}`, import.meta.url), "utf8").split("\n").filter(Boolean);
 const KNOWN = HAVE_PLAYWRIGHT ? generated("known.txt") : [];
@@ -1356,10 +1359,12 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     await host.locator(".p-results").waitFor({ timeout: 60_000 });
     await student.locator("main.results").waitFor({ timeout: WAIT });
     await still("on the results");
-    for (const p of pages) {
-      assert.equal(await p.locator(".win-burst:visible").count(), 0, "no burst");
-      assert.ok((await p.locator(".p-winner").count()) >= 1, "the winner shows");
+    // A won game has places: the finale's end picture, with the winner's name in the middle and no burst.
+    for (const [p, root] of [[host, "#projector .p-finale"], [student, "main.results .r-finale"]] as const) {
+      assert.equal(await p.locator(".win-burst:visible, .finale .burst:visible").count(), 0, "no burst");
+      assert.equal(await p.locator(`${root} .gname[data-place="1"] .tiles`).count(), 1, `${root}: the winner shows`);
     }
+    assert.equal(await host.locator("#projector .p-winner, #projector .p-podium").count(), 0, "the finale, not batch 5's podium");
   });
 
   test("the text box keeps its text, cursor and focus while a moment redraws the laptop", async () => {
@@ -1396,7 +1401,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
   /** A game of Everyone at once with `names` over the API, and the words the class saw. */
   async function everyoneGame(
     names: string[],
-    { ghostGame = false, fewTied = false, laptop = null as string | null, duringGame = null as ((host: any, code: string) => Promise<void>) | null } = {},
+    { ghostGame = false, fewTied = false, topThree = false, laptop = null as string | null, duringGame = null as ((host: any, code: string) => Promise<void>) | null } = {},
   ) {
     const { host, code } = await hostRoom();
     const bots: Awaited<ReturnType<typeof wsPlayer>>[] = [];
@@ -1454,7 +1459,15 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       }
     };
     const all = names.map((_, i) => i);
-    if (ghostGame) {
+    if (topThree) {
+      // Round 1: only the first three answer, so the bomb puts everyone else out at once. Round 2:
+      // the first two answer (the third is third). Round 3: only the first answers and wins (the
+      // second is second). A laptop student never answers: out in round 1.
+      await round([0, 1, 2], "explode");
+      await round([0, 1], "explode");
+      await round([0], "none");
+      await host.locator(".p-results").waitFor({ timeout: WAIT });
+    } else if (ghostGame) {
       // Round 1 (skipped): everyone but the first answers (with fewTied, nor do the 9th to the
       // second last). Round 2: everyone but the last answers; the bomb puts the last out, as a
       // ghost. Round 3 (skipped): the rest answer, the ghost too. Round 4: only the first answers
@@ -1530,25 +1543,28 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     for (const n of [15, 30]) {
       const { host } = await everyoneGame(CLASS_30.slice(0, n), { ghostGame: true, fewTied: n === 15 });
       await host.locator("#projector .step-awards .r-card").first().waitFor({ timeout: WAIT });
-      await host.waitForTimeout(2500); // the win moment's burst is over
+      await host.waitForTimeout(FINALE_END_MS + 500); // the finale is over: the top three are up and the cards are in
       const where = `${n} players`;
-      // The winner is the first; Most words names the 8 tied (15) or says how many tied (30); the ghost has Best ghost.
-      assert.deepEqual(await host.locator("#projector .p-winner .tiles").allTextContents(), [CLASS_30[0].replace(/ /g, "")], where);
+      // The winner is the first, in the finale's middle (the rest went out together: too many to
+      // show as second); Most words names the 8 tied (15) or says how many tied (30); the ghost has Best ghost.
+      assert.deepEqual(await host.locator('#projector .p-finale .gname[data-place="1"] .tiles').allTextContents(), [CLASS_30[0].replace(/ /g, "")], where);
       const kinds = await host.locator("#projector .r-card").evaluateAll((els: Element[]) => els.map((e) => (e as HTMLElement).dataset.kind));
       assert.ok(kinds.includes("mostWords") && kinds.includes("bestGhost") && (kinds.includes("longestRarest") || kinds.includes("rarest")), `${where}: ${kinds}`);
       const most = host.locator('#projector .r-card[data-kind="mostWords"]');
       if (n === 15) assert.deepEqual(await most.locator(".r-plate").allTextContents(), CLASS_30.slice(0, 8), where);
       else assert.equal((await most.locator(".r-tied").textContent()).trim(), "29 students tied", where);
       const g = await drawnBoxes(host, {
-        logo: "=#projector .logo-small", title: "#projector .p-results > h1", podium: "#projector .p-podium", card: "#projector .r-card",
+        logo: "=#projector .logo-small", name: "#projector .p-finale .gname", top: "#projector .p-finale .seat.hi", card: "#projector .r-card",
         button: "#toolbar button", screen: "=#projector",
       });
       assert.equal(g.logo.length, 1, `${where}: the logo shows`);
+      assert.equal(await host.locator("#projector .p-results > h1, #projector .p-podium").count(), 0, `${where}: no "Game over" and no podium`);
+      assert.ok(g.name.length >= 1 && g.top.length === g.name.length, `${where}: ${g.name.length} names, ${g.top.length} seats in the middle`);
       assert.ok(g.card.length >= 3 && g.card.length <= 4, `${where}: ${g.card.length} cards`);
       assert.deepEqual([
         ...withinProblems("card", g.card),
-        ...boxProblems(g, [["logo", "title"], ["logo", "podium"], ["logo", "card"], ["title", "podium"], ["title", "card"], ["podium", "card"], ["card", "button"], ["podium", "button"]]),
-        ...outside("card", g.card, g.screen[0]), ...outside("podium", g.podium, g.screen[0]),
+        ...boxProblems(g, [["logo", "name"], ["logo", "top"], ["logo", "card"], ["name", "card"], ["top", "card"], ["card", "button"], ["name", "button"], ["top", "button"]]),
+        ...outside("card", g.card, g.screen[0]), ...outside("name", g.name, g.screen[0]), ...outside("top", g.top, g.screen[0]),
       ], [], where);
       // Each card's names and word stay inside the card.
       const spill = await host.evaluate(() => [...document.querySelectorAll("#projector .r-card")].flatMap((c) => {
@@ -1632,6 +1648,191 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     await host.locator("#projector .step-words").waitFor({ timeout: 14_000 });
     const after = Date.now() - shown;
     assert.ok(after >= 9_000 && after <= 13_000, `after ${after} ms`);
+  });
+
+  // ---- the finale: the top three and the fuse (batch 8) ----
+
+  /**
+   * In the page: counts every sound node made (each note is an oscillator, the fizz and the bang a
+   * noise source) with its time in window.__sounds, and the AudioContexts made in window.__ctxs; and
+   * records when the projector's results first appear (window.__resultsAt) and their class then
+   * (window.__firstResults). A string, so it runs as written (no helper names) and as an init script.
+   */
+  const WATCH_PAGE = `(() => {
+    const w = window;
+    if (w.__sounds) return;
+    w.__sounds = [];
+    w.__ctxs = 0;
+    const proto = (w.BaseAudioContext || w.AudioContext).prototype;
+    for (const m of ["createOscillator", "createBufferSource"]) {
+      const orig = proto[m];
+      proto[m] = function (...a) { w.__sounds.push(performance.now()); return orig.apply(this, a); };
+    }
+    const Orig = w.AudioContext;
+    w.AudioContext = class extends Orig { constructor(...a) { super(...a); w.__ctxs++; } };
+    const look = () => {
+      const el = document.querySelector("#projector main.p-results");
+      if (el && w.__resultsAt === undefined) { w.__resultsAt = performance.now(); w.__firstResults = el.className; }
+    };
+    new MutationObserver(look).observe(document, { childList: true, subtree: true });
+  })()`;
+  /** The same, from the page's start, and with the sound unlocked (as a click would) before the first view. */
+  const WATCH_FROM_LOAD = `${WATCH_PAGE}; document.addEventListener("DOMContentLoaded", () => document.dispatchEvent(new Event("pointerdown")));`;
+
+  /** Sound nodes made since the results first appeared (less a margin: the same draw makes them just before). */
+  const soundsSinceResults = (page: any) =>
+    page.evaluate(() => { const w = window as any; return w.__sounds.filter((t: number) => t >= w.__resultsAt - 200).length; });
+  /** Ms since the projector's results first appeared. */
+  const sinceResults = (page: any): Promise<number> => page.evaluate(() => performance.now() - (window as any).__resultsAt);
+  /** Waits until `ms` after the projector's results first appeared. */
+  const atResults = async (page: any, ms: number) => {
+    const left = ms - (await sinceResults(page));
+    if (left > 0) await page.waitForTimeout(left);
+  };
+
+  /**
+   * Classic with 4 over the API and 1 heart: Ann answers on each of her turns, the others only on
+   * their first, so the bomb then puts them out one by one and Ann wins. The projector's page is watched (WATCH_PAGE).
+   * `beforeEnd` runs as soon as the server's results come (during the projector's hold).
+   * Returns once the projector shows the results, with the places by name from Ann's view.
+   */
+  async function finaleGame(beforeEnd: ((host: any, code: string) => Promise<void>) | null = null) {
+    const { host, code } = await hostRoom();
+    const names = ["Ann", "Ben", "Cat", "Dan"];
+    const bots: Awaited<ReturnType<typeof wsPlayer>>[] = [];
+    for (const name of names) bots.push(await wsPlayer(code, name));
+    await host.locator(".seat").nth(3).waitFor({ timeout: WAIT });
+    await host.setViewportSize({ width: 1920, height: 1080 });
+    await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 5, startLives: 1, maxLives: 1, promptTypes: ["contains"], band: "easy" });
+    await host.evaluate(WATCH_PAGE);
+    await startFromOverlay(host); // a click: the sound is unlocked
+    // Everyone answers their first turn (so there are words, and award cards); after that only Ann.
+    const ann = bots[0];
+    const used = new Set<string>();
+    const wasOn = bots.map(() => false);
+    const turns = bots.map(() => 0);
+    const deadline = Date.now() + 90_000;
+    while (ann.view()?.phase !== "results") {
+      assert.ok(Date.now() < deadline, "the game didn't end");
+      for (const [i, b] of bots.entries()) {
+        const v = b.view();
+        const on = Boolean(v?.phase === "playing" && v.me?.isOn === true && v.prompt);
+        if (on && !wasOn[i] && (i === 0 || turns[i] === 0)) {
+          const t = String(v.prompt.text).toLowerCase();
+          const w = KNOWN.find((x) => /^[a-z]+$/.test(x) && x.length >= 4 && x.length <= 9 && x.includes(t) && !used.has(x));
+          assert.ok(w, `no word for ${t}`);
+          used.add(w);
+          b.send({ t: "submit", word: w });
+        }
+        if (on && !wasOn[i]) turns[i]++;
+        wasOn[i] = on;
+      }
+      await host.waitForTimeout(25);
+    }
+    if (beforeEnd) await beforeEnd(host, code);
+    await host.locator("#projector main.p-results").waitFor({ timeout: WAIT });
+    const r = ann.view().results;
+    const nick = (id: string) => ann.view().players.find((p: any) => p.id === id)?.nickname;
+    const places = (r.places as { id: string; place: number }[]).map((p) => ({ place: p.place, name: nick(p.id) }));
+    return { host, code, bots, places };
+  }
+
+  test("finale: the top three on the projector, the cards after the lap, and the wall about 20 s after the results", async () => {
+    const { host, places } = await finaleGame();
+    // Ann first; the last one out second, the one before third (the seat order decides who that is).
+    assert.deepEqual(places.map((p) => p.place), [1, 2, 3]);
+    assert.equal(places[0].name, "Ann");
+    assert.equal(new Set(places.map((p) => p.name)).size, 3);
+    assert.match(await host.evaluate(() => (window as any).__firstResults), /\bstep-awards\b.*\bhas-finale\b/, "the results first arrive on the awards step, with the finale");
+    const f = host.locator("#projector .p-results.has-finale .p-finale .circle.finale");
+    assert.equal(await f.locator(":scope > .seat").count(), 4);
+    assert.equal(await f.locator(":scope > .seat.hi").count(), 3, "the top three light up");
+    assert.equal(await f.locator(":scope > .seat.dim").count(), 1, "the others dim");
+    assert.equal(await f.locator("svg.fuse").count(), 1, "the fuse");
+    assert.equal(await f.locator("svg.fuse-top .flame").count(), 1, "its flame");
+    for (const p of places) {
+      assert.deepEqual(await f.locator(`.gname[data-place="${p.place}"] .tiles`).allTextContents(), [p.name], `place ${p.place}`);
+      assert.equal((await f.locator(`.seat.hi[data-place="${p.place}"] .tiles.place`).textContent()).trim(), String(p.place));
+    }
+    assert.equal(await f.locator(".gname").count(), 3);
+    assert.equal(await host.locator("#projector .p-results > h1, #projector .p-podium, #projector .p-winner").count(), 0, "no Game over, podium or trophy");
+    // The fizz, the chimes and the winner's tune are made as the results appear.
+    assert.ok((await soundsSinceResults(host)) >= 5, "the finale's sounds");
+    // After the lap and the walk the cards are in, fully shown.
+    await atResults(host, FINALE_END_MS + 300);
+    const opacities = await host.locator("#projector .has-finale > .r-awards .r-card").evaluateAll((els: Element[]) => els.map((e) => getComputedStyle(e).opacity));
+    assert.ok(opacities.length >= 1 && opacities.every((o: string) => o === "1"), `cards: ${opacities}`);
+    assert.ok(await f.locator('.gname[data-place="1"]').isVisible(), "the winner stays");
+    // The wall comes by itself, about 20 s after the results appear (21.5 s after the last explosion).
+    await host.locator("#projector .step-words").waitFor({ timeout: 15_000 });
+    const after = await sinceResults(host);
+    assert.ok(after >= 19_000 && after <= 22_500, `the wall after ${Math.round(after)} ms`);
+  });
+
+  test("Show words in the middle of the lap gives the wall at once", async () => {
+    const { host, code } = await finaleGame();
+    await atResults(host, 2000);
+    await command(host, code, "showWords");
+    await host.locator("#projector .step-words .r-word").first().waitFor({ timeout: 1500 });
+    assert.ok((await sinceResults(host)) < 3500, "at once");
+    assert.equal(await host.locator("#projector .p-finale, #projector .step-awards").count(), 0, "the finale is gone");
+  });
+
+  test("Show words during the last explosion's hold: the wall, with none of the finale's sound", async () => {
+    const { host } = await finaleGame((host, code) => command(host, code, "showWords"));
+    assert.match(await host.evaluate(() => (window as any).__firstResults), /\bstep-words\b/, "straight to the wall");
+    await host.locator("#projector .step-words .r-wallhead").waitFor({ timeout: WAIT });
+    await host.waitForTimeout(1000);
+    assert.equal(await soundsSinceResults(host), 0, "no fizz, chimes or tune over the wall");
+  });
+
+  test("a projector reload during the results shows the end picture and cards, and plays nothing again", async () => {
+    const { host } = await finaleGame();
+    await atResults(host, 2500);
+    await host.context().addInitScript({ content: WATCH_FROM_LOAD });
+    await host.reload();
+    await host.locator("#projector .p-results.has-finale").waitFor({ timeout: WAIT });
+    await host.waitForTimeout(300);
+    assert.ok(await host.evaluate(() => (window as any).__ctxs) >= 1, "the sound was unlocked before the first view");
+    // The end picture: every moment long over, the cards in at once.
+    const delays = await host.locator("#projector .has-finale > .r-awards .r-card").evaluateAll((els: Element[]) => els.map((e) => parseFloat((e as HTMLElement).style.animationDelay)));
+    assert.ok(delays.length >= 1 && delays.every((d: number) => d <= -FINALE_END_MS), `card delays ${delays}`);
+    const opacities = await host.locator("#projector .has-finale > .r-awards .r-card").evaluateAll((els: Element[]) => els.map((e) => getComputedStyle(e).opacity));
+    assert.ok(opacities.every((o: string) => o === "1"), `cards: ${opacities}`);
+    assert.ok(await host.locator('#projector .p-finale .gname[data-place="1"]').isVisible(), "the winner in the middle");
+    assert.equal(await host.locator('#projector .p-finale .gname').count(), 3);
+    assert.deepEqual(await runningAnimations(host), [], "nothing plays");
+    await host.waitForTimeout(1500);
+    assert.deepEqual(await host.evaluate(() => (window as any).__sounds.length), 0, "no sound again");
+    assert.equal(await host.locator("#projector .step-awards").count(), 1, "still the awards");
+  });
+
+  test("30 students: two rings, the finale on the projector and a laptop, nothing on top of anything, no console errors", async () => {
+    const { host } = await everyoneGame(CLASS_30.slice(0, 29), { topThree: true, laptop: CLASS_30[29] });
+    const student = contexts[contexts.length - 1].pages()[0];
+    await student.locator("main.results .r-finale").waitFor({ timeout: WAIT });
+    for (const [p, root] of [[host, "#projector .p-finale"], [student, "main.results .r-finale"]] as const) {
+      const c = p.locator(`${root} .circle.finale`);
+      assert.equal(await c.locator(":scope > .seat").count(), 30, root);
+      const inner = await c.locator(":scope > .seat.ring-1").count();
+      assert.ok(inner > 0 && inner < 30, `${root}: two rings (${inner} on one)`);
+      assert.equal(await c.locator(":scope > .seat.hi").count(), 3, root);
+      for (const [place, name] of [[1, CLASS_30[0]], [2, CLASS_30[1]], [3, CLASS_30[2]]] as const) {
+        assert.deepEqual(await c.locator(`.gname[data-place="${place}"] .tiles`).allTextContents(), [name.replace(/ /g, "")], `${root}: place ${place}`);
+      }
+    }
+    assert.equal(await student.locator("main.results .r-finale .seat.me").count(), 1, "the student's own seat");
+    await host.waitForTimeout(FINALE_END_MS + 500);
+    // At the end: the top three and the cards on the projector, each clear of the others and the logo.
+    const g = await drawnBoxes(host, {
+      logo: "=#projector .logo-small", name: "#projector .p-finale .gname", top: "#projector .p-finale .seat.hi", card: "#projector .r-card", screen: "=#projector",
+    });
+    assert.equal(g.name.length, 3);
+    assert.deepEqual([
+      ...withinProblems("name", g.name), ...withinProblems("top", g.top), ...withinProblems("card", g.card),
+      ...boxProblems(g, [["name", "top"], ["name", "card"], ["top", "card"], ["logo", "name"], ["logo", "top"], ["logo", "card"]]),
+      ...outside("name", g.name, g.screen[0]), ...outside("card", g.card, g.screen[0]),
+    ], []);
   });
 
   test("each laptop shows its own Your game numbers", async () => {
@@ -1721,13 +1922,16 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const digits = async () => {
       const text = await host.evaluate(() => {
         const main = document.querySelector("#projector main.p-results")!;
-        const parts = [...main.querySelectorAll("*")].filter((el) => !el.closest(".r-tied, .r-count")).flatMap((el) =>
+        const parts = [...main.querySelectorAll("*")].filter((el) => !el.closest(".r-tied, .r-count, .tiles.place")).flatMap((el) =>
           [...el.childNodes].filter((c) => c.nodeType === Node.TEXT_NODE).map((c) => c.textContent ?? ""));
         return parts.join(" ");
       });
       return text.match(/\d+/g) ?? [];
     };
     assert.deepEqual(await digits(), [], "the awards");
+    // The places' own tiles are the only other numbers: 1, 2 and 3, one tile each, never a score.
+    const placeTiles = await host.locator("#projector .p-finale .seat .tiles.place").allTextContents();
+    assert.ok(placeTiles.length > 0 && placeTiles.every((t: string) => /^[123]$/.test(t.trim())), `place tiles: ${placeTiles}`);
     assert.doesNotMatch(await host.locator("#projector").innerHTML(), /score|points/i);
     await command(host, code, "showWords");
     await host.locator("#projector .step-words .r-word").first().waitFor({ timeout: WAIT });
