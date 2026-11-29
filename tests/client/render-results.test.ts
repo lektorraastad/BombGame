@@ -295,3 +295,24 @@ test("no finale moment: end picture with cards visible", () => {
     for (const c of cs) assert.ok(c.delay <= -FINALE.END, String(c.delay));
   }
 });
+
+test("style.css: with two rings the top three grow back to about the one-ring size for the cards; one ring only lifts", () => {
+  const css = readFileSync(new URL("../../public/app/style.css", import.meta.url), "utf8");
+  const ONE = ".has-finale:has(> .r-awards) .p-finale > .circle";
+  const TWO = ".has-finale:has(> .r-awards):has(.seat.small) .p-finale > .circle";
+  /** Every rule body for exactly this selector, outside and inside the motion block. */
+  const bodies = (sel: string) =>
+    [...css.matchAll(new RegExp(`(?:^|\\n)\\s*${sel.replace(/[.*+?^${}()|[\]\\>]/g, "\\$&")} \\{([^}]*)\\}`, "g"))].map((m) => m[1]);
+  const [oneEnd, oneMove] = bodies(ONE);
+  const [twoEnd, twoMove] = bodies(TWO);
+  assert.match(oneEnd, /translate: 0 -13vh/);
+  assert.doesNotMatch(oneEnd, /scale/);
+  assert.match(oneMove, /fin-ring-up 900ms/);
+  assert.match(twoEnd, /translate: 0 -13vh/);
+  assert.match(twoEnd, /scale: 1\.25/);
+  assert.match(twoEnd, /transform-origin/);
+  assert.match(twoMove, /fin-ring-up-2 900ms cubic-bezier\(0\.4, 0, 0\.2, 1\) var\(--c\) both/);
+  const kf = css.match(/@keyframes fin-ring-up-2 \{([^\n]*)\}/)?.[1] ?? "";
+  assert.match(kf, /to \{ translate: 0 -13vh; scale: 1\.25; \}/);
+  assert.doesNotMatch(css.match(/@keyframes fin-ring-up \{([^\n]*)\}/)?.[1] ?? "x", /scale/);
+});
