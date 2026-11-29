@@ -230,6 +230,19 @@ test("player view shows remaining bonus letters", () => {
   assert.deepEqual(playerView(off.room, current(off.room))!.me.bonusLeft, []);
 });
 
+test("the player's view lists every bonus letter, used or not", () => {
+  const { room } = setup(3);
+  const on = current(room);
+  const all = "abcdefghijklmnoprstuvwy".split("");
+  assert.deepEqual(playerView(room, on)!.me.bonusLetters, all);
+  assert.deepEqual(room.submit(on, "station"), { ok: true, kind: "turn" });
+  assert.deepEqual(playerView(room, on)!.me.bonusLetters, all, "the full list stays after a word");
+  assert.deepEqual(playerView(room, on)!.me.bonusLeft, all.filter((c) => !"station".includes(c)));
+
+  const off = setup(3, { bonusAlphabet: false });
+  assert.deepEqual(playerView(off.room, current(off.room))!.me.bonusLetters, []);
+});
+
 test("paused views carry the remaining bomb time; a hidden fuse carries none", async () => {
   const { room, clock } = setup(3);
   await clock.advance(2_000);
