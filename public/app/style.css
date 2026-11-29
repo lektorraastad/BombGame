@@ -1076,6 +1076,8 @@ main:not(.p-lobby) .finale .seat:not(.small) { --av: 1.5em; }
 /* Everyone but the top three is dim; knocked-out students stay greyer. */
 .finale .seat.dim > .avatar, .finale .seat.dim > .name, .finale .seat.dim > .lives { opacity: 0.36; filter: grayscale(var(--g, 0.6)); }
 .finale .seat.out > .avatar { --o0: 0.5; --g0: 1; --g: 1; }
+/* Two rings: fainter still, so the names gathered inside the inner ring read cleanly over it. */
+.finale .seat.small.dim > .avatar, .finale .seat.small.dim > .name, .finale .seat.small.dim > .lives { opacity: 0.2; }
 /* The top three in the middle: the emoji larger (more so from the smaller seats of two rings), the
    name plate and hearts gone so the emoji is the seat's centre, the place tile beside it. */
 .finale .seat.hi { z-index: 5; translate: var(--wx) var(--wy); scale: calc(var(--s2) * var(--k, 1)); column-gap: 0; row-gap: 0; }
@@ -1160,6 +1162,13 @@ main:not(.p-lobby) .finale .seat:not(.small) { --av: 1.5em; }
   .finale .seat > .avatar { animation: fin-hop 320ms ease-out var(--p) both; }
   .finale .seat.dim > .avatar { animation: fin-hop 320ms ease-out var(--p) both, fin-dim 600ms ease-out var(--d) both; }
   .finale .seat.dim > .name, .finale .seat.dim > .lives { animation: fin-dim 600ms ease-out var(--d) both; }
+  .finale .seat.small.dim > .avatar {
+    animation: fin-hop 320ms ease-out var(--p) both, fin-dim 600ms ease-out var(--d) both, fin-fainter 600ms ease-out var(--x) forwards;
+  }
+  .finale .seat.small.dim > .name, .finale .seat.small.dim > .lives {
+    animation: fin-dim 600ms ease-out var(--d) both, fin-fainter 600ms ease-out var(--x) forwards;
+  }
+  @keyframes fin-fainter { from { opacity: 0.36; } to { opacity: 0.2; } }
   .finale .seat.hi.out > .avatar { animation: fin-hop 320ms ease-out var(--p) both, fin-light 480ms ease-out var(--d) both; }
   @keyframes fin-hop { 0%, 100% { translate: 0 0; } 40% { translate: 0 -1.54cqh; } }
   @keyframes fin-dim {
@@ -1189,12 +1198,16 @@ main:not(.p-lobby) .finale .seat:not(.small) { --av: 1.5em; }
     to { translate: var(--wx) var(--wy); scale: calc(var(--s2) * var(--k, 1)); }
   }
   @keyframes fin-gap { from { column-gap: var(--cg); row-gap: var(--rg); } to { column-gap: 0; row-gap: 0; } }
-  .finale .seat.hi > .name, .finale .seat.hi > .lives {
+  .finale .seat.hi > .name {
     animation: fin-shrink 900ms cubic-bezier(0.4, 0, 0.2, 1) var(--w) both, fin-plate-out 200ms ease-in calc(var(--w) + 880ms) both;
+  }
+  /* The hearts or "out" under a lit seat fade away as it lights up. */
+  .finale .seat.hi > .lives {
+    animation: fin-shrink 900ms cubic-bezier(0.4, 0, 0.2, 1) var(--w) both, fin-plate-out 300ms ease-out var(--d) both;
   }
   .finale .seat.hi.out > .name {
     animation: fin-shrink 900ms cubic-bezier(0.4, 0, 0.2, 1) var(--w) both, fin-plate-out 200ms ease-in calc(var(--w) + 880ms) both,
-      fin-name-light 480ms ease-out var(--d) both;
+      fin-name-light 480ms step-start var(--d) both;
   }
   .finale .seat.hi[data-place="1"] > .name {
     animation: fin-shrink 900ms cubic-bezier(0.4, 0, 0.2, 1) var(--w) both, fin-plate-out 200ms ease-in calc(var(--w) + 880ms) both,
@@ -1202,6 +1215,8 @@ main:not(.p-lobby) .finale .seat:not(.small) { --av: 1.5em; }
   }
   @keyframes fin-shrink { from { font-size: var(--fs); } to { font-size: 0; } }
   @keyframes fin-plate-out { from { opacity: 1; } to { opacity: 0; } }
+  /* A knocked-out top-three name switches to the lit plate at once (step-start), so it is never
+     dark text on a half-lit plate. */
   @keyframes fin-name-light {
     from { background: transparent; color: var(--muted); border-color: var(--muted); }
     to { background: var(--plate); color: var(--plate-ink); border-color: transparent; }

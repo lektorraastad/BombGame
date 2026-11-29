@@ -95,7 +95,8 @@ function ringRadii() {
 }
 
 /**
- * The closed path of the fuse, from the start seat round to it, in a viewBox of 0 0 (100 * aspect) 100.
+ * The closed path of the fuse, from the start seat round to it, in a viewBox of 0 0 (100 * aspect) 100:
+ * through the seats with one ring, and midway between the rings with two.
  * @param {number} n seats
  * @param {number} start seat the lap starts and ends at
  * @param {1 | -1} dir 1 = clockwise (rising seat index)
@@ -107,17 +108,12 @@ export function fusePath(n, start, dir, aspect) {
   const a = Number.isFinite(aspect) && aspect > 0 ? aspect : 1;
   const count = Math.max(1, n);
   const SAMPLES = 720;
-  const radii = ringRadii();
-  const ringOf = (/** @type {number} */ i) => (count > ONE_RING_MAX && i % 2 === 1 ? 1 : 0);
+  // One ring: the fuse runs through the seats. Two rings: one smooth oval midway between them, and
+  // each seat is passed when the flame reaches its angle.
+  const [outer, inner] = ringRadii();
+  const [rx, ry] = count > ONE_RING_MAX ? [(outer[0] + inner[0]) / 2, (outer[1] + inner[1]) / 2] : outer;
   const pointAt = (/** @type {number} */ k) => {
     const u = (((start + (dir * k * count) / SAMPLES) % count) + count) % count;
-    const j = Math.floor(u);
-    const t = u - j;
-    const w = (1 - Math.cos(Math.PI * t)) / 2;
-    const r0 = radii[ringOf(j)];
-    const r1 = radii[ringOf((j + 1) % count)];
-    const rx = r0[0] + (r1[0] - r0[0]) * w;
-    const ry = r0[1] + (r1[1] - r0[1]) * w;
     const rad = (2 * Math.PI * u) / count;
     return [(50 + rx * Math.sin(rad)) * a, 50 - ry * Math.cos(rad)];
   };

@@ -155,3 +155,30 @@ test("CSS: the finale moves only with motion allowed, through the lap's stops", 
   const stops = FINALE.STOPS.map(([t, f]) => `${Math.round(t * 100)}% { stroke-dashoffset: ${-Math.round(f * 100)}; }`.replace("-0;", "0;"));
   for (const s of stops) assert.ok(section.includes(s), s);
 });
+
+test("two rings: 2nd and 3rd gather inside the inner ring", () => {
+  for (const aspect of [1.8, 1.3]) {
+    const names = { 0: "Ola", 9: "Kristian", 20: "Filippa" };
+    const html = renderFinale(results(30, { 0: 1, 9: 2, 20: 3 }, names), { elapsedMs: null, compact: false, aspect });
+    for (const g of gnames(html).filter((x) => x.place !== "1")) {
+      const x = Number(/left:calc\(50% \+ (-?[\d.]+)cqh\)/.exec(g.style)?.[1]);
+      const y = Number(/top:([\d.]+)%/.exec(g.style)?.[1]) - 50;
+      const font = Number(/font-size:([\d.]+)cqh/.exec(g.style)?.[1]);
+      const letters = (g.inner.match(/class="tile"/g) ?? []).length;
+      const half = (1.12 * letters * font) / 2;
+      // The tiles' outer bottom corner, against the inner ring less a seat's size.
+      const cx = Math.abs(x) + half;
+      const cy = y + 0.65 * font;
+      assert.ok((cx / (30 * aspect - 8)) ** 2 + (cy / (29 - 4)) ** 2 < 1, `aspect ${aspect}, place ${g.place}: ${cx}, ${cy}`);
+    }
+  }
+});
+
+test("two rings: the dim seats fade further as the winner walks", () => {
+  const html = renderFinale(results(30, { 0: 1, 9: 2, 20: 3 }), { elapsedMs: 1000, compact: false });
+  const dim = seats(html).filter((s) => s.cls.includes("dim"));
+  assert.ok(dim.every((s) => s.style.includes(`--x:${FINALE.WINNER_WALK - 1000}ms`)));
+  const one = renderFinale(results(15, PLACED, NAMES), { elapsedMs: 1000, compact: false });
+  assert.ok(!one.includes("--x:"), "one ring: no further fade");
+  assert.match(CSS, /\.finale \.seat\.small\.dim > \.avatar[^{]*\{[^}]*opacity: 0\.2;/);
+});

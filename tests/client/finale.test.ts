@@ -79,3 +79,22 @@ test("tuneNotes ignores stray accent marks", () => {
   assert.deepEqual(tuneNotes(["åse"]), tuneNotes(["Åse"]));
   assert.deepEqual(tuneNotes(["̊"]), []);
 });
+
+test("fusePath with two rings: one smooth oval between the rings, seats passed in order", () => {
+  for (const aspect of [1, 16 / 9]) {
+    const { d, passFraction } = fusePath(30, 4, -1, aspect);
+    const pts = [...d.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)].map((m) => [Number(m[1]) / aspect - 50, Number(m[2]) - 50]);
+    assert.ok(pts.length > 100);
+    for (const [x, y] of pts) {
+      assert.ok((x / 30) ** 2 + (y / 29) ** 2 > 1.05, `outside the inner ring: ${x},${y}`);
+      assert.ok((x / 42) ** 2 + (y / 43) ** 2 < 0.95, `inside the outer ring: ${x},${y}`);
+    }
+    assert.equal(passFraction[4], 1);
+    let prev = 0;
+    for (let s = 1; s <= 30; s++) {
+      const f = passFraction[(((4 - s) % 30) + 30) % 30];
+      assert.ok(f > prev);
+      prev = f;
+    }
+  }
+});

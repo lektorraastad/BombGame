@@ -39,6 +39,18 @@ const SPOTS = {
   2: { x: -28.85, y: 15.77, s: 1.5, font: 4.23 },
   3: { x: 28.85, y: 15.77, s: 1.5, font: 4.23 },
 };
+/**
+ * With two rings the middle is the inner ring (30% x 29% of the box, less a seat's size), so the
+ * spots move in and up and everything is 0.8 the size. The x of 2 and 3 also shrinks on a narrower
+ * ring. @param {1 | 2 | 3} place @param {number} aspect
+ */
+function twoRingSpot(place, aspect) {
+  if (place === 1) return { x: 0, y: -9, s: 1.84, font: 5.54 };
+  const x = Math.min(22, 0.42 * innerRoom(aspect));
+  return { x: place === 2 ? -x : x, y: 9, s: 1.2, font: 3.38 };
+}
+/** How far out from the middle (cqh) the inner ring leaves room, sideways. @param {number} aspect */
+const innerRoom = (aspect) => 30 * aspect - 9;
 /** The emoji sits this far above the spot (cqh per unit of s); the name's tiles this far below. */
 const UP = 1.923;
 const DOWN = 3.846;
@@ -52,6 +64,8 @@ const SHARED = 0.75;
 const PER_ROW = 4;
 /** The burst's letters: "WORDFIRE" twice. */
 const BURST = Array.from("WORDFIREWORDFIRE");
+
+/** @typedef {{ x: number, y: number, s: number, font: number, f: number }} Spot */
 
 /** @param {unknown} n */
 const hearts = (n) => "❤".repeat(Math.max(0, Math.min(Math.floor(Number(n)) || 0, 10)));
@@ -79,11 +93,12 @@ function placesOf(view, seated) {
  * Where each student of one place stands in the middle: side by side, centred on the place's spot,
  * smaller when shared, and smaller still when they wouldn't fit across. Many winners stand in rows.
  * @param {1 | 2 | 3} place @param {string[]} names in seat order @param {number} aspect
- * @returns {{ x: number, y: number, s: number, font: number }[]} x, y of the seat's centre from the
- *   middle in cqh; the name's tiles go DOWN below it
+ * @param {boolean} two two rings: the inner ring's middle
+ * @returns {Spot[]} x, y of the seat's centre from the middle in cqh; the name's tiles go DOWN
+ *   below it; f is the size against the place's own spot
  */
-function gather(place, names, aspect) {
-  const spot = SPOTS[place];
+function gather(place, names, aspect, two) {
+  const spot = two ? twoRingSpot(place, aspect) : SPOTS[place];
   const k = names.length;
   const rowsN = Math.ceil(k / PER_ROW);
   const perRow = Math.ceil(k / rowsN);
@@ -93,18 +108,21 @@ function gather(place, names, aspect) {
   const rowWidth = (/** @type {string[]} */ row) => row.reduce((w, n) => w + width(n), 0) + SIDE_GAP * (row.length - 1);
   const widest = Math.max(...rows.map(rowWidth));
   // Place 1 has the width of the ring; 2 and 3 their half, clear of the middle and of the edge.
-  const room = place === 1 ? 0.86 * aspect * 100 : 2 * Math.max(10, Math.min(Math.abs(spot.x) - 3, aspect * 50 - Math.abs(spot.x) - 4));
+  const edge = two ? innerRoom(aspect) : aspect * 50 - 4;
+  const room = place === 1
+    ? (two ? 2 * 0.9 * innerRoom(aspect) : 0.86 * aspect * 100)
+    : 2 * Math.max(8, Math.min(Math.abs(spot.x) - 3, edge - Math.abs(spot.x)));
   const pitch = EMOJI_CQH * spot.s + 1.3 * spot.font + 4;
   let f = Math.min(k > 1 ? SHARED : 1, room / widest);
   if (rowsN > 1) f = Math.min(f, 64 / (rowsN * pitch));
-  /** @type {{ x: number, y: number, s: number, font: number }[]} */
+  /** @type {Spot[]} */
   const out = [];
   rows.forEach((row, r) => {
     const y = spot.y + (r - (rowsN - 1) / 2) * pitch * f;
     let x = spot.x - (rowWidth(row) * f) / 2;
     for (const name of row) {
       const w = width(name) * f;
-      out.push({ x: x + w / 2, y, s: spot.s * f, font: spot.font * f });
+      out.push({ x: x + w / 2, y, s: spot.s * f, font: spot.font * f, f });
       x += w + SIDE_GAP * f;
     }
   });
@@ -153,12 +171,12 @@ export function renderFinale(view, opts) {
   const { d } = fusePath(n, start, dir, aspect);
   const small = n > ONE_RING_MAX;
 
-  /** @type {Map<number, { x: number, y: number, s: number, font: number }>} seat index to its spot in the middle */
+  /** @type {Map<number, Spot>} seat index to its spot in the middle */
   const spots = new Map();
   for (const place of /** @type {const} */ ([1, 2, 3])) {
     const idx = seatPlaces.flatMap((p, i) => (p === place ? [i] : []));
     if (!idx.length) continue;
-    gather(place, idx.map((i) => String(seated[i].nickname ?? "")), aspect).forEach((s, k) => spots.set(idx[k], s));
+    gather(place, idx.map((i) => String(seated[i].nickname ?? "")), aspect, small).forEach((s, k) => spots.set(idx[k], s));
   }
   /** When a top-three seat walks to the middle: 2 and 3 after the flame passes, 1 at the lap's end. @param {number} i */
   const walkAt = (i) => (seatPlaces[i] === 1 ? FINALE.WINNER_WALK : passMs[i] + FINALE.WALK_AFTER);
@@ -178,6 +196,8 @@ export function renderFinale(view, opts) {
       ].filter(Boolean).join(" ");
       let style = `left:${pos.left.toFixed(1)}%;top:${pos.top.toFixed(1)}%;--p:${at(passMs[i])};--d:${at(passMs[i])}`;
       let tile = "";
+      // Two rings: the dim seats fade further as the winner walks in, so the middle reads cleanly.
+      if (!place && small) style += `;--x:${at(FINALE.WINNER_WALK)}`;
       if (place && spot) {
         const wx = `calc(${num(50 - Number(pos.left.toFixed(1)))}cqw + ${num(spot.x)}cqh)`;
         const wy = `${num(50 + spot.y - UP * spot.s - Number(pos.top.toFixed(1)))}cqh`;
@@ -198,7 +218,7 @@ export function renderFinale(view, opts) {
     const walk = walkAt(i);
     empties += `<div class="empty${small ? " small" : ""}" style="left:${pos.left.toFixed(1)}%;top:${pos.top.toFixed(1)}%;--t:${at(walk + FINALE.EMPTY_AFTER - FINALE.WALK_AFTER)}" aria-hidden="true"></div>`;
     const lift = seatPlaces[i] === 1 ? `;--l:${at(FINALE.POP)}` : "";
-    const top = 50 + spot.y + DOWN * spot.s + DOWN_PLUS * (spot.s / SPOTS[/** @type {1 | 2 | 3} */ (seatPlaces[i])].s);
+    const top = 50 + spot.y + DOWN * spot.s + DOWN_PLUS * spot.f;
     names += `<div class="gname" data-place="${seatPlaces[i]}" style="left:calc(50% + ${num(spot.x)}cqh);top:${num(top)}%;font-size:${num(spot.font)}cqh;--t0:${at(walk + FINALE.TILES_AFTER)}${lift}">${tiles(String(seated[i].nickname ?? ""))}</div>`;
   }
 
