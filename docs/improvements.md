@@ -66,3 +66,9 @@ Roy's notes after testing the redesign at home (25 November 2026), with leads fo
 
 ## Known small issues (for later)
 - **Very long last words with two rings (more than 20 players).** A last word of 13 or more letters can touch the corner of a neighbour's emoji by 1–2 px on the projector. Nothing becomes unreadable. The checks cover words up to 12 letters, as the batch 2 design promises. Found on 27 November 2026 while steadying the 24-player test.
+- **Batch 8 (the top three and the fuse), found in the final review on 29 November 2026.** None of these can crash anything; each was judged fine to leave until a classroom trial shows otherwise.
+  - **Speed on older laptops with 30 students** is untested on real hardware. If the finale stutters, the cheap levers are fewer fuse path samples (`SAMPLES` in `public/app/finale.js`, now 240) and dropping the grayscale filter on the dimmed seats (`style.css`, the finale section).
+  - **A tall award card** (a six-to-eight-way tie) may reach the lifted second and third place names, because the cards are anchored to the bottom (`bottom: 7vh`, finale section of `style.css`).
+  - **The host kicks someone during the lap:** the lap is planned again, so the picture jumps.
+  - **Sound set to Off when the finale starts, then switched on:** the finale stays silent, because its sounds are scheduled once.
+  - **Code tidiness:** `hearts()` is copied from `render-circle.js` into `render-finale.js`; the finale's seat sizes repeat the game's seat sizes as literals; `ringRadii()` in `finale.js` reads the ring sizes from `seatPosition` at fixed seat numbers, so it must change if `RINGS` in `circle-geometry.js` changes.
