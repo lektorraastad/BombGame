@@ -5,6 +5,7 @@ import { renderPlayer, reasonText, renderPicker, wordTiles, bonusTiles } from ".
 import { AVATARS, avatarImg, trophyImg } from "../../public/app/avatars.js";
 import { tiles, matchedTiles } from "../../public/app/tiles.js";
 import { screenAngle } from "../../public/app/circle-geometry.js";
+import { renderFinale } from "../../public/app/render-finale.js";
 
 const CSS = readFileSync(new URL("../../public/app/style.css", import.meta.url), "utf8");
 
@@ -546,4 +547,49 @@ test("the playing screens: letters only while some are left; no bonusLetters doe
   assert.equal(h.match(/<span class="lt">B<\/span>/g)?.length, 1);
   const g = renderPlayer(view({ players: withIds }, { id: "p1", bonusLeft: ["b"], bonusLetters: ["a", "b"] }), ui());
   assert.ok(g.includes('<span class="lt got">A</span><span class="lt">B</span>'));
+});
+
+// ---- the finale on the laptop (batch 8) ----
+
+const placed = (winners: string[], places: { id: string, place: number }[], me: Record<string, unknown> = {}) => {
+  const v = resultsOf(winners, me);
+  v.results.places = places;
+  return v;
+};
+
+test("laptop results with places: finale beside Your game", () => {
+  const v = placed(["p2"], [{ id: "p2", place: 1 }, { id: "p1", place: 2 }]);
+  const html = renderPlayer(v, ui({ countdownMs: null, finale: { elapsedMs: 1200 }, ringAspect: 1.4 }));
+  const ring = renderFinale(v, { elapsedMs: 1200, compact: true, aspect: 1.4, meId: "p1" });
+  assert.ok(html.includes(`<main class="results"><div class="r-cards"><section class="r-two r-finale">${ring}</section>`), "the finale, then the card");
+  assert.ok(ring.startsWith('<div class="circle finale compact">'));
+  assert.ok(html.includes('class="r-two your-game"'));
+  assert.ok(!html.includes('class="r-two win"') && !html.includes(trophyImg()) && !html.includes("p-podium"), "no winner's card");
+  assert.ok(html.includes("Game over. Waiting for the next game…"));
+  assert.ok(!html.includes("You won!"));
+  // Without the finale's clock (after it ends, or after a reload): the end picture.
+  const end = renderPlayer(v, ui({ countdownMs: null, finale: null, ringAspect: 1.4 }));
+  assert.ok(end.includes(renderFinale(v, { elapsedMs: null, compact: true, aspect: 1.4, meId: "p1" })));
+  // The winner's own laptop says so under the circle.
+  const won = renderPlayer(placed(["p1"], [{ id: "p1", place: 1 }, { id: "p2", place: 2 }]), ui({ countdownMs: null }));
+  assert.ok(won.includes('</div><p class="youwon">You won!</p></section>'));
+});
+
+test("laptop finale: own seat marked", () => {
+  const html = renderPlayer(placed(["p2"], [{ id: "p2", place: 1 }]), ui({ countdownMs: null }));
+  const seats = html.match(/<div class="seat[^"]*"/g) ?? [];
+  assert.equal(seats.length, 2);
+  assert.equal(seats.filter((s) => / me"$| me /.test(s)).length, 1, "only the student's own seat");
+  assert.ok(seats[0].includes(" me"), "Mia's seat (p1) is first");
+});
+
+test("laptop finale: no winner keeps today's card", () => {
+  const html = renderPlayer(placed([], []), ui({ countdownMs: null, finale: { elapsedMs: 100 } }));
+  assert.ok(html.includes('<section class="r-two win">') && html.includes("No winner this time"));
+  assert.ok(!html.includes("finale"));
+});
+
+test("style.css: the laptop's finale is a bare circle beside the card, stacked under 1100px", () => {
+  assert.match(CSS, /\n\.r-two\.r-finale \{[^}]*background:\s*none/);
+  assert.match(CSS, /@media \(max-width: 1099px\) \{[^\n]*\.r-two\.r-finale/);
 });

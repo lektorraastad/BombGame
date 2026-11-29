@@ -587,11 +587,11 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
    The ring box is a size container, and so is the oval, so every size inside is in cqh of the oval:
    the height sets how big things can be read. The page measures the oval's shape (ui.ringAspect)
    so the arrow still points at the seat. The student screen does the same (.arena .circle). */
-.p-ring {
+.p-ring, .p-finale {
   flex: 1; min-height: 0; width: 100%; container-type: size; display: flex; align-items: center; justify-content: center;
   background: var(--bomb-glow);
 }
-.p-ring .circle {
+:is(.p-ring, .p-finale) .circle {
   aspect-ratio: auto; width: min(100cqw, 250cqh); height: 100cqh; max-width: none; container-type: size; --seat-size: 3.2cqh;
 }
 /* Seats: big for a few players, smaller as the ring fills; above 20 the circle's .small (x0.8).
@@ -600,10 +600,10 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
    limit keeps them clear of each other when the circle is narrower, as with the ⚙ overlay open; at
    1920x1080 it is set so they are still no smaller than before the spotlight layout (40, 32, 26.5
    and 24.6px there). On a narrower screen with the overlay open they get smaller instead. */
-.p-ring .circle:not(:has(> .seat:nth-child(11))) { --seat-size: min(4.3cqh, 3.05cqw); }
-.p-ring .circle:has(> .seat:nth-child(11)):not(:has(> .seat:nth-child(17))) { --seat-size: min(4.3cqh, 2.45cqw); }
-.p-ring .circle:has(> .seat:nth-child(17)):not(:has(> .seat:nth-child(19))) { --seat-size: min(3.2cqh, 2.01cqw); }
-.p-ring .circle:has(> .seat:nth-child(19)):not(:has(> .seat:nth-child(21))) { --seat-size: min(3cqh, 1.87cqw); }
+:is(.p-ring, .p-finale) .circle:not(:has(> .seat:nth-child(11))) { --seat-size: min(4.3cqh, 3.05cqw); }
+:is(.p-ring, .p-finale) .circle:has(> .seat:nth-child(11)):not(:has(> .seat:nth-child(17))) { --seat-size: min(4.3cqh, 2.45cqw); }
+:is(.p-ring, .p-finale) .circle:has(> .seat:nth-child(17)):not(:has(> .seat:nth-child(19))) { --seat-size: min(3.2cqh, 2.01cqw); }
+:is(.p-ring, .p-finale) .circle:has(> .seat:nth-child(19)):not(:has(> .seat:nth-child(21))) { --seat-size: min(3cqh, 1.87cqw); }
 /* A seat grows to fit its word: the last word is one row of tiles, never split across two. */
 .p-ring .circle .seat { max-width: none; }
 .p-ring .seat .last-word { max-width: none; }
@@ -611,8 +611,8 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
 /* The bomb: about 31% of the circle's height with one ring (294px at 1920x1080), so the names can be
    bigger and the spotlight fits under it; smaller still with two, so the arrow and flame clear the
    inner ring. */
-.p-ring .circle { --bomb-size: 31cqh; }
-.p-ring .circle:has(.seat.small) { --bomb-size: 37cqh; }
+:is(.p-ring, .p-finale) .circle { --bomb-size: 31cqh; }
+:is(.p-ring, .p-finale) .circle:has(.seat.small) { --bomb-size: 37cqh; }
 
 /* On the bomb: the prompt type, then the prompt on tiles (and bomb.js's countdown number below).
    Sized in cqw of the bomb, so they fit whatever the bomb's size. The tiles are the biggest thing
@@ -1044,4 +1044,294 @@ main:not(.p-lobby) .circle .seat:not(.small) > .spark { font-size: 1.5em; }
     45% { transform: translate(calc(-50% + var(--bx)), calc(-50% + var(--by))) scale(1) rotate(var(--spin)); opacity: 1; }
     100% { transform: translate(calc(-50% + var(--bx) * 1.1), calc(-50% + var(--by) + 3em)) scale(0.9) rotate(calc(var(--spin) * 1.6)); opacity: 0; }
   }
+}
+
+/* ---- The finale (render-finale.js): the circle at the end, the fuse's lap and the top three ---- */
+/* Outside the motion block are the end states only: the fuse burnt to ash, no flame and no bomb,
+   everyone but the top three dim, the top three gathered in the middle with their names in tiles and
+   the winner's lit and raised. With motion allowed, each part plays from its own inline delay (the
+   moment's time minus the elapsed time, render-finale.js), so a redraw never restarts anything.
+   Sizes are in cqh of the ring (it is a size container): the mockup's 900 x 520 ring, 1 px = 1/5.2 cqh.
+   The seats are the game's own (render-circle.js), so the circle doesn't jump when the results come. */
+.circle.finale { container-type: size; }
+.finale .seat { transform-origin: 0 0; --av: 1.9em; --cg: 0.25em; --rg: 0.06em; }
+main:not(.p-lobby) .finale .seat:not(.small) { --av: 1.5em; }
+.finale .seat:not(.small) { --cg: 0.2em; --rg: 0.02em; }
+.finale .seat > .name { --fs: 1em; }
+.finale .seat > .lives { --fs: 0.75em; }
+.finale .seat:not(.small) > .lives { --fs: 0.62em; }
+/* The fuse round the seats, under them (the dotted ash, then the fuse on top), and the flame above. */
+.finale .fuse, .finale .fuse-top { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.finale .fuse, .finale .warm, .finale .empty { z-index: 0; }
+.finale .fuse-top { z-index: 6; display: none; }
+.finale .fuse .ash { fill: none; stroke: color-mix(in srgb, var(--muted) 55%, transparent); stroke-width: 0.58; stroke-dasharray: 0.38 1.73; stroke-linecap: round; }
+.finale .fuse .edge { fill: none; stroke: var(--tile-edge); stroke-width: 1.73; stroke-dasharray: 100 100; stroke-dashoffset: -100; }
+.finale .fuse .core { fill: none; stroke: var(--tile); stroke-width: 0.96; stroke-dasharray: 100 100; stroke-dashoffset: -100; }
+.finale .flame-a { fill: var(--lives); }
+.finale .flame-b { fill: var(--spark); }
+.finale .glow-in { stop-color: var(--spark); stop-opacity: 0.38; }
+.finale .glow-out { stop-color: var(--spark); stop-opacity: 0; }
+/* The bomb has gone. */
+.finale .circle-centre { opacity: 0; scale: 0; }
+/* Everyone but the top three is dim; knocked-out students stay greyer. */
+.finale .seat.dim > .avatar, .finale .seat.dim > .name, .finale .seat.dim > .lives { opacity: 0.36; filter: grayscale(var(--g, 0.6)); }
+.finale .seat.out > .avatar { --o0: 0.5; --g0: 1; --g: 1; }
+/* Two rings: fainter still, so the names gathered inside the inner ring read cleanly over it. */
+.finale .seat.small.dim > .avatar, .finale .seat.small.dim > .name, .finale .seat.small.dim > .lives { opacity: 0.2; }
+/* The top three in the middle: the emoji larger (more so from the smaller seats of two rings), the
+   name plate and hearts gone so the emoji is the seat's centre, the place tile beside it. */
+.finale .seat.hi { z-index: 5; translate: var(--wx) var(--wy); scale: calc(var(--s2) * var(--k, 1)); column-gap: 0; row-gap: 0; }
+.finale .seat.small { --k: 1.33; }
+.finale .seat.hi > .avatar { opacity: 1; filter: none; }
+.finale .seat.hi > .name, .finale .seat.hi > .lives { font-size: 0; opacity: 0; }
+.finale .seat > .place {
+  grid-column: 2 / 3; grid-row: 1 / 3; position: absolute; right: calc(100% + 0.1em); top: -0.15em; z-index: 1; font-size: calc(var(--av) * 0.37);
+}
+.finale .place .tile { min-width: 1.15em; }
+/* The yellow ring that pulses out once from a top-three seat as the flame reaches it. */
+.finale .seat.hi::before {
+  content: ""; grid-column: 2 / 3; grid-row: 1 / 3; position: absolute; left: 50%; top: 50%; pointer-events: none;
+  width: calc(var(--av) * 1.16); height: calc(var(--av) * 1.16); margin: calc(var(--av) * -0.58) 0 0 calc(var(--av) * -0.58);
+  border-radius: 50%; border: calc(var(--av) * 0.08) solid var(--spark); opacity: 0;
+}
+/* Where the top three sat: a dashed circle. */
+.finale .empty {
+  position: absolute; width: 8.85cqh; height: 8.85cqh; translate: -50% -50%; border-radius: 50%; pointer-events: none;
+  border: 0.58cqh dashed color-mix(in srgb, var(--muted) 55%, transparent);
+}
+.finale .empty.small { width: 6.6cqh; height: 6.6cqh; }
+/* The names in the middle, on one row of tiles; the winner's lit and raised, like matched letters. */
+.finale .gname { position: absolute; z-index: 5; transform: translate(-50%, -50%); white-space: nowrap; }
+.finale .gname .tiles { flex-wrap: nowrap; max-width: none; }
+.finale .gname[data-place="1"] .tile {
+  background: var(--spark); translate: 0 -0.2em; box-shadow: inset 0 -0.12em 0 var(--tile-edge), 0 0.2em 0 var(--tile-ink);
+}
+.finale .gname .tiles > :nth-child(2) { --i: 1; }
+.finale .gname .tiles > :nth-child(3) { --i: 2; }
+.finale .gname .tiles > :nth-child(4) { --i: 3; }
+.finale .gname .tiles > :nth-child(5) { --i: 4; }
+.finale .gname .tiles > :nth-child(6) { --i: 5; }
+.finale .gname .tiles > :nth-child(7) { --i: 6; }
+.finale .gname .tiles > :nth-child(8) { --i: 7; }
+.finale .gname .tiles > :nth-child(9) { --i: 8; }
+.finale .gname .tiles > :nth-child(10) { --i: 9; }
+.finale .gname .tiles > :nth-child(11) { --i: 10; }
+.finale .gname .tiles > :nth-child(12) { --i: 11; }
+.finale .gname .tiles > :nth-child(13) { --i: 12; }
+.finale .gname .tiles > :nth-child(14) { --i: 13; }
+.finale .gname .tiles > :nth-child(15) { --i: 14; }
+.finale .gname .tiles > :nth-child(16) { --i: 15; }
+/* The soft warm light behind the winner; the halo and the burst only ever move. */
+.finale .warm {
+  position: absolute; inset: 14% 12%; pointer-events: none;
+  background: radial-gradient(ellipse 50% 50% at 50% 46%, color-mix(in srgb, var(--spark) 14%, transparent), transparent 72%);
+}
+.finale .halo {
+  position: absolute; left: 50%; top: 46.15%; width: 28.85cqh; height: 28.85cqh; margin: -14.42cqh 0 0 -14.42cqh; z-index: 3;
+  border-radius: 50%; border: 0.77cqh solid var(--spark); opacity: 0; pointer-events: none;
+}
+.finale .burst { display: none; position: absolute; left: 50%; top: 44.23%; width: 0; height: 0; z-index: 7; font-size: 4.23cqh; pointer-events: none; }
+.finale .burst .b { position: absolute; left: 0; top: 0; opacity: 0; }
+.finale .burst .tile { background: var(--spark); }
+
+/* The projector's results with places (render-results.js, .has-finale): the ring in the same box as
+   the game's (.p-ring above), with the same space under it as the playing screen (the example line's
+   height: 2.8vh with one ring, 4vh with two), so the circle doesn't jump when the results come. The
+   award cards sit over the bottom of the ring, which has faded by then. From FINALE.CARDS_AT (--c on
+   .p-finale) the dim seats, the ash, the dashed circles and the warm light fade, and the top three
+   lift 13vh together (the whole ring moves; everything else in it has gone). */
+.projector main.p-results.has-finale { gap: 0; padding-bottom: calc(1.35 * 2.8vh); }
+.projector main.p-results.has-finale:has(.seat.small) { padding-bottom: calc(1.35 * 4vh); }
+.has-finale > .r-awards { position: absolute; left: 50%; bottom: 7vh; translate: -50% 0; margin: 0; z-index: 8; }
+.has-finale:has(> .r-awards) .p-finale .seat.dim,
+.has-finale:has(> .r-awards) .p-finale .fuse,
+.has-finale:has(> .r-awards) .p-finale .empty,
+.has-finale:has(> .r-awards) .p-finale .warm { opacity: 0; }
+.has-finale:has(> .r-awards) .p-finale > .circle { translate: 0 -13vh; }
+/* Two rings: the top three gathered small inside the inner ring. Once the ring has gone that limit
+   no longer applies, so they also grow back to about the one-ring size (1 / 0.8) and land where the
+   one-ring group does (the origin, above the middle, keeps the group's centre in place). */
+.has-finale:has(> .r-awards):has(.seat.small) .p-finale > .circle { translate: 0 -13vh; scale: 1.25; transform-origin: 50% 34%; }
+
+/* The laptop's results with places (render-player.js): the finale in the student's own circle, bare
+   (no panel), beside the "Your game" card; stacked above it under 1100px (.r-two, above). An oval
+   about 4:3, as wide as its half of the page and short enough to leave the line under it on screen.
+   Seat sizes as on the playing circle (.arena above); --k scales the top three's emoji in the middle
+   to the mockup's size (6.5cqh of emoji before the place's own scale, as on the projector), which the
+   laptop's smaller seats would otherwise undershoot. */
+.r-two.r-finale { flex: 1 1 640px; max-width: 700px; background: none; border: none; overflow: visible; justify-content: center; gap: 4px; }
+.r-finale .circle.finale {
+  background: var(--bomb-glow); max-width: none; margin: 0 auto;
+  width: min(100%, calc((100vh - 150px) * 4 / 3)); width: min(100%, calc((100dvh - 150px) * 4 / 3)); aspect-ratio: 4 / 3; height: auto;
+}
+.r-finale .circle.compact:not(:has(> .seat:nth-child(19))) { --seat-size: max(12px, 3.4cqh); }
+.r-finale .circle.compact:has(> .seat:nth-child(19)):not(:has(> .seat:nth-child(21))) { --seat-size: max(11px, 3cqh); }
+.r-finale .circle.compact:has(.seat.small) { --seat-size: max(10px, 3cqh); }
+.r-finale .circle { --bomb-size: 32cqh; }
+.r-finale .circle:has(.seat.small) { --bomb-size: 37cqh; }
+.r-finale .seat:not(.small) { --k: 1.27; }
+.r-finale .circle:has(> .seat:nth-child(19)) .seat:not(.small) { --k: 1.44; }
+.r-finale .seat.small { --k: 1.6; }
+.r-finale .youwon { padding: 6px 0 0; }
+/* Narrow seats round the ring, so the names gathered in the middle clear the side seats: the emoji
+   above the name, as on two rings (.circle.compact .seat.small above), and no hearts or "out". */
+.r-finale .circle .seat:not(.small) > .avatar, .r-finale .circle .seat:not(.small) > .name,
+.r-finale .circle .seat:not(.small) > .lives { grid-column: 2 / 4; justify-self: center; }
+.r-finale .circle .seat:not(.small) > .avatar { grid-row: 1; }
+.r-finale .circle .seat:not(.small) > .name { grid-row: 2; }
+.r-finale .circle .seat:not(.small) > .lives { grid-row: 3; }
+.r-finale .seat.dim > .lives { display: none; }
+.r-finale .circle .seat > .place, .r-finale .circle .seat.hi::before { grid-column: 2 / 4; grid-row: 1; }
+/* The card as tall as its content, level with the circle's middle. */
+.r-cards:has(> .r-finale) > .your-game { align-self: center; }
+/* Stacked: the finale is as wide as the card. (Here, after .r-two's own flex, so the card's height
+   is its content's again, as the rule above meant, not the 530px basis.) */
+@media (max-width: 1099px) { .r-two, .r-two.r-finale { max-width: 530px; flex-basis: auto; } .r-finale .circle.finale { width: 100%; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* The lap (FINALE.WAIT, FINALE.LAP and FINALE.STOPS): the fuse burns away behind the flame, which
+     covers 86% of the way in the first 70% of the time. */
+  .finale .fuse .edge, .finale .fuse .core { animation: fin-burn 4400ms linear var(--f0) both; }
+  @keyframes fin-burn {
+    0% { stroke-dashoffset: 0; }
+    70% { stroke-dashoffset: -86; }
+    100% { stroke-dashoffset: -100; }
+  }
+  .finale .fuse-top { display: block; }
+  .finale .flame { offset-rotate: 0deg; animation: fin-travel 4400ms linear var(--f0) both; }
+  @keyframes fin-travel {
+    0% { offset-distance: 0%; }
+    70% { offset-distance: 86%; }
+    100% { offset-distance: 100%; }
+  }
+  /* The flicker runs from the flame's start until it has gone out (18 x 260 ms), then stops: the end picture is still. */
+  .finale .flick { transform-box: fill-box; transform-origin: 50% 100%; animation: fin-flick 260ms ease-in-out var(--f0) 18; }
+  @keyframes fin-flick { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(0.88, 1.14); } }
+  .finale .flame-out { transform-box: fill-box; transform-origin: 50% 100%; animation: fin-flame-out 260ms ease-in var(--f1) both; }
+  @keyframes fin-flame-out { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(0.2); } }
+  .finale .circle-centre { animation: fin-bomb-out 320ms ease-in var(--b) both; }
+  @keyframes fin-bomb-out { from { opacity: 1; scale: 1; } to { opacity: 0; scale: 0; } }
+
+  /* As the flame passes (--p, --d): every seat hops; the others dim; the top three grow, light up,
+     get their place tile and a ring pulses out. */
+  .finale .seat > .avatar { animation: fin-hop 320ms ease-out var(--p) both; }
+  .finale .seat.dim > .avatar { animation: fin-hop 320ms ease-out var(--p) both, fin-dim 600ms ease-out var(--d) both; }
+  .finale .seat.dim > .name, .finale .seat.dim > .lives { animation: fin-dim 600ms ease-out var(--d) both; }
+  .finale .seat.small.dim > .avatar {
+    animation: fin-hop 320ms ease-out var(--p) both, fin-dim 600ms ease-out var(--d) both, fin-fainter 600ms ease-out var(--x) forwards;
+  }
+  .finale .seat.small.dim > .name, .finale .seat.small.dim > .lives {
+    animation: fin-dim 600ms ease-out var(--d) both, fin-fainter 600ms ease-out var(--x) forwards;
+  }
+  @keyframes fin-fainter { from { opacity: 0.36; } to { opacity: 0.2; } }
+  .finale .seat.hi.out > .avatar { animation: fin-hop 320ms ease-out var(--p) both, fin-light 480ms ease-out var(--d) both; }
+  @keyframes fin-hop { 0%, 100% { translate: 0 0; } 40% { translate: 0 -1.54cqh; } }
+  @keyframes fin-dim {
+    from { opacity: var(--o0, 1); filter: grayscale(var(--g0, 0)); }
+    to { opacity: 0.36; filter: grayscale(var(--g, 0.6)); }
+  }
+  @keyframes fin-light { from { opacity: 0.5; filter: grayscale(1); } to { opacity: 1; filter: grayscale(0); } }
+  .finale .seat > .place { animation: fin-pop 380ms ease-out calc(var(--d) + 220ms) both; }
+  @keyframes fin-pop { 0% { scale: 0; } 65% { scale: 1.3; } 100% { scale: 1; } }
+  .finale .seat.hi::before { animation: fin-pulse 650ms ease-out var(--d); }
+  @keyframes fin-pulse { 0% { transform: scale(0.5); opacity: 0.95; } 100% { transform: scale(2); opacity: 0; } }
+
+  /* The walk (--w): to the place's spot and size; the plate and hearts shrink away on the way, so
+     the emoji arrives at the seat's centre, and go as it arrives. The grow keeps the seat in place
+     until then. */
+  .finale .seat.hi {
+    animation: fin-grow 480ms ease-out var(--d) both, fin-walk 900ms cubic-bezier(0.4, 0, 0.2, 1) var(--w) forwards,
+      fin-gap 900ms cubic-bezier(0.4, 0, 0.2, 1) var(--w) both;
+  }
+  @keyframes fin-grow {
+    0% { translate: 0 0; scale: 1; }
+    65% { translate: 0 0; scale: 2.05; }
+    100% { translate: 0 0; scale: 1.8; }
+  }
+  @keyframes fin-walk {
+    from { translate: 0 0; scale: 1.8; }
+    to { translate: var(--wx) var(--wy); scale: calc(var(--s2) * var(--k, 1)); }
+  }
+  @keyframes fin-gap { from { column-gap: var(--cg); row-gap: var(--rg); } to { column-gap: 0; row-gap: 0; } }
+  .finale .seat.hi > .name {
+    animation: fin-shrink 900ms cubic-bezier(0.4, 0, 0.2, 1) var(--w) both, fin-plate-out 200ms ease-in calc(var(--w) + 880ms) both;
+  }
+  /* The hearts or "out" under a lit seat fade away as it lights up. */
+  .finale .seat.hi > .lives {
+    animation: fin-shrink 900ms cubic-bezier(0.4, 0, 0.2, 1) var(--w) both, fin-plate-out 300ms ease-out var(--d) both;
+  }
+  .finale .seat.hi.out > .name {
+    animation: fin-shrink 900ms cubic-bezier(0.4, 0, 0.2, 1) var(--w) both, fin-plate-out 200ms ease-in calc(var(--w) + 880ms) both,
+      fin-name-light 480ms step-start var(--d) both;
+  }
+  .finale .seat.hi[data-place="1"] > .name {
+    animation: fin-shrink 900ms cubic-bezier(0.4, 0, 0.2, 1) var(--w) both, fin-plate-out 200ms ease-in calc(var(--w) + 880ms) both,
+      fin-gold 300ms ease-out calc(var(--d) + 200ms) forwards;
+  }
+  @keyframes fin-shrink { from { font-size: var(--fs); } to { font-size: 0; } }
+  @keyframes fin-plate-out { from { opacity: 1; } to { opacity: 0; } }
+  /* A knocked-out top-three name switches to the lit plate at once (step-start), so it is never
+     dark text on a half-lit plate. */
+  @keyframes fin-name-light {
+    from { background: transparent; color: var(--muted); border-color: var(--muted); }
+    to { background: var(--plate); color: var(--plate-ink); border-color: transparent; }
+  }
+  @keyframes fin-gold { from { background: var(--plate); } to { background: var(--spark); color: var(--plate-ink); border-color: transparent; } }
+  .finale .empty { animation: fin-fade 400ms ease-out var(--t) both; }
+  @keyframes fin-fade { from { opacity: 0; } to { opacity: 1; } }
+
+  /* The names pop in tile by tile (FINALE.TILE_STEP apart), each with a flash of yellow; the
+     winner's stay yellow, and on the burst (--l) they jump up and stay raised. */
+  .finale .gname .tile {
+    animation: fin-tile 400ms both, fin-flash 900ms linear both;
+    animation-delay: calc(var(--t0) + var(--i, 0) * 75ms);
+  }
+  .finale .gname[data-place="1"] .tile {
+    animation: fin-tile 400ms calc(var(--t0) + var(--i, 0) * 75ms) both, fin-lift 380ms ease-out var(--l) both;
+  }
+  @keyframes fin-tile {
+    0% { transform: translateY(-0.6em) scale(0.3) rotate(-14deg); opacity: 0; animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1); }
+    60% { transform: translateY(-0.22em) scale(1.18) rotate(4deg); opacity: 1; animation-timing-function: ease-in; }
+    82% { transform: translateY(0.08em) scale(1.05, 0.9); opacity: 1; animation-timing-function: ease-out; }
+    100% { transform: none; opacity: 1; }
+  }
+  @keyframes fin-flash { 0%, 50% { background: var(--spark); } 100% { background: var(--tile); } }
+  @keyframes fin-lift {
+    0% { translate: 0 0; box-shadow: inset 0 -0.12em 0 var(--tile-edge), 0 0 0 var(--tile-ink); }
+    55% { translate: 0 -0.55em; box-shadow: inset 0 -0.12em 0 var(--tile-edge), 0 0.2em 0 var(--tile-ink); }
+    100% { translate: 0 -0.2em; box-shadow: inset 0 -0.12em 0 var(--tile-edge), 0 0.2em 0 var(--tile-ink); }
+  }
+
+  /* The burst (FINALE.POP): the warm light comes up, a ring spreads out once and 16 tiles fly out. */
+  .finale .warm { animation: fin-fade 900ms ease-out var(--h) both; }
+  .finale .halo { animation: fin-halo 850ms ease-out var(--h); }
+  @keyframes fin-halo { 0% { transform: scale(0.5); opacity: 0.8; } 100% { transform: scale(2.4); opacity: 0; } }
+  .finale .burst { display: block; }
+  .finale .burst .b { animation: fin-burst 950ms var(--b0) forwards; }
+  @keyframes fin-burst {
+    0% { transform: translate(-50%, -50%) scale(0.3) rotate(0deg); opacity: 1; animation-timing-function: cubic-bezier(0.15, 0.8, 0.3, 1); }
+    55% {
+      transform: translate(calc(-50% + var(--bx) * 0.86), calc(-50% + var(--by) * 0.86)) scale(1) rotate(var(--spin)); opacity: 1;
+      animation-timing-function: linear;
+    }
+    100% { transform: translate(calc(-50% + var(--bx)), calc(-50% + var(--by))) scale(0.55) rotate(calc(var(--spin) * 1.3)); opacity: 0; }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* The cards (FINALE.CARDS_AT): the ring fades (500ms) and lifts (900ms) from --c; each card slides
+     in from 4vh below, from its own inline delay (FINALE.CARD_IN + k * FINALE.CARD_STEP). The fade
+     comes last in each list, so it wins over the finale's own fade-in once it starts. */
+  .has-finale:has(> .r-awards) .p-finale .seat.dim, .has-finale:has(> .r-awards) .p-finale .fuse {
+    animation: fin-ring-out 500ms var(--c) both;
+  }
+  .has-finale:has(> .r-awards) .p-finale .empty { animation: fin-fade 400ms ease-out var(--t) both, fin-ring-out 500ms var(--c) forwards; }
+  .has-finale:has(> .r-awards) .p-finale .warm { animation: fin-fade 900ms ease-out var(--h) both, fin-ring-out 500ms var(--c) forwards; }
+  @keyframes fin-ring-out { from { opacity: 1; } to { opacity: 0; } }
+  .has-finale:has(> .r-awards) .p-finale > .circle { animation: fin-ring-up 900ms cubic-bezier(0.4, 0, 0.2, 1) var(--c) both; }
+  @keyframes fin-ring-up { from { translate: 0 0; } to { translate: 0 -13vh; } }
+  .has-finale:has(> .r-awards):has(.seat.small) .p-finale > .circle { animation: fin-ring-up-2 900ms cubic-bezier(0.4, 0, 0.2, 1) var(--c) both; }
+  @keyframes fin-ring-up-2 { from { translate: 0 0; scale: 1; } to { translate: 0 -13vh; scale: 1.25; } }
+  .has-finale .r-card { animation: fin-card 450ms ease-out both; }
+  @keyframes fin-card { from { opacity: 0; translate: 0 4vh; } to { opacity: 1; translate: 0 0; } }
 }

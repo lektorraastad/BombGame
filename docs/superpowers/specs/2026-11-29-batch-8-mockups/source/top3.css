@@ -1,0 +1,41 @@
+/* Shared by the eight top-3 results mockups. Colours only from the theme's named colours. */
+.c { background: var(--panel); border-radius: 22px; overflow: hidden; display: flex; flex-direction: column; border: 3px solid var(--tile-edge); }
+.c.win { border-color: var(--spark); }
+.band { height: 80px; flex: none; padding: 0 26px 5px; display: flex; align-items: center; gap: 12px; font-family: var(--font-display); font-weight: 800; font-size: 30px; line-height: 1.1;
+  background: var(--tile); color: var(--tile-ink); box-shadow: inset 0 -6px 0 var(--tile-edge); }
+.win .band { background: var(--spark); justify-content: center; box-shadow: inset 0 -6px 0 color-mix(in srgb, var(--spark) 68%, var(--tile-ink)); }
+.band .trophy { width: 36px; height: 36px; filter: brightness(0) saturate(100%) invert(11%) sepia(24%) saturate(1200%) hue-rotate(350deg); }
+.who2 { display: inline-flex; align-items: center; gap: 8px; }
+.band .who2 { margin-left: auto; } .who2 .avatar { width: 46px; height: 46px; }
+.who2 .plate { font-size: 24px; margin: 0; padding: 2px 14px 4px; box-shadow: 0 2px 5px color-mix(in srgb, var(--tile-ink) 40%, transparent); }
+.body { padding: 22px 26px 26px; display: grid; gap: 18px; align-content: space-between; flex: 1; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.stat { background: var(--stage); border-radius: 14px; padding: 10px 12px 12px; text-align: center; border: 2px solid color-mix(in srgb, var(--muted) 22%, transparent); }
+.stat b { display: block; font-family: var(--font-display); font-weight: 800; font-size: 40px; line-height: 1.05; color: var(--names); }
+.stat span { font-size: 15px; color: var(--muted); }
+.row { display: grid; gap: 6px; }
+.k { font-family: var(--font-display); font-weight: 800; font-size: 17px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--spark); }
+.row .tiles { font-size: 30px; justify-content: flex-start; }
+.awards { display: flex; flex-wrap: wrap; gap: 8px; }
+.award { display: inline-flex; align-items: center; gap: 7px; font-family: var(--font-display); font-weight: 800; font-size: 18px; background: var(--spark); color: var(--tile-ink); border-radius: 999px; padding: 3px 16px 5px 12px; }
+.next { text-align: center; color: var(--muted); font-size: 18px; margin: 16px 0 0; }
+.pair { display: grid; grid-template-columns: 560px 530px; justify-content: center; align-items: stretch; gap: 40px; margin-top: 44px; }
+/* Your game as one wide strip, for the layouts with the top 3 across the screen. */
+.strip .body { grid-template-columns: auto auto auto 1fr; gap: 10px 34px; align-items: start; padding: 16px 26px 20px; }
+.strip .band { height: 62px; font-size: 26px; }
+.strip .who2 .avatar { width: 38px; height: 38px; } .strip .who2 .plate { font-size: 21px; }
+.strip .stats { grid-template-columns: repeat(3, 108px); gap: 8px; }
+.strip .stat { padding: 6px 6px 8px; } .strip .stat b { font-size: 32px; } .strip .stat span { font-size: 13px; }
+.strip .row .tiles { font-size: 26px; }
+/* A place number on a letter tile; first place is the raised, lit tile. */
+.place { font-size: 34px; }
+.place .tile { min-width: 1.15em; }
+.nameplate { font-family: var(--font-display); font-weight: 800; background: var(--plate); color: var(--plate-ink); border-radius: 999px; padding: 2px 16px 4px; line-height: 1.1;
+  box-shadow: 0 3px 8px color-mix(in srgb, var(--stage) 60%, black); display: inline-block; white-space: nowrap; }
+
+/* A name in tiles never wraps onto a second line. */
+body.mock .tiles { flex-wrap: nowrap; max-width: none; }
+.strip .band { height: 56px; }
+.strip .body { padding: 14px 26px 16px; }
+.strip .award { font-size: 16px; padding: 2px 14px 4px 10px; }
+.strip .awards { gap: 6px; }

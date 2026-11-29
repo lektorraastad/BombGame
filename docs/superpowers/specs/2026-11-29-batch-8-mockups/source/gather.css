@@ -1,0 +1,4 @@
+.gname { position: absolute; z-index: 5; transform: translate(var(--tx), -50%); gap: 0.09em; }
+.gname .tile { border-width: 0.07em; opacity: 0; }
+.cup { z-index: 6; }
+.cup .trophy, .anim .cup .trophy { width: 100%; height: 100%; }

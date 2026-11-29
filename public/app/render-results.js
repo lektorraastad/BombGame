@@ -7,11 +7,15 @@ import { esc } from "./escape.js";
 import { tiles } from "./tiles.js";
 import { renderLogo } from "./logo.js";
 import { avatarImg, trophyImg } from "./avatars.js";
+import { renderFinale } from "./render-finale.js";
+import { FINALE } from "./finale.js";
 
 /**
  * @typedef {{
  *   win?: import("./render-projector.js").WinMoment, // motion.win(): the winner's moment, on the awards step
  *   maxWords?: number,                                // how many words fit on the wall, measured by host-page.js
+ *   finale?: { elapsedMs: number } | null,            // motion.finale(): the finale's clock; null draws its end picture
+ *   aspect?: number,                                  // the ring box's width / height, measured by host-page.js
  * }} ResultsUi
  */
 
@@ -118,8 +122,12 @@ export function podium(view, win = null) {
 /** A student on a card: the emoji beside the name on its plate. @param {any} p */
 const who = (p) => `<span class="r-who">${avatarImg(p.avatar)}<span class="r-plate">${esc(p.nickname)}</span></span>`;
 
-/** One award card, a quiet panel. Never a count, except "N students tied" for more than 8. @param {any} a */
-function card(a) {
+/**
+ * One award card, a quiet panel. Never a count, except "N students tied" for more than 8. With a
+ * delay (the finale), it slides in then.
+ * @param {any} a @param {number | null} [delayMs]
+ */
+function card(a, delayMs = null) {
   const players = Array.isArray(a.players) ? a.players.filter((/** @type {any} */ p) => p && typeof p.nickname === "string") : [];
   const label = `<span class="r-lbl">${AWARD_LABEL[a.kind]}</span>`;
   // --n (the word's letters) lets a long word's tiles shrink to the card's width.
@@ -129,13 +137,37 @@ function card(a) {
   else if (word) body = `${word}<div class="r-names">${players.map(who).join("")}</div>`;
   else if (players.length === 1) body = `${avatarImg(players[0].avatar, "r-big")}<div class="r-names"><span class="r-plate">${esc(players[0].nickname)}</span></div>`;
   else body = `<div class="r-names${players.length > MANY ? " r-many" : ""}">${players.map(who).join("")}</div>`;
-  return `<div class="r-card" data-kind="${esc(a.kind)}">${label}${body}</div>`;
+  const delay = delayMs === null ? "" : ` style="animation-delay:${Math.round(delayMs)}ms"`;
+  return `<div class="r-card" data-kind="${esc(a.kind)}"${delay}>${label}${body}</div>`;
 }
 
-/** Step 1: "Game over", the winner in the middle, then the award cards. @param {any} view @param {ResultsUi} ui */
+/** The finale's end picture: every moment long over (the cards' delays at or below −FINALE.END). */
+const FINALE_ENDED = 2 * FINALE.END + 1000;
+
+/**
+ * Step 1 with places: the game's circle plays the finale (render-finale.js), then the award cards
+ * come in below, one after another. No "Game over" and no trophy. ui.finale null (a reload, or the
+ * finale is over) draws the end picture with the cards already in.
+ * @param {any} view @param {ResultsUi} ui @param {any[]} awards
+ */
+function finaleStep(view, ui, awards) {
+  const elapsedMs = ui.finale && typeof ui.finale.elapsedMs === "number" && Number.isFinite(ui.finale.elapsedMs)
+    ? Math.max(0, ui.finale.elapsedMs) : null;
+  const e = elapsedMs ?? FINALE_ENDED;
+  // The ring's fade and the lift at CARDS_AT (style.css reads --c).
+  const ring = `<div class="p-finale" style="--c:${Math.round(FINALE.CARDS_AT - e)}ms">${renderFinale(view, { elapsedMs, compact: false, aspect: ui.aspect })}</div>`;
+  const cards = awards.length
+    ? `<div class="r-awards">${awards.map((/** @type {any} */ a, /** @type {number} */ k) => card(a, FINALE.CARD_IN + k * FINALE.CARD_STEP - e)).join("")}</div>`
+    : "";
+  return `<main class="p-results step-awards has-finale">${renderLogo("small")}${ring}${cards}</main>`;
+}
+
+/** Step 1: "Game over", the winner in the middle, then the award cards; the finale when there are places. @param {any} view @param {ResultsUi} ui */
 function awardsStep(view, ui) {
-  const awards = awardsOf(resultsOf(view));
-  const cards = awards.length ? `<div class="r-awards">${awards.map(card).join("")}</div>` : "";
+  const r = resultsOf(view);
+  const awards = awardsOf(r);
+  if (Array.isArray(r.places) && r.places.length > 0) return finaleStep(view, ui, awards);
+  const cards = awards.length ? `<div class="r-awards">${awards.map((/** @type {any} */ a) => card(a)).join("")}</div>` : "";
   return `<main class="p-results step-awards">${renderLogo("small")}<h1>Game over</h1><div class="p-podium">${podium(view, ui.win ?? null)}</div>${cards}</main>`;
 }
 

@@ -111,15 +111,23 @@ In the control panel you can:
 
 **At the end of a game**, the projector shows two screens:
 
-1. **The winner and the awards**, for about 10 seconds: Longest word, Rarest word, Most words, and Comeback or Best ghost when one happened. The cards show names and words, never numbers or scores, and nobody is ever shown in last place.
+1. **The top three and the awards**, for about 20 seconds:
+   - The class's circle stays on the screen. A lit fuse burns once round the seats, starting and ending at the winner's seat, so the winner is always revealed last. It takes about 5 seconds.
+   - As the flame passes, third place and then second place light up with a 1, 2 or 3 tile and walk to the middle, where their names pop in as letter tiles. Everyone else fades.
+   - At the end of the lap the bomb disappears, the winner walks into the middle and their name pops in, with a burst of letter tiles.
+   - Then the award cards come in below: Longest word, Rarest word, Most words, and Comeback or Best ghost when one happened.
+   - The places are only 1, 2 and 3: never points or scores, and nobody is ever shown in last place. When two students go out at the same moment they share a place.
+   - The sound: a soft fizz while the fuse burns, a chime for third and second place, and a short tune made from the winner's name. The Sound button (Normal, Quiet, Off) works as always, and the laptops stay silent.
+   - If the projector page is reloaded during the fuse, it shows the end (the top three and the cards) straight away, without sound.
+   - If you end the game early with **End**, there's no winner and no fuse: the screen says "No winner this time", with the cards, for about 10 seconds.
 2. **Words we played**: every word the class saw during the game, each once, in alphabetical order, with no names. Words students typed silently or as ghosts are never shown.
 
 In the control panel (overlay, control window or phone):
 
-- **Show words** moves the projector to "Words we played" straight away.
+- **Show words** moves the projector to "Words we played" straight away, even in the middle of the fuse.
 - **Copy words** copies all the words on the wall, one per line. Paste them into a worksheet or Quizlet for a later lesson. The button says "Copied" for a moment. If your browser won't copy, the words appear in a small box: click in it, press Ctrl+A and then Ctrl+C. The words are copied in your browser only, and nothing is saved: once the room closes, they are gone.
 
-Each laptop shows two cards side by side: the winner, and the student's private **Your game** card: how many words they played (on their turns, silently and as a ghost), their longest and rarest word, and any award they won. Only that student sees their own card. The laptops no longer show "Your score" at the end of a game.
+Each laptop shows the same fuse and top three in the student's own circle, and beside it the student's private **Your game** card: how many words they played (on their turns, silently and as a ghost), their longest and rarest word, and any award they won. Only that student sees their own card. The laptops no longer show "Your score" at the end of a game.
 
 Click **Play again** when you're ready for the next game.
 

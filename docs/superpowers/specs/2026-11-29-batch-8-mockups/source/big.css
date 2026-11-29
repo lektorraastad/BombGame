@@ -1,0 +1,9 @@
+/* The big screen: the fuse animation, then the award cards. Throwaway mockup. */
+body.big { width: 100vw; height: 100vh; }
+.big .logo-at { position: absolute; left: 3vw; top: 3vh; z-index: 9; }
+.big .lift { position: absolute; inset: 0; transform-origin: 50% 50%; }
+.big .ring { position: absolute; left: 50%; top: 50%; width: 900px; height: 520px; margin: -260px 0 0 -450px; transform: scale(1.85); }
+.big .r-awards { position: absolute; left: 50%; bottom: 7vh; transform: translateX(-50%); margin: 0; }
+.big .r-card { opacity: 0; }
+.big.side .r-awards { display: grid; grid-template-columns: 1fr 1fr; gap: 2vh 1.2vw; width: 35vw; left: auto; right: 3vw; bottom: auto; top: 50%; transform: translateY(-50%); }
+.big.side .r-card { padding: 2.4vh 1vw 2.6vh; }

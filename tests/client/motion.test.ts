@@ -6,6 +6,7 @@ import {
 } from "../../public/app/motion.js";
 import { seatPosition, seatedPlayers, arrowAngle, screenAngle } from "../../public/app/circle-geometry.js";
 import { ARROW_SWING_MS, EXPLOSION_MS } from "../../public/app/bomb.js";
+import { FINALE } from "../../public/app/finale.js";
 
 const player = (id: string, over: Record<string, unknown> = {}) =>
   ({ id, nickname: id.toUpperCase(), lives: 3, alive: true, connected: true, spectator: false, ...over });
@@ -320,7 +321,7 @@ test("refused, hearts and win time from arrival and end", () => {
   assert.deepEqual(m.win(), { pids: ["a", "b"], elapsedMs: 0 });
   clock.t += WIN_MS - 1;
   assert.deepEqual(m.win(), { pids: ["a", "b"], elapsedMs: WIN_MS - 1 });
-  assert.equal(m.busy(), true);
+  assert.equal(m.busy(), false, "the finale runs in CSS: one draw is enough");
   clock.t += 1;
   assert.equal(m.win(), null);
   assert.equal(m.busy(), false);
@@ -611,4 +612,32 @@ test("a spark that has passed its gap is forgotten by sparks(), and the seat can
   assert.equal(m.sparks().size, 0);
   m.view(classicView("a", { moments: [{ kind: "silent", pid: "c" }] }));
   assert.deepEqual([...m.sparks()], [["c", { elapsedMs: 0, ghost: false }]]);
+});
+
+test("finale() starts at the held results and ends after FINALE.END", () => {
+  const { clock, m } = tracker();
+  m.view(classicView("b", { bombRemainingMs: 3_000 }));
+  clock.t += 1_000;
+  const results = {
+    ...classicView(null), phase: "results", lastEvent: "explosion", results: { winners: ["a"] },
+    moments: [{ kind: "explosion" }, { kind: "win", pids: ["a"] }],
+  };
+  m.view(results);
+  assert.equal(m.finale(), null, "not while the circle is held");
+  clock.t += RESULTS_HOLD_MS;
+  assert.deepEqual(m.finale(), { elapsedMs: 0 });
+  clock.t += FINALE.END - 1;
+  assert.deepEqual(m.finale(), { elapsedMs: FINALE.END - 1 });
+  // A later view (Show words, a reconnect elsewhere) keeps the same clock.
+  m.view({ ...results, moments: [] });
+  assert.deepEqual(m.finale(), { elapsedMs: FINALE.END - 1 });
+  clock.t += 1;
+  assert.equal(m.finale(), null);
+});
+
+test("finale() is null after a reload", () => {
+  const { m } = tracker();
+  m.view({ ...classicView(null), phase: "results", results: { winners: ["a"] }, moments: [{ kind: "win", pids: ["a"] }] });
+  assert.equal(m.finale(), null);
+  assert.equal(m.busy(), false);
 });

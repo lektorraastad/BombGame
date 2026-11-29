@@ -119,3 +119,44 @@ export function summaryOf(room: Room, pid: PlayerId): PlayerSummary | null {
     awards: allAwards(room).filter((e) => e.ids.includes(pid)).map((e) => e.award.kind),
   };
 }
+
+export type Place = { id: PlayerId; place: 1 | 2 | 3 };
+
+/** The most places the projector shows (winners and knocked-out groups together). */
+const MAX_PLACED = 6;
+
+/**
+ * The top three from the knock-out order. Winners are place 1; everyone else still in the room
+ * who was knocked out ranks by when (latest first), sharing a place when knocked out by the same
+ * bomb. A group's place is 1 + the players ranked above it; only places 1 to 3 are kept, and the
+ * lowest group goes while more than six would show. No winners (host ended the game) means none.
+ * Carries ids only: no points or counts.
+ */
+export function placesOf(room: Room): Place[] {
+  const players = room.players();
+  const winners = players.filter((p) => room.winners.includes(p.id));
+  if (winners.length === 0) return [];
+  const won = new Set(winners.map((p) => p.id));
+  const byMoment = new Map<number, Player[]>();
+  for (const p of players) {
+    if (won.has(p.id) || p.role !== "player" || p.alive || p.knockedAt === null) continue;
+    const g = byMoment.get(p.knockedAt);
+    if (g) g.push(p);
+    else byMoment.set(p.knockedAt, [p]);
+  }
+  const groups = [...byMoment.entries()].sort((a, b) => b[0] - a[0]).map(([, g]) => g);
+
+  const placed: { group: Player[]; place: number }[] = [{ group: winners, place: 1 }];
+  let above = winners.length;
+  for (const group of groups) {
+    const place = 1 + above;
+    above += group.length;
+    if (place <= 3) placed.push({ group, place });
+  }
+  const total = () => placed.reduce((n, g) => n + g.group.length, 0);
+  while (total() > MAX_PLACED && placed.length > 1) placed.pop();
+
+  const order = new Map(players.map((p, i) => [p.id, i]));
+  return placed.flatMap(({ group, place }) =>
+    [...group].sort((a, b) => order.get(a.id)! - order.get(b.id)!).map((p) => ({ id: p.id, place: place as 1 | 2 | 3 })));
+}

@@ -1,0 +1,17 @@
+/* The fuse round the ring. Used with circle.css; the ring has classes "ring anim fz". */
+.fz .ash { fill: none; stroke: color-mix(in srgb, var(--muted) 55%, transparent); stroke-width: 3; stroke-dasharray: 2 9; stroke-linecap: round; }
+.fz .edge { fill: none; stroke: var(--tile-edge); stroke-width: 9; stroke-dasharray: 100 100; }
+.fz .core { fill: none; stroke: var(--tile); stroke-width: 5; stroke-dasharray: 100 100; }
+.fz .flame { position: absolute; left: 0; top: 0; width: 40px; height: 56px; margin: -52px 0 0 -20px; z-index: 6; offset-rotate: 0deg; }
+.fz .flame::before { content: ""; position: absolute; left: 50%; top: 62%; width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--spark) 38%, transparent), transparent 68%); }
+.fz .flame svg { position: relative; width: 40px; height: 56px; transform-origin: 50% 100%; animation: f-flick 260ms ease-in-out infinite; }
+@keyframes f-flick { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(0.88, 1.14); } }
+@keyframes c-hop { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-8px); } }
+@keyframes c-pulse { 0% { transform: scale(0.5); opacity: 0.95; } 100% { transform: scale(2); opacity: 0; } }
+/* Every seat hops as the flame passes (--p); the others dim at --d, the top three light up at --d. */
+.anim.fz .seat.dim .avatar { animation: c-dim 600ms ease-out var(--d) both, c-hop 320ms ease-out var(--p) both; }
+.anim.fz .seat.hi .avatar { animation: c-hop 320ms ease-out var(--p) both; }
+.fz .seat.hi .in::before { content: ""; position: absolute; left: 50%; top: 19px; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%;
+  border: 3px solid var(--spark); opacity: 0; animation: c-pulse 650ms ease-out var(--d) forwards; }
+.fz .seat .badge { z-index: 2; }

@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { renderResults, renderSummaryCard } from "../../public/app/render-results.js";
 import { avatarImg } from "../../public/app/avatars.js";
 import { tiles } from "../../public/app/tiles.js";
+import { renderFinale } from "../../public/app/render-finale.js";
+import { FINALE } from "../../public/app/finale.js";
 
 const text = (html: string) => html.replace(/<[^>]+>/g, "");
 /** The inner HTML of the first element whose class list starts with `cls` (elements of that tag must not nest deeper than counted). */
@@ -241,4 +243,76 @@ test("an award kind that is an Object property (constructor, toString, __proto__
   assert.ok(t.includes("Most words"));
   assert.ok(!/function|\[object|undefined/.test(t), t);
   assert.equal((h.match(/class="yg-award"/g) ?? []).length, 1);
+});
+
+// ---- the finale (batch 8): with places, the ring's fuse plays and the cards come in below ----
+
+const PLACES = [{ id: "p1", place: 1 }, { id: "p3", place: 2 }, { id: "p2", place: 3 }];
+/** Each card's opening tag in the finale: its kind and its animation delay in ms. */
+const finaleCards = (html: string) =>
+  [...html.matchAll(/<div class="r-card" data-kind="(\w+)" style="animation-delay:(-?\d+)ms">/g)].map((m) => ({ kind: m[1], delay: Number(m[2]) }));
+
+test("places present: finale and cards, no Game over heading", () => {
+  const v = view({ awards: AWARDS, places: PLACES });
+  const html = renderResults(v, { finale: { elapsedMs: 1200 }, aspect: 1.7 });
+  assert.ok(html.startsWith(`<main class="p-results step-awards has-finale">`), html.slice(0, 80));
+  assert.ok(html.includes("logo-small"), "the logo at the top left");
+  assert.ok(!html.includes("Game over") && !html.includes("<h1"), "no heading");
+  assert.ok(!html.includes("trophy") && !html.includes("p-podium"), "no trophy, no podium");
+  // --c: the ring's fade and the lift at CARDS_AT.
+  assert.ok(html.includes(`<div class="p-finale" style="--c:${FINALE.CARDS_AT - 1200}ms">${renderFinale(v, { elapsedMs: 1200, compact: false, aspect: 1.7 })}</div>`));
+  assert.ok(html.indexOf("p-finale") < html.indexOf("r-awards"), "the ring, then the cards");
+  const cs = finaleCards(part(html, "r-awards"));
+  assert.deepEqual(cs.map((c) => c.kind), ["longest", "rarest", "mostWords", "comeback"]);
+  assert.deepEqual(cs.map((c) => c.delay), [0, 1, 2, 3].map((k) => FINALE.CARD_IN + k * FINALE.CARD_STEP - 1200));
+  // The cards themselves are batch 5's.
+  const plain = cards(renderResults(view({ awards: AWARDS }), {}));
+  assert.deepEqual(cards(html.replace(/ style="animation-delay:-?\d+ms"/g, "")).map((c) => c.html), plain.map((c) => c.html));
+  // No awards: no cards.
+  const bare = renderResults(view({ places: PLACES }), { finale: { elapsedMs: 0 } });
+  assert.ok(bare.includes("p-finale") && !bare.includes("r-awards"));
+});
+
+test("no places: today's step 1 unchanged", () => {
+  const ui = { finale: { elapsedMs: 500 }, aspect: 1.5 };
+  for (const results of [{ awards: AWARDS }, { awards: AWARDS, places: [] }, { winners: [], awards: AWARDS, places: [] }]) {
+    const html = renderResults(view(results), ui);
+    assert.equal(html, renderResults(view({ ...results, places: undefined }), {}));
+    assert.ok(html.startsWith(`<main class="p-results step-awards">`) && html.includes("<h1>Game over</h1>"));
+    assert.ok(!html.includes("p-finale"));
+  }
+});
+
+test("no finale moment: end picture with cards visible", () => {
+  const v = view({ awards: AWARDS, places: PLACES });
+  for (const ui of [{ finale: null }, {}]) {
+    const html = renderResults(v, ui);
+    const ring = part(html, "p-finale");
+    assert.equal(ring, renderFinale(v, { elapsedMs: null, compact: false, aspect: undefined }));
+    assert.ok(Number(/class="p-finale" style="--c:(-?\d+)ms"/.exec(html)![1]) <= -FINALE.END, "the ring already faded");
+    const cs = finaleCards(html);
+    assert.equal(cs.length, 4);
+    for (const c of cs) assert.ok(c.delay <= -FINALE.END, String(c.delay));
+  }
+});
+
+test("style.css: with two rings the top three grow back to about the one-ring size for the cards; one ring only lifts", () => {
+  const css = readFileSync(new URL("../../public/app/style.css", import.meta.url), "utf8");
+  const ONE = ".has-finale:has(> .r-awards) .p-finale > .circle";
+  const TWO = ".has-finale:has(> .r-awards):has(.seat.small) .p-finale > .circle";
+  /** Every rule body for exactly this selector, outside and inside the motion block. */
+  const bodies = (sel: string) =>
+    [...css.matchAll(new RegExp(`(?:^|\\n)\\s*${sel.replace(/[.*+?^${}()|[\]\\>]/g, "\\$&")} \\{([^}]*)\\}`, "g"))].map((m) => m[1]);
+  const [oneEnd, oneMove] = bodies(ONE);
+  const [twoEnd, twoMove] = bodies(TWO);
+  assert.match(oneEnd, /translate: 0 -13vh/);
+  assert.doesNotMatch(oneEnd, /scale/);
+  assert.match(oneMove, /fin-ring-up 900ms/);
+  assert.match(twoEnd, /translate: 0 -13vh/);
+  assert.match(twoEnd, /scale: 1\.25/);
+  assert.match(twoEnd, /transform-origin/);
+  assert.match(twoMove, /fin-ring-up-2 900ms cubic-bezier\(0\.4, 0, 0\.2, 1\) var\(--c\) both/);
+  const kf = css.match(/@keyframes fin-ring-up-2 \{([^\n]*)\}/)?.[1] ?? "";
+  assert.match(kf, /to \{ translate: 0 -13vh; scale: 1\.25; \}/);
+  assert.doesNotMatch(css.match(/@keyframes fin-ring-up \{([^\n]*)\}/)?.[1] ?? "x", /scale/);
 });

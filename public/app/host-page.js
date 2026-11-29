@@ -10,6 +10,7 @@ import { mountPanel } from "./panel-page.js";
 import { themeOf } from "./theme.js";
 import { BOMB_CSS } from "./bomb.js";
 import { createMotion } from "./motion.js";
+import { finaleCues } from "./finale.js";
 
 const HOST_TOKEN = "bomb.hostToken";
 const HOST_CODE = "bomb.hostCode";
@@ -155,7 +156,7 @@ function onStatus(s) {
 /** The circle's shape on screen (width / height), measured after each draw, so the arrow points at the seat. */
 let ringAspect = 1;
 
-/** Whether the results were already on screen at the last draw: the winner's tune plays once as they appear. */
+/** Whether the results were already on screen at the last draw: the finale's sound starts once as they appear. */
 let resultsDrawn = false;
 
 function draw(again = true) {
@@ -167,22 +168,28 @@ function draw(again = true) {
   const ui = {
     countdownMs, credits: CREDITS, site: location.host, bomb, popElapsed: motion.popElapsed, ringAspect,
     word: motion.word(), refused: motion.refused(), hearts: motion.hearts(), sparks: motion.sparks(), win: motion.win(),
+    finale: motion.finale(),
     examples: motion.examplesShown(shown) ? shown.examples : null,
   };
   /** @param {number | undefined} maxWords */
   const paint = (maxWords) => void ($("projector").innerHTML = renderProjector(shown, { ...ui, maxWords }));
   paint(wallFit.maxWords);
   if (shown.phase === "results" && shown.results?.step === "words") fitWall(paint, Array.isArray(shown.results.words) ? shown.results.words : []);
-  // The winner's tune, as the results appear after a win (never after a refresh: then there is no win moment).
-  const onResults = shown.phase === "results";
-  if (onResults && !resultsDrawn && motion.win()) sounds.resultsShown();
-  resultsDrawn = onResults;
   // A new screen or window size can change the oval's shape: then draw once more with the real one.
   const box = document.querySelector("#projector .circle")?.getBoundingClientRect();
   if (box && box.width > 0 && box.height > 0 && Math.abs(box.width / box.height - ringAspect) > 0.005) {
     ringAspect = box.width / box.height;
     if (again) draw(false);
   }
+  // The finale's sound, as the results appear after a win (never after a refresh: then there is no
+  // finale clock), timed with the ring's real shape, so the chimes meet the drawn places.
+  const onResults = shown.phase === "results";
+  const finale = motion.finale();
+  if (onResults && !resultsDrawn && finale) {
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    sounds.finaleShown(finaleCues(shown, ringAspect), reduced, finale.elapsedMs / 1000);
+  }
+  resultsDrawn = onResults;
 }
 // ---- the word wall: its tiles shrink to fit the screen, and never below MIN_TILE_PX tall ----
 

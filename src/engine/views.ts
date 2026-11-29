@@ -9,8 +9,8 @@ import type { LastWord, Phase, Player, PlayerId, Room } from "./room.ts";
 import type { PromptType, SettingDecl, Settings } from "./types.ts";
 import { settingsFor } from "./registry.ts";
 import { maskBlocked } from "./words.ts";
-import type { Award, PlayerSummary } from "./endgame.ts";
-import { awardsOf, summaryOf, wallWords } from "./endgame.ts";
+import type { Award, Place, PlayerSummary } from "./endgame.ts";
+import { awardsOf, placesOf, summaryOf, wallWords } from "./endgame.ts";
 
 export type ProjectorPlayer = {
   id: PlayerId;
@@ -35,6 +35,8 @@ export type Results = {
   longestWord: { nickname: string; avatar: number; word: string } | null;
   /** The award cards, at most 4; never a count. */
   awards: Award[];
+  /** The top three by knock-out order; ids and places only, never points. */
+  places: Place[];
   /** The wall: words the class saw, each once, alphabetical. Never a silent or ghost word. */
   words: string[];
   /** Which step the results screen shows. */
@@ -184,5 +186,5 @@ function results(room: Room): Results {
     if (!p) continue; // kicked since
     if (!longestWord || word.length > longestWord.word.length) longestWord = { nickname: p.nickname, avatar: p.avatar, word };
   }
-  return { winners: [...room.winners], ghostRanking, longestWord, awards: awardsOf(room), words: wallWords(room), step: room.resultsStep };
+  return { winners: [...room.winners], ghostRanking, longestWord, awards: awardsOf(room), places: placesOf(room), words: wallWords(room), step: room.resultsStep };
 }
