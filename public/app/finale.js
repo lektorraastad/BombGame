@@ -107,7 +107,7 @@ function ringRadii() {
 export function fusePath(n, start, dir, aspect) {
   const a = Number.isFinite(aspect) && aspect > 0 ? aspect : 1;
   const count = Math.max(1, n);
-  const SAMPLES = 720;
+  const SAMPLES = 240;
   // One ring: the fuse runs through the seats. Two rings: one smooth oval midway between them, and
   // each seat is passed when the flame reaches its angle.
   const [outer, inner] = ringRadii();

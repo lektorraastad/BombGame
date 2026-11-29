@@ -130,6 +130,27 @@ test("ghost comeback: the later knock-out counts", async () => {
   assert.equal(ids.length, 5);
 });
 
+test("a revived player is not placed from a stale knock-out", async () => {
+  const { room, clock, ids, words } = setup(5, "classic", { comeback: true, comebackStreak: 2 });
+  const a = cur(room);
+  await explode(room, clock);
+  assert.equal(room.submit(a, "station").ok, true);
+  assert.equal(room.submit(cur(room), words.shift()!).ok, true);
+  assert.equal(room.submit(a, "stone").ok, true); // comes back
+  const me = room.players().find((p) => p.id === a)!;
+  assert.equal(me.alive, true);
+  assert.equal(me.knockedAt, null, "revive clears the knock-out moment");
+  // Even with a stale moment left on a living non-winner, no place comes from it.
+  const w = alive(room).find((id) => id !== a)!;
+  await playClassic(room, clock, words, [w]);
+  assert.deepEqual(room.winners, [w]);
+  const late = room.players().find((p) => p.id !== w && p.id !== a && p.role === "player")!;
+  late.alive = true;
+  assert.ok(late.knockedAt !== null);
+  assert.ok(!placesOf(room).some((p) => p.id === late.id));
+  assert.equal(ids.length, 5);
+});
+
 test("kicked student is skipped and the next moves up", async () => {
   const { room, clock, ids, words } = setup(4, "classic");
   const [, , , d] = ids;

@@ -555,6 +555,7 @@ export class Room {
         const p = this.find(pid);
         if (!this.live(g) || !p) return;
         p.alive = true;
+        p.knockedAt = null;
         p.lives = lives;
         this.changed();
       },

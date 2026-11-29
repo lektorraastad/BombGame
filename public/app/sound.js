@@ -302,7 +302,7 @@ export function createSoundDriver(sound, now) {
       if (view.phase === "playing" || view.phase === "lobby") finaled = false;
       onWall = view.phase === "results" && view.results?.step === "words";
       // The finale is silent from the word wall on, and nothing of it outlives the results.
-      if (finaleOn && (view.phase !== "results" || view.results?.step === "words")) {
+      if (finaleOn && (view.phase !== "results" || view.results?.step === "words" || !(view.results?.places?.length > 0))) {
         finaleOn = false;
         sound.stopFinale();
       }

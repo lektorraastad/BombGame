@@ -466,10 +466,10 @@ test("stopFinale cuts scheduled sound: the finale's gain is disconnected", () =>
 test("the step to words stops the finale, and so does leaving the results", () => {
   const { calls, sound } = countingSound();
   const d = createSoundDriver(sound, () => 0);
-  d.view({ phase: "results", results: { step: "awards" } });
+  d.view({ phase: "results", results: { step: "awards", places: [{ id: "a", place: 1 }] } });
   d.finaleShown(CUES, false);
   calls.order.length = 0;
-  d.view({ phase: "results", results: { step: "awards" } });
+  d.view({ phase: "results", results: { step: "awards", places: [{ id: "a", place: 1 }] } });
   assert.deepEqual(calls.order, [], "still the awards: the finale plays on");
   d.view({ phase: "results", results: { step: "words" } });
   assert.deepEqual(calls.order, ["stopFinale"]);
@@ -478,11 +478,23 @@ test("the step to words stops the finale, and so does leaving the results", () =
 
   const two = countingSound();
   const d2 = createSoundDriver(two.sound, () => 0);
-  d2.view({ phase: "results", results: { step: "awards" } });
+  d2.view({ phase: "results", results: { step: "awards", places: [{ id: "a", place: 1 }] } });
   d2.finaleShown(CUES, false);
   two.calls.order.length = 0;
   d2.view({ phase: "lobby" });
   assert.deepEqual(two.calls.order, ["stopFinale"]);
+});
+
+test("results that lose their places stop the finale", () => {
+  const { calls, sound } = countingSound();
+  const d = createSoundDriver(sound, () => 0);
+  d.view({ phase: "results", results: { step: "awards", places: [{ id: "a", place: 1 }] } });
+  d.finaleShown(CUES, false);
+  calls.order.length = 0;
+  d.view({ phase: "results", results: { step: "awards", places: [{ id: "a", place: 1 }] } });
+  assert.deepEqual(calls.order, []);
+  d.view({ phase: "results", results: { step: "awards", places: [] } });
+  assert.deepEqual(calls.order, ["stopFinale"]);
 });
 
 test("Sound level Off: the finale plays nothing", () => {

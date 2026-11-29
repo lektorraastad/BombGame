@@ -139,7 +139,7 @@ export function placesOf(room: Room): Place[] {
   const won = new Set(winners.map((p) => p.id));
   const byMoment = new Map<number, Player[]>();
   for (const p of players) {
-    if (won.has(p.id) || p.role !== "player" || p.knockedAt === null) continue;
+    if (won.has(p.id) || p.role !== "player" || p.alive || p.knockedAt === null) continue;
     const g = byMoment.get(p.knockedAt);
     if (g) g.push(p);
     else byMoment.set(p.knockedAt, [p]);

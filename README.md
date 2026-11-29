@@ -127,7 +127,7 @@ In the control panel (overlay, control window or phone):
 - **Show words** moves the projector to "Words we played" straight away, even in the middle of the fuse.
 - **Copy words** copies all the words on the wall, one per line. Paste them into a worksheet or Quizlet for a later lesson. The button says "Copied" for a moment. If your browser won't copy, the words appear in a small box: click in it, press Ctrl+A and then Ctrl+C. The words are copied in your browser only, and nothing is saved: once the room closes, they are gone.
 
-Each laptop shows the same fuse and top three in the student's own circle (their own seat stays marked), and beside it the student's private **Your game** card: how many words they played (on their turns, silently and as a ghost), their longest and rarest word, and any award they won. Only that student sees their own card. The laptops no longer show "Your score" at the end of a game.
+Each laptop shows the same fuse and top three in the student's own circle, and beside it the student's private **Your game** card: how many words they played (on their turns, silently and as a ghost), their longest and rarest word, and any award they won. Only that student sees their own card. The laptops no longer show "Your score" at the end of a game.
 
 Click **Play again** when you're ready for the next game.
 

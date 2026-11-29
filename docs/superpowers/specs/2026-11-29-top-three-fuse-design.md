@@ -201,6 +201,6 @@ Roy chose these from `08-big-screen-whole-end-with-sound.mp4` and `09-win-tune-i
 - **The flame** is drawn in a second picture layer above the seats, so it is never hidden behind a seat.
 - **Laptop dim seats:** the emoji sits over the name, with no "out" line.
 - **The place tile** has a small gap from the emoji.
-- **A screen that draws late** (a hidden tab, a slow laptop) skips any sound whose moment has already passed, rather than playing it late.
+- **A screen that draws late** (a hidden tab, a slow laptop) skips the chimes, notes and chord whose moment has already passed, rather than playing them late, and shortens the fizz to the part of the lap that is left (it is skipped only when the lap is over).
 - **No finale sound over the word wall:** if Show words is pressed during the 1.5 s hold, the results first show as the wall, in silence.
-- **The flame's flicker stops with the lap,** so the end picture is completely still.
+- **The flame's flicker stops once the flame has gone out** (about 5.1 s), so the end picture is completely still.
