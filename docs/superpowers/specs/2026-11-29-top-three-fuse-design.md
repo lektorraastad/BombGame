@@ -191,3 +191,16 @@ Roy chose these from `08-big-screen-whole-end-with-sound.mp4` and `09-win-tune-i
 - The exact sizes at 1920×1080, scaled from the mockup, which is drawn on a 900 × 520 px ring at 1.85×.
 - How the server timer chooses between 21.5 s and 11.5 s.
 - Updating `README.md`, `docs/design-principles.md` (the agreed layout and the moments) and `CLAUDE.md` when the batch is done.
+
+## 11. Changes while building (Claude's calls)
+- **Two rings:** the fuse is one smooth oval midway between the two rings, and each seat is passed when the flame reaches its angle (no zigzag between the rings).
+- **Two rings, dim seats:** the dimmed seats fade further, to about 0.2, as the winner walks in.
+- **Two rings, big screen:** the top three grow back to the one-ring size as the cards come in.
+- **Two rings, laptop:** the top three have their own spots inside the inner ring, because the laptop's ring never fades.
+- **The winner's tune:** one winner's notes play as each letter's tile pops in, and digits and symbols leave a gap. A shared win joins the winners' names in seat order and plays the notes one after another every 75 ms from 6.4 s, at most 12.
+- **The flame** is drawn in a second picture layer above the seats, so it is never hidden behind a seat.
+- **Laptop dim seats:** the emoji sits over the name, with no "out" line.
+- **The place tile** has a small gap from the emoji.
+- **A screen that draws late** (a hidden tab, a slow laptop) skips any sound whose moment has already passed, rather than playing it late.
+- **No finale sound over the word wall:** if Show words is pressed during the 1.5 s hold, the results first show as the wall, in silence.
+- **The flame's flicker stops with the lap,** so the end picture is completely still.
