@@ -53,5 +53,6 @@ else {
   for (const el of document.querySelectorAll(".seat.dim, svg.art, .empty, .warm")) el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, delay: CARDS, fill: "forwards" });
 }
 document.querySelectorAll(".r-card").forEach((el, k) => el.animate([{ opacity: 0, transform: "translateY(4vh)" }, { opacity: 1, transform: "none" }], { duration: 450, delay: CARDS + 700 + k * 160, fill: "forwards", easing: "ease-out" }));
+window.CARDS = CARDS; window.END = END;
 window.TOTAL = CARDS + 700 + 3 * 160 + 450;
-document.body.classList.add("ready");
+if (!window.WHOLE) document.body.classList.add("ready");
