@@ -763,6 +763,43 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     assert.equal(await page.locator('a[href="/host"]').count(), 0);
   });
 
+  test("the join page: the code's four slots, typing, pasting and deleting, the reconnect case, and it fits", async () => {
+    const page = await newPage("/", { width: 1366, height: 768 });
+    assert.equal(await page.title(), "Wordfire");
+    const slots = "#code-slots .slot";
+    await page.locator("#code").pressSequentially("xavu");
+    assert.equal(await page.locator(`${slots}.full`).count(), 4);
+    assert.equal(await page.locator("#code-slots").textContent(), "XAVU");
+    // Pasted over what was there: letters only, upper case, four at most.
+    await page.locator("#code").selectText();
+    await page.keyboard.insertText("x1a2 v3u4zz");
+    assert.equal(await page.locator("#code").inputValue(), "XAVU");
+    assert.equal(await page.locator("#code-slots").textContent(), "XAVU");
+    await page.locator("#code").press("Backspace");
+    assert.equal(await page.locator(`${slots}.full`).count(), 3);
+    assert.equal(await page.locator(`${slots}.next`).count(), 1);
+    // Nothing to scroll on a laptop, nor in the smaller window its browser's bars leave.
+    for (const size of [{ width: 1366, height: 768 }, { width: 1366, height: 620 }]) {
+      await page.setViewportSize(size);
+      const fits = await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth);
+      assert.equal(fits, true, `nothing to scroll at ${size.height}`);
+    }
+    // In a narrow window the halves stack, the form first.
+    await page.setViewportSize({ width: 600, height: 900 });
+    const [card, show] = await page.evaluate(() =>
+      [".join-card", ".join-show"].map((s) => document.querySelector(s)!.getBoundingClientRect().top));
+    assert.ok(card < show, `form at ${card}, example at ${show}`);
+
+    // The reconnect case: after a reload the saved code and name fill the slots and the name box.
+    const { code } = await hostRoom();
+    const ann = await joinPlayer(code, "Ann");
+    await ann.reload();
+    await ann.locator("main.lobby").waitFor({ timeout: WAIT });
+    assert.equal(await ann.locator("#code-slots .slot.full").count(), 4);
+    assert.equal(await ann.locator("#code-slots").textContent(), code);
+    assert.equal(await ann.locator("#nick").inputValue(), "Ann");
+  });
+
   test("projector refresh keeps the game", async () => {
     const { host, code } = await hostRoom();
     const players = [await joinPlayer(code, "Ann"), await joinPlayer(code, "Ben")];

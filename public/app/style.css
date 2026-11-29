@@ -68,7 +68,7 @@ input {
 input::placeholder { color: var(--tile-ink); opacity: 0.5; }
 /* Not the turn colour: that on a text box means "your turn". */
 input:focus-visible { outline: 4px solid var(--muted); outline-offset: 2px; }
-#code, #rejoincode { text-transform: uppercase; letter-spacing: 0.3em; text-align: center; font-family: var(--font-display); font-weight: 800; }
+#rejoincode, #controlform #code { text-transform: uppercase; letter-spacing: 0.3em; text-align: center; font-family: var(--font-display); font-weight: 800; }
 
 /* Buttons are tiles too, with a shaded bottom edge in place of a shadow. */
 button {
@@ -81,6 +81,95 @@ button:disabled { cursor: default; }
 .error { color: var(--refusal); min-height: 1.5em; font-weight: 600; }
 .hostlink { margin-top: 32px; text-align: center; }
 .joinpage h2 { font-size: 26px; margin: 40px 0 0; }
+
+/* ---- The student join page (index.html, join-form.js) ----
+   Two halves centred as a pair: the game on the left (the logo, the lit bomb with "CONTAINS OR",
+   the word "word" and one line), the form on a panel on the right. Always the Workshop theme.
+   Everything scales with the window's height (the mockup's sizes, drawn at 1366x700, are the
+   largest), so the page fits 1366x768 and 1366x620 without scrolling. Under 900px wide the halves
+   stack, the form first. The rules above for host.html and control.html stay as they are. */
+#join.joinpage {
+  max-width: none; min-height: 100vh; min-height: 100dvh; margin: 0; padding: 16px 7vw; overflow: clip;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; column-gap: 5vw;
+}
+.join-show { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; }
+.join-show::before {
+  content: ""; position: absolute; z-index: -1; inset: -120px -160px;
+  background: radial-gradient(ellipse 46% 50% at 50% 52%, var(--stage-light), transparent);
+}
+#join .joinlogo { margin: 0 0 clamp(20px, 7.4vh, 52px); line-height: 0; }
+.joinlogo .logo { height: clamp(44px, 9.1vh, 64px); }
+.joinbomb { --bomb-size: clamp(150px, 34vh, 240px); display: flex; flex-direction: column; align-items: center; }
+.joinbomb .p-ask { font-size: 5.5cqw; }
+.joinbomb .p-prompt { font-size: 19cqw; }
+.join-word { font-size: clamp(28px, 6.3vh, 44px); margin: clamp(4px, 1.4vh, 10px) 0 clamp(14px, 4vh, 28px); }
+.join-line { font-size: clamp(16px, 3.1vh, 22px); margin: 0; max-width: 21em; }
+
+/* The form, on one panel. */
+.join-card {
+  width: 100%; max-width: 480px; justify-self: start; container-type: inline-size;
+  background: var(--panel); border: 2px solid color-mix(in srgb, var(--muted) 40%, transparent);
+  border-radius: 22px; padding: clamp(18px, 3.7vh, 26px) 30px clamp(20px, 4.3vh, 30px);
+}
+.join-label { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0 0 clamp(6px, 1.4vh, 10px); }
+.join-label label { margin: 0; font-size: clamp(17px, 2.9vh, 20px); font-weight: 600; }
+.join-hint { color: var(--muted); font-size: clamp(14px, 2.3vh, 16px); text-align: right; }
+
+/* The room code: one real text box over four slots, its own text see-through (as .wordbox). An
+   empty slot is dashed, the next one has a spark edge and caret, a typed letter is a tile. A slot
+   is never much taller than it is wide (23cqw of the panel), so a narrow panel keeps square tiles. */
+.codebox {
+  --slot: min(clamp(60px, 13.7vh, 96px), 23cqw);
+  position: relative; height: var(--slot); margin-bottom: clamp(14px, 3.4vh, 24px);
+}
+.code-slots { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; pointer-events: none; }
+.slot {
+  display: flex; align-items: center; justify-content: center; border-radius: 16px;
+  font-family: var(--font-display); font-weight: 800; font-size: calc(var(--slot) * 0.65); line-height: 1;
+  border: 3px dashed color-mix(in srgb, var(--muted) 65%, transparent);
+}
+.slot.next { border: 3px solid var(--spark); }
+.slot.next::after { content: ""; width: 5px; height: 48%; border-radius: 3px; background: var(--spark); }
+.slot.full {
+  background: var(--tile); color: var(--tile-ink); border: 4px solid var(--tile-ink);
+  box-shadow: inset 0 -8px 0 var(--tile-edge); padding-bottom: 8px;
+}
+#join #code {
+  position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 16px;
+  background: transparent; color: transparent; caret-color: transparent; font-size: 16px;
+}
+#join #code::selection { background: transparent; }
+/* The next slot shows where the focus is; with all four letters typed, the box's outline does. */
+.codebox:has(.slot.next) #code:focus-visible { outline: none; }
+
+/* The name: a name plate, cream and fully rounded, the name in Rubik. */
+#join #nick {
+  display: block; height: clamp(48px, 9.1vh, 64px); padding: 0 28px; margin-bottom: clamp(14px, 3.7vh, 26px);
+  border: 0; border-radius: 999px; background: var(--plate); color: var(--plate-ink); caret-color: var(--turn);
+  font-family: var(--font-display); font-weight: 800; font-size: clamp(22px, 4.3vh, 30px);
+  box-shadow: 0 3px 8px color-mix(in srgb, var(--stage) 60%, black);
+}
+#join #nick::placeholder { color: var(--plate-ink); opacity: 0.5; font-family: var(--font-read); font-weight: 400; font-size: clamp(18px, 3.4vh, 24px); }
+
+/* "Join the game": a tile in the spark colour, with a darker bottom edge. */
+#join #joinbtn {
+  --edge: color-mix(in srgb, var(--spark) 68%, var(--tile-ink));
+  height: clamp(52px, 10vh, 70px); margin: 0; padding: 0 0 8px; border-radius: 16px; border: 4px solid var(--tile-ink);
+  background: var(--spark); color: var(--tile-ink); font-size: clamp(24px, 4.6vh, 32px);
+  box-shadow: inset 0 -8px 0 var(--edge);
+}
+#join #joinbtn:active { box-shadow: inset 0 -4px 0 var(--edge); }
+/* Errors under the button, in today's words; no space kept for one until there is one. */
+#join #joinerror { min-height: 0; margin: 0; font-size: clamp(16px, 2.6vh, 18px); }
+#join #joinerror:not(:empty) { margin-top: 12px; }
+
+@media (max-width: 899px) {
+  #join.joinpage { grid-template-columns: minmax(0, 1fr); align-content: start; row-gap: 40px; padding: 24px 16px 40px; }
+  .join-card { order: -1; justify-self: center; }
+}
+@media (max-width: 480px) {
+  .join-card { padding-left: 20px; padding-right: 20px; }
+}
 
 /* ---- Player screen ---- */
 .banner {

@@ -9,6 +9,8 @@ import { seatOf } from "./emoji-ring.js";
 import { isMe } from "./render-lobby.js";
 import { createMotion } from "./motion.js";
 import { initialJoin, saveJoin, clearJoin, terminalError, joinStatusText, submitOutcome, rememberKick, wasKicked, KICKED_TEXT } from "./session.js";
+import { renderLogo } from "./logo.js";
+import { cleanCode, codeSlots, joinExample } from "./join-form.js";
 
 const TYPING_GAP_MS = 100; // at most 10 typing messages a second
 /** How long the large emoji on the emoji page pops when it changes (within the arrow's swing). */
@@ -30,11 +32,47 @@ function token() {
   return t;
 }
 
+// The bomb's styles, once, before anything draws a bomb (the join page's example is the first).
+// They live in bomb.js so a new bomb design is one file.
+{
+  const style = document.createElement("style");
+  style.textContent = BOMB_CSS;
+  document.head.append(style);
+}
+
+// The join page: the logo and the example of the game, drawn once.
+$("joinlogo").innerHTML = renderLogo("large");
+$("joinbomb").innerHTML = joinExample();
+
+/** Draws the code's four slots under the see-through code box. */
+function paintCode() {
+  $("code-slots").innerHTML = codeSlots(codeBox.value, document.activeElement === codeBox);
+}
+
 const start = initialJoin(sessionStorage, location.search);
 codeBox.value = start.code;
 nickBox.value = start.nickname;
+paintCode();
 codeBox.addEventListener("input", () => {
-  codeBox.value = codeBox.value.replace(/[^A-Za-z]/g, "").toUpperCase();
+  const clean = cleanCode(codeBox.value);
+  if (clean !== codeBox.value) codeBox.value = clean;
+  paintCode();
+});
+for (const type of ["focus", "blur"]) codeBox.addEventListener(type, paintCode);
+// A paste (or anything inserted more than one letter at a time) is cleaned before the box's
+// maxlength cuts it, so "x1a2 v3u4" gives XAVU, not XA. Single letters are typed as usual.
+codeBox.addEventListener("beforeinput", (ev) => {
+  if (ev.isComposing || !ev.inputType.startsWith("insert")) return;
+  const text = ev.data ?? ev.dataTransfer?.getData("text/plain") ?? "";
+  if (/^[A-Za-z]?$/.test(text)) return;
+  ev.preventDefault();
+  const from = codeBox.selectionStart ?? codeBox.value.length;
+  const to = codeBox.selectionEnd ?? from;
+  const before = codeBox.value.slice(0, from) + text;
+  codeBox.value = cleanCode(before + codeBox.value.slice(to));
+  const at = Math.min(cleanCode(before).length, codeBox.value.length);
+  codeBox.setSelectionRange(at, at);
+  paintCode();
 });
 
 /** @type {any} */ let view = null;
@@ -373,13 +411,6 @@ setInterval(() => {
   for (const el of document.querySelectorAll("[data-countdown]")) el.textContent = String(Math.ceil(ms / 1000));
   for (const el of document.querySelectorAll("[data-bomb]")) el.classList.toggle("urgent", ms <= URGENT_MS);
 }, 200);
-
-// The bomb's styles, once. They live in bomb.js so a new bomb design is one file.
-{
-  const style = document.createElement("style");
-  style.textContent = BOMB_CSS;
-  document.head.append(style);
-}
 
 // While the arrow swings, the bomb explodes or a player pops in, redraw about every 100 ms (each
 // draw picks the animation up where it is), and once more when it has finished.
