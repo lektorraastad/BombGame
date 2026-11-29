@@ -207,7 +207,9 @@ export function renderSummaryCard(view) {
   const ghost = num(s.ghostWords);
   const total = turn + silent + ghost;
   const me = view.me;
-  const head = `<h2 class="r-band">Your game<span class="r-me">${avatarImg(me.avatar)}<span class="r-plate">${esc(typeof me.nickname === "string" ? me.nickname : "")}</span></span></h2>`;
+  const nick = typeof me.nickname === "string" ? me.nickname : "";
+  // --n (the name's letters) lets a long name's plate shrink to the band instead of being cut.
+  const head = `<h2 class="r-band">Your game<span class="r-me" style="--n:${Math.max(1, Array.from(nick).length)}">${avatarImg(me.avatar)}<span class="r-plate">${esc(nick)}</span></span></h2>`;
   if (total === 0) return `<section class="r-two your-game">${head}<p class="yg-none">No words this time. Next game!</p></section>`;
   const stat = (/** @type {number} */ n, /** @type {string} */ label) => `<div class="yg-stat"><b>${n}</b><span>${label}</span></div>`;
   const stats = `<div class="yg-stats">${stat(total, "words played")}${stat(turn, "on your turns")}${stat(silent, "silently")}${ghost > 0 ? stat(ghost, "as a ghost") : ""}</div>`;

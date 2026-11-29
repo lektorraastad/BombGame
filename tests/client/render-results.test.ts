@@ -176,7 +176,7 @@ test("the laptop card shows only the view's own summary, and its counts", () => 
   const card = renderSummaryCard(view({ awards: AWARDS }, { me }));
   const t = text(card);
   assert.ok(t.includes("Your game"));
-  assert.ok(card.includes('<section class="r-two your-game"><h2 class="r-band">Your game<span class="r-me">'));
+  assert.ok(card.includes('<section class="r-two your-game"><h2 class="r-band">Your game<span class="r-me" style="--n:3">'));
   assert.ok(card.includes('<span class="r-plate">Jon</span>'));
   assert.deepEqual(stats(card), [["14", "words played"], ["9", "on your turns"], ["5", "silently"]]);
   assert.ok(!t.includes("as a ghost"));

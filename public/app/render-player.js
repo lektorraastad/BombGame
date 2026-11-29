@@ -135,7 +135,8 @@ function turnLine(view) {
   const mode = view.mode ?? {};
   if (typeof mode.current === "string") {
     const p = view.players.find((/** @type {any} */ x) => x.id === mode.current);
-    if (p) return `<div class="yourturn turnline">${avatarImg(p.avatar)}<span>${esc(p.nickname)}'s turn</span></div>`;
+    // A current player who is not in the list (just left): the old empty line.
+    return p ? `<div class="yourturn turnline">${avatarImg(p.avatar)}<span>${esc(p.nickname)}'s turn</span></div>` : `<div class="yourturn"></div>`;
   }
   return `<div class="yourturn">Everyone answers</div>`;
 }
@@ -261,8 +262,10 @@ function results(view, ui) {
   const winners = winnersOf(view);
   const won = winners.some((/** @type {any} */ p) => isMe(view, p));
   const title = winners.length ? `${trophyImg()}${winners.length > 1 ? "Winners" : "Winner"}` : "Game over";
+  // --n (the longest winner's letters) lets one row of name tiles shrink to the card's width.
+  const n = Math.max(1, ...winners.map((/** @type {any} */ p) => Array.from(p.nickname).length));
   return `<main class="results"><div class="r-cards">`
-    + `<section class="r-two win"><h2 class="r-band">${title}</h2><div class="p-podium">${podium(view, ui.win ?? null)}</div>`
+    + `<section class="r-two win"><h2 class="r-band">${title}</h2><div class="p-podium" style="--n:${n}">${podium(view, ui.win ?? null)}</div>`
     + `${won ? `<p class="youwon">You won!</p>` : ""}</section>`
     + `${renderSummaryCard(view)}</div><p class="hint">Game over. Waiting for the next game…</p></main>`;
 }

@@ -256,6 +256,12 @@ test("the circle comes first, then the status line, the text box, the result lin
   assert.ok(!html.includes("Type a word that"), "the prompt type is on the bomb now");
 });
 
+test("Classic with a current player who is not in the list shows an empty turn line, not 'Everyone answers'", () => {
+  const html = renderPlayer(waitingView({ mode: { seats: ["p1", "p9"], current: "p9", lastWord: null } }), ui());
+  assert.ok(!html.includes("Everyone answers"));
+  assert.ok(html.includes('<div class="yourturn"></div>'));
+});
+
 test("the status lines keep their wording", () => {
   assert.match(renderPlayer(onTurn(), ui()), /<div class="yourturn">Your turn!<\/div>/);
   const waiting = renderPlayer(waitingView(), ui());
@@ -480,7 +486,7 @@ test("the winner's card: Winner and the trophy, Winners for two, Game over for n
   const one = renderPlayer(resultsOf(["p2"]), ui({ countdownMs: null }));
   assert.equal(band(one), `${trophyImg()}Winner`);
   assert.ok(one.includes('<main class="results"><div class="r-cards"><section class="r-two win">'));
-  assert.ok(one.includes('<div class="p-podium">'));
+  assert.ok(one.includes('<div class="p-podium" style="--n:3">'), "--n is the winner's letters, for the one-row name");
   assert.ok(!one.includes("You won!"));
   assert.ok(renderPlayer(resultsOf(["p1"]), ui({ countdownMs: null })).includes('<p class="youwon">You won!</p>'));
   const two = renderPlayer(resultsOf(["p1", "p2"]), ui({ countdownMs: null }));

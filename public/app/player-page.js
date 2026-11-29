@@ -88,12 +88,13 @@ const motion = createMotion(() => Date.now());
 let myAvatar;
 /** The emoji page's arrow swinging to a new own emoji, and when it started. @type {{ from: number, to: number, at: number } | null} */
 let pickSwing = null;
+/** The timer that ends the swing. @type {any} */
+let swingTimer = 0;
 
 /**
  * Notes a change of the player's own emoji. The first view never swings (nor one from or to an
  * emoji with no seat); otherwise the arrow swings from the old seat to the new the short way
- * round, as the game's arrow does (motion.js), and the screen is redrawn on animation frames
- * until the swing has finished.
+ * round, as the game's arrow does (motion.js); the screen is drawn now and once more when the swing is over.
  * @param {any} v
  */
 function noteAvatar(v) {
@@ -109,16 +110,15 @@ function noteAvatar(v) {
   }
   const d = (((to.angle - from.angle) % 360) + 360) % 360; // 0 to 359.9…, clockwise
   const turn = d > 180 ? d - 360 : d; // -179.9… to 180: half a turn goes clockwise
-  const swinging = pickSwing !== null;
   pickSwing = { from: to.angle - turn, to: to.angle, at: Date.now() };
-  if (!swinging) requestAnimationFrame(swingFrame);
-}
-
-/** One frame of the emoji page's swing: draw, and again next frame until it has finished. */
-function swingFrame() {
-  if (!pickSwing) return;
-  draw();
-  if (pickSwing) requestAnimationFrame(swingFrame);
+  // The swing is a CSS animation (a negative delay set by this draw), so one draw starts it and one
+  // more, when it is over, settles the arrow still. The timer clears the swing even if draw() returns early.
+  if (swingTimer) clearTimeout(swingTimer);
+  swingTimer = setTimeout(() => {
+    swingTimer = 0;
+    pickSwing = null;
+    draw();
+  }, ARROW_SWING_MS);
 }
 
 /** The arrow's swing for this draw, or null (still) once ARROW_SWING_MS has passed. */
@@ -292,7 +292,9 @@ function draw(again = true) {
   const selEnd = old?.selectionEnd ?? text.length;
   // A keyboard user moving around the emoji picker keeps their place when the screen is redrawn.
   const active = document.activeElement;
-  const pickFocus = active instanceof HTMLElement && root.contains(active) ? active.dataset.avatar : undefined;
+  const inRoot = active instanceof HTMLElement && root.contains(active);
+  const pickFocus = inRoot ? active.dataset.avatar : undefined;
+  const surpriseFocus = inRoot && active.id === "surprise";
   // For a moment after the last explosion the circle stays up (motion.heldView), then the results show.
   const shown = motion.heldView(view);
   const countdownMs = countdown.remainingMs();
@@ -314,6 +316,8 @@ function draw(again = true) {
       // Where the cursor was (a redraw keeps it), and the typed letters on their tiles straight away.
       box.setSelectionRange(Math.min(selStart, text.length), Math.min(selEnd, text.length));
       paintWord();
+    } else if (surpriseFocus) {
+      /** @type {HTMLElement | null} */ (root.querySelector("#surprise"))?.focus();
     } else if (pickFocus !== undefined) {
       /** @type {HTMLElement | null} */ (root.querySelector(`button[data-avatar="${Number(pickFocus)}"]`))?.focus();
     }

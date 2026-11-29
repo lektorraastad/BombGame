@@ -31,7 +31,7 @@ If you already put an earlier version on GitHub, you don't need a new repository
 1. Open your `bomb-game` repository and upload the new files the same way, in the same two batches. Files with the same name are replaced.
 2. The connection test has moved to `public/check/`, so clean up the old copy. Open the `public` folder on GitHub:
    - If `check-page.js` or `check-client.js` are there *directly* in `public/` (not inside `check/`), delete them: open the file, click the **…** menu (or the bin icon), choose **Delete file**, and click **Commit changes**.
-   - The old `public/index.html` was the connection test. The new `public/index.html` is the students' start page and replaces it when you upload. After the deploy, open your site address: you should see boxes for the room code and a nickname. If you still see the connection test, delete `public/index.html` on GitHub the same way, then upload the new `public/index.html` from Claude's folder again.
+   - The old `public/index.html` was the connection test. The new `public/index.html` is the students' start page and replaces it when you upload. After the deploy, open your site address: you should see boxes for the room code and a name. If you still see the connection test, delete `public/index.html` on GitHub the same way, then upload the new `public/index.html` from Claude's folder again.
 3. Netlify deploys the new version by itself. Wait for **Published** before the lesson.
 
 ## Step 2: Connect Netlify

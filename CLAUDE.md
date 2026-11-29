@@ -16,7 +16,7 @@ Roy is a teacher, not a developer. Explain things in plain language, keep messag
   - `docs/superpowers/specs/2026-11-28-everyone-involved-design.md` is batch 6 (everyone involved: a spark on a seat when that student answers silently and a fainter one for ghosts, never showing the words; and example words that are always everyday words), approved by Roy, and `docs/superpowers/plans/2026-11-28-everyone-involved.md` is its plan.
   - `docs/superpowers/specs/2026-11-28-first-impressions-design.md` is batch 7 (first impressions: the join page, the emoji page with the 60 emoji in a circle round the bomb, tidier playing, ghost and out screens, and the laptop's results as two cards), approved by Roy, and `docs/superpowers/plans/2026-11-28-first-impressions.md` is its plan.
   - `docs/design-principles.md` holds the **visual design principles and the chosen "Workshop" theme**. Read it before any visual work.
-  - `docs/superpowers/plans/` has the implementation plans: connection test, engine, word lists, playable game, the redesign, and batches 1 to 6.
+  - `docs/superpowers/plans/` has the implementation plans: connection test, engine, word lists, playable game, the redesign, and batches 1 to 7.
   - `docs/EXTENDING.md` explains how to add game modes, knocked-out activities, settings, prompt types and themes, and how to swap the bomb.
   - `README.md` is Roy's setup guide and how to run a lesson.
   - `docs/improvements.md` lists Roy's requested improvements, with leads into the code.
