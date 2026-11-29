@@ -1,9 +1,10 @@
 // Sound for the whole-end mockup (option A), rendered offline with the game's own sounds (sound.js),
 // plus a mockup of the one new sound: a soft fizz while the flame runs round the ring.
 import { createSound } from "/app/sound.js";
+import { TUNES } from "/mock/tunes.js";
 
 /** Render the end of the game's sound; returns a WAV file as base64. */
-export async function renderAudio() {
+export async function renderAudio(tune = null) {
   const { BOOM, OFFSET } = window.AT, s = (ms) => ms / 1000, SR = 44100;
   const off = new OfflineAudioContext(2, Math.ceil(SR * s(window.TOTAL)), SR);
   let now = 0;
@@ -40,7 +41,8 @@ export async function renderAudio() {
   // A chime as third and second place arrive in the middle (their names pop in as tiles),
   // and the winner's tune on the burst.
   for (const n of [3, 2]) at(OFFSET + window.GO[n] + 880 + 120, () => sound.chime());
-  at(OFFSET + window.POP, () => sound.fanfare());
+  if (tune) TUNES[tune](off, off.destination, { name: s(OFFSET + window.GO[1] + 880 + 120), step: 0.075, pop: s(OFFSET + window.POP) });
+  else at(OFFSET + window.POP, () => sound.fanfare());
 
   const out = await off.startRendering();
   return wav(out);
