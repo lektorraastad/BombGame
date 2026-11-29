@@ -12,7 +12,7 @@ import { renderBomb } from "./bomb.js";
 import { avatarImg } from "./avatars.js";
 import { tiles } from "./tiles.js";
 import { seatPosition, seatedPlayers, ONE_RING_MAX } from "./circle-geometry.js";
-import { FINALE, lapPlan, fusePath } from "./finale.js";
+import { FINALE, lapPlan, fusePath, seatPlacesOf } from "./finale.js";
 
 /**
  * @typedef {{
@@ -96,23 +96,6 @@ const hearts = (n) => "❤".repeat(Math.max(0, Math.min(Math.floor(Number(n)) ||
 const num = (v) => (Math.round(v * 100) / 100).toString();
 
 /**
- * The places that can be drawn: place 1, 2 or 3 for a seated player, each player once.
- * @param {any} view @param {any[]} seated
- * @returns {Map<string, 1 | 2 | 3>}
- */
-function placesOf(view, seated) {
-  const list = Array.isArray(view?.results?.places) ? view.results.places : [];
-  const ids = new Set(seated.map((p) => p.id));
-  /** @type {Map<string, 1 | 2 | 3>} */
-  const out = new Map();
-  for (const e of list) {
-    if (!e || typeof e.id !== "string" || !ids.has(e.id) || out.has(e.id)) continue;
-    if (e.place === 1 || e.place === 2 || e.place === 3) out.set(e.id, e.place);
-  }
-  return out;
-}
-
-/**
  * Where each student of one place stands in the middle: side by side, centred on the place's spot,
  * smaller when shared, and smaller still when they wouldn't fit across. Many winners stand in rows.
  * @param {1 | 2 | 3} place @param {string[]} names in seat order @param {number} aspect
@@ -190,8 +173,7 @@ export function renderFinale(view, opts) {
   /** A moment's delay: how long until it starts (negative once it has). @param {number} ms */
   const at = (ms) => `${Math.round(ms - e)}ms`;
 
-  const placed = placesOf(view, seated);
-  const seatPlaces = seated.map((p) => placed.get(p.id) ?? 0);
+  const seatPlaces = seatPlacesOf(view);
   const { start, dir, passMs } = lapPlan(n, seatPlaces, aspect);
   const { d } = fusePath(n, start, dir, aspect);
   const small = n > ONE_RING_MAX;

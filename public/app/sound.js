@@ -38,13 +38,18 @@ export function readLevel(get) {
 }
 
 /**
- * @typedef {{ unlock(): void, tick(urgent: boolean): void, explode(): void, chime(): void, fall(): void,
- *   fanfare(): void, patter(): void, setLevel(l: SoundLevel): void }} Sound
+ * @typedef {{ hz: number, sec: number }} TuneNote a note of the winner's tune, `sec` s from now
+ * @typedef {{ unlock(): void, tick(urgent: boolean): void, explode(): void, chime(delaySec?: number): void,
+ *   fall(): void, patter(): void, fizz(delaySec: number, lapSec: number, slowSec: number): void,
+ *   winTune(notes: TuneNote[], chord: number[], chordDelaySec: number): void, stopFinale(): void,
+ *   setLevel(l: SoundLevel): void }} Sound
  */
 
 /** The loudest peak of any moment sound: today's tick-tock on Normal (its urgent tick, 0.2). */
 const PEAK = 0.18;
 const SILENT = 0.0001; // exponential ramps cannot reach 0
+/** A note of the winner's tune lasts this long; with reduced motion the chord follows the last one. */
+const TUNE_NOTE_SEC = 0.16;
 
 /**
  * One enveloped oscillator note into `out`, starting `delay` seconds from now; glides to `to` Hz
@@ -80,9 +85,20 @@ export function createSound(audioContextFactory, tickStyle = TICK_TOCK) {
   /** @type {any} */ let master = null;
   /** @type {SoundLevel} */ let level = "normal";
   /** @type {any} */ let noise = null;
+  /** @type {any} the finale's sounds, scheduled ahead, go through this one gain: stopFinale() cuts it */
+  let finaleGain = null;
 
   /** @returns {any} the context, or null when sound must stay silent */
   const ready = () => (ctx && master && level !== "off" ? ctx : null);
+  /** The finale's gain into the master, made when the first finale sound after a stop needs it. */
+  const finaleOut = () => {
+    if (!finaleGain) {
+      finaleGain = ctx.createGain();
+      finaleGain.gain.value = 1;
+      finaleGain.connect(master);
+    }
+    return finaleGain;
+  };
 
   return {
     unlock() {
@@ -143,12 +159,17 @@ export function createSound(audioContextFactory, tickStyle = TICK_TOCK) {
       boom.start(t);
       boom.stop(t + 0.6);
     },
-    /** A word was accepted: two rising notes. */
-    chime() {
+    /**
+     * A word was accepted: two rising notes. With a delay (the finale's places arriving) it is
+     * scheduled ahead, through the finale's gain, so stopFinale() can cut it.
+     */
+    chime(delaySec = 0) {
       const c = ready();
       if (!c) return;
-      note(c, master, { type: "triangle", from: 784, gain: PEAK, dur: 0.16 });
-      note(c, master, { type: "triangle", from: 1047, gain: PEAK, delay: 0.09, dur: 0.3 });
+      const d = Number.isFinite(delaySec) && delaySec > 0 ? delaySec : 0;
+      const out = d > 0 ? finaleOut() : master;
+      note(c, out, { type: "triangle", from: 784, gain: PEAK, delay: d, dur: 0.16 });
+      note(c, out, { type: "triangle", from: 1047, gain: PEAK, delay: d + 0.09, dur: 0.3 });
     },
     /** A heart was lost: one falling note. */
     fall() {
@@ -156,12 +177,70 @@ export function createSound(audioContextFactory, tickStyle = TICK_TOCK) {
       if (!c) return;
       note(c, master, { type: "sine", from: 560, to: 230, gain: PEAK, dur: 0.45 });
     },
-    /** The winner's tune: C, E, G, then a high C. */
-    fanfare() {
+    /**
+     * The fizz while the flame runs: band-passed noise with a crackle now and then, from delaySec
+     * for lapSec; it quietens from slowSec into the lap, as the flame slows, and goes out with it.
+     */
+    fizz(delaySec, lapSec, slowSec) {
       const c = ready();
       if (!c) return;
-      [523, 659, 784].forEach((f, i) => note(c, master, { type: "triangle", from: f, gain: PEAK, delay: i * 0.11, dur: 0.2 }));
-      note(c, master, { type: "triangle", from: 1047, gain: PEAK, delay: 0.33, dur: 0.6 });
+      const t0 = c.currentTime + Math.max(0, delaySec);
+      const t1 = t0 + Math.max(0.5, lapSec);
+      const slow = Math.min(t1 - 0.05, Math.max(t0 + 0.25, t0 + slowSec));
+      const length = Math.ceil(c.sampleRate * (t1 - t0 + 0.3));
+      const buf = c.createBuffer(1, length, c.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0, crackle = 0; i < length; i++) {
+        if (Math.random() < 0.0009) crackle = 1; // now and then a small crackle
+        crackle *= 0.9993;
+        data[i] = (Math.random() * 2 - 1) * (0.55 + 0.9 * crackle);
+      }
+      const src = c.createBufferSource();
+      src.buffer = buf;
+      const band = c.createBiquadFilter();
+      band.type = "bandpass";
+      band.frequency.value = 4200;
+      band.Q.value = 0.8;
+      const gain = c.createGain();
+      gain.gain.setValueAtTime(SILENT, t0);
+      gain.gain.exponentialRampToValueAtTime(0.05, t0 + 0.25); // well under the chime's 0.18
+      gain.gain.setValueAtTime(0.05, slow);
+      gain.gain.exponentialRampToValueAtTime(0.02, t1 - 0.05);
+      gain.gain.exponentialRampToValueAtTime(SILENT, t1 + 0.25);
+      src.connect(band);
+      band.connect(gain);
+      gain.connect(finaleOut());
+      src.start(t0);
+      src.stop(t1 + 0.3);
+    },
+    /**
+     * The winner's own tune: a triangle note of 0.16 s at each note's own time (notes that start
+     * together share the level, so a shared win is no louder), then the chord at half the level for
+     * 0.9 s, chordDelaySec from now.
+     */
+    winTune(notes, chord, chordDelaySec) {
+      const c = ready();
+      if (!c) return;
+      const out = finaleOut();
+      const list = (Array.isArray(notes) ? notes : []).filter((n) => Number.isFinite(n?.hz) && Number.isFinite(n?.sec));
+      /** @type {Map<number, number>} how many notes start at each time (to the ms) */
+      const together = new Map();
+      const key = (/** @type {number} */ sec) => Math.round(sec * 1000);
+      for (const n of list) together.set(key(n.sec), (together.get(key(n.sec)) ?? 0) + 1);
+      for (const n of list) {
+        const gain = PEAK / (together.get(key(n.sec)) ?? 1);
+        note(c, out, { type: "triangle", from: n.hz, gain, delay: Math.max(0, n.sec), dur: TUNE_NOTE_SEC });
+      }
+      const at = Number.isFinite(chordDelaySec) ? Math.max(0, chordDelaySec) : 0;
+      for (const hz of Array.isArray(chord) ? chord : []) {
+        if (Number.isFinite(hz)) note(c, out, { type: "triangle", from: hz, gain: PEAK * 0.5, delay: at, dur: 0.9 });
+      }
+    },
+    /** Cuts every finale sound still playing or scheduled. */
+    stopFinale() {
+      if (!finaleGain) return;
+      finaleGain.disconnect();
+      finaleGain = null;
     },
     /** A tiny pat for each answer when everyone answers at once. */
     patter() {
@@ -186,8 +265,8 @@ const HIDDEN_GAP_FAST_MS = 700;
 
 /**
  * Decides when to play, on the projector only: explode() for each view whose lastEvent is
- * "explosion"; chime, patter, fall from the view's moments; the winner's fanfare when the page says
- * the held results are showing; and tick() from the countdown loop: once a second, 4 times a second
+ * "explosion"; chime, patter, fall from the view's moments; the finale's sounds when the page says
+ * the finale has started (finaleShown), cut when the word wall comes or the results end; and tick() from the countdown loop: once a second, 4 times a second
  * in the last 3 s of a visible timer, and a hidden fuse once a second, quickening to every 700 ms
  * with tension. The first view after a load plays nothing. Ticks are silent outside a running,
  * unpaused game.
@@ -197,7 +276,8 @@ const HIDDEN_GAP_FAST_MS = 700;
 export function createSoundDriver(sound, now) {
   let running = false;
   let seen = false;
-  let fanfared = false;
+  let finaled = false;
+  let finaleOn = false;
   /** @type {string | null} */ let lastBucket = null;
   let nextHiddenTick = 0;
   let lastPatter = -Infinity;
@@ -205,12 +285,17 @@ export function createSoundDriver(sound, now) {
   /** @type {string | undefined} */ let lastPhase;
 
   return {
-    /** @param {{ phase?: string, paused?: boolean, lastEvent?: string | null, bombRemainingMs?: number, mode?: any, moments?: any[] }} view a projector view */
+    /** @param {{ phase?: string, paused?: boolean, lastEvent?: string | null, bombRemainingMs?: number, mode?: any, moments?: any[], results?: any }} view a projector view */
     view(view) {
       const was = running;
       running = view.phase === "playing" && view.paused !== true;
       if (running && !was) nextHiddenTick = now() + HIDDEN_GAP_MS;
-      if (view.phase === "playing" || view.phase === "lobby") fanfared = false;
+      if (view.phase === "playing" || view.phase === "lobby") finaled = false;
+      // The finale is silent from the word wall on, and nothing of it outlives the results.
+      if (finaleOn && (view.phase !== "results" || view.results?.step === "words")) {
+        finaleOn = false;
+        sound.stopFinale();
+      }
       // A new game: a falling note still waiting from the last one's final explosion is dropped.
       if (view.phase === "playing" && lastPhase !== undefined && lastPhase !== "playing") fallAt = null;
       lastPhase = view.phase;
@@ -247,11 +332,31 @@ export function createSoundDriver(sound, now) {
         else sound.fall();
       }
     },
-    /** The page calls this when held results first appear. The winner's tune, once per game. */
-    resultsShown() {
-      if (fanfared) return;
-      fanfared = true;
-      sound.fanfare();
+    /**
+     * The page calls this when the finale first draws: once per game. The fizz from the flame's
+     * start, a chime as third and then second place pop in, and the winner's tune. With reduced
+     * motion only the tune, at once, with the chord straight after its notes.
+     * @param {import("./finale.js").FinaleCues | null} cues
+     * @param {boolean} reduced
+     * @param {number} [elapsedSec] how long ago the results showed: the cues are that much nearer
+     */
+    finaleShown(cues, reduced, elapsedSec = 0) {
+      if (finaled || !cues) return;
+      finaled = true;
+      finaleOn = true;
+      const notes = Array.isArray(cues.notes) ? cues.notes : [];
+      if (reduced) {
+        const first = notes.length ? Math.min(...notes.map((n) => n.sec)) : 0;
+        const moved = notes.map((n) => ({ hz: n.hz, sec: n.sec - first }));
+        const last = moved.length ? Math.max(...moved.map((n) => n.sec)) : 0;
+        sound.winTune(moved, cues.chord, moved.length ? last + TUNE_NOTE_SEC : 0);
+        return;
+      }
+      const e = Number.isFinite(elapsedSec) && elapsedSec > 0 ? elapsedSec : 0;
+      const late = Math.max(0, e - cues.fizzSec); // the flame already set off: the fizz joins it
+      sound.fizz(cues.fizzSec - e + late, cues.lapSec - late, cues.slowSec - late);
+      for (const t of Array.isArray(cues.chimesSec) ? cues.chimesSec : []) if (t - e > 0) sound.chime(t - e);
+      sound.winTune(notes.map((n) => ({ hz: n.hz, sec: n.sec - e })), cues.chord, cues.popSec - e);
     },
     /**
      * @param {number | null} remainingMs the local countdown, or null for a hidden fuse

@@ -1,6 +1,6 @@
 // The finale's timeline, the fuse's lap round the seats and the winner's tune. Pure: no DOM, no sound.
 // Times are ms from when the results show.
-import { seatPosition, ONE_RING_MAX } from "./circle-geometry.js";
+import { seatPosition, seatedPlayers, ONE_RING_MAX } from "./circle-geometry.js";
 
 export const FINALE = {
   WAIT: 400,
@@ -141,6 +141,25 @@ const SCALE = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760]; // C5 D5 
 const ALPHABET = "abcdefghijklmnopqrstuvwxyzæøå";
 
 /**
+ * One character's note: its place in the Norwegian alphabet (an accented letter as its plain
+ * letter) round the scale; null for anything that isn't a letter.
+ * @param {string} ch one code point
+ * @returns {number | null}
+ */
+function letterNote(ch) {
+  const c = ch.normalize("NFC").toLowerCase();
+  let i = ALPHABET.indexOf(c);
+  if (i < 0) {
+    const base = c.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    i = base.length === 1 ? ALPHABET.indexOf(base) : -1;
+  }
+  return i < 0 ? null : SCALE[i % SCALE.length];
+}
+
+/** The most notes in the winner's tune. */
+const MAX_NOTES = 12;
+
+/**
  * The winner's tune: one note per letter of the names, at most 12, in Hz.
  * @param {string[]} names
  * @returns {number[]}
@@ -148,15 +167,11 @@ const ALPHABET = "abcdefghijklmnopqrstuvwxyzæøå";
 export function tuneNotes(names) {
   /** @type {number[]} */
   const notes = [];
-  for (const ch of (Array.isArray(names) ? names : []).join("").normalize("NFC").toLowerCase()) {
-    let i = ALPHABET.indexOf(ch);
-    if (i < 0) {
-      const base = ch.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-      i = base.length === 1 ? ALPHABET.indexOf(base) : -1;
-    }
-    if (i < 0) continue;
-    notes.push(SCALE[i % SCALE.length]);
-    if (notes.length >= 12) break;
+  for (const ch of (Array.isArray(names) ? names : []).join("").normalize("NFC")) {
+    const hz = letterNote(ch);
+    if (hz === null) continue;
+    notes.push(hz);
+    if (notes.length >= MAX_NOTES) break;
   }
   return notes;
 }
@@ -168,4 +183,84 @@ export function tuneNotes(names) {
  */
 export function tuneChord(notes) {
   return notes.length ? [523, 784, notes[0], notes[notes.length - 1]] : [523, 784, 1047];
+}
+
+/**
+ * Each seat's place (1, 2 or 3; 0 for none), in seat order, from view.results.places: a seated
+ * player's first entry with place 1, 2 or 3 counts, anything else is left out.
+ * @param {any} view
+ * @returns {(0 | 1 | 2 | 3)[]}
+ */
+export function seatPlacesOf(view) {
+  const seated = seatedPlayers(view);
+  const list = Array.isArray(view?.results?.places) ? view.results.places : [];
+  const ids = new Set(seated.map((/** @type {any} */ p) => p.id));
+  /** @type {Map<string, 1 | 2 | 3>} */
+  const placed = new Map();
+  for (const e of list) {
+    if (!e || typeof e.id !== "string" || !ids.has(e.id) || placed.has(e.id)) continue;
+    if (e.place === 1 || e.place === 2 || e.place === 3) placed.set(e.id, e.place);
+  }
+  return seated.map((/** @type {any} */ p) => placed.get(p.id) ?? 0);
+}
+
+/**
+ * The tiles of a name pop in one per character, FINALE.TILE_STEP apart: style.css staggers the
+ * first 16 (by :nth-child), and any after them pop in with the first.
+ */
+const STAGGERED_TILES = 16;
+
+/**
+ * @typedef {{
+ *   fizzSec: number,                      // when the fizz starts (the flame sets off)
+ *   lapSec: number,                       // how long the fizz lasts: the lap
+ *   slowSec: number,                      // how far into the lap the flame slows (the fizz quietens)
+ *   chimesSec: number[],                  // a chime as third place's tiles, then second place's, pop in
+ *   notes: { hz: number, sec: number }[], // the winner's tune: each note with its letter's tile
+ *   chord: number[],                      // the chord on the burst, in Hz
+ *   popSec: number,                       // the burst
+ * }} FinaleCues
+ * Every time in s from when the results show; lapSec and slowSec are lengths.
+ */
+
+/**
+ * The finale's sound cues, timed with the drawing (render-finale.js): the fizz with the flame, a
+ * chime as each of places 3 and 2 first pops in (once each), and the winner's tune, a note as each
+ * letter's tile pops in (other characters leave a gap) and the chord on the burst. Several winners
+ * all pop in together, so their notes overlap; at most 12, in seat order. null without a winner.
+ * @param {any} view a results view
+ * @param {number} [aspect] the ring box's width / height, as measured for the drawing
+ * @returns {FinaleCues | null}
+ */
+export function finaleCues(view, aspect = 1) {
+  const seated = seatedPlayers(view);
+  const seatPlaces = seatPlacesOf(view);
+  if (!seatPlaces.includes(1)) return null;
+  const { passMs } = lapPlan(seated.length, seatPlaces, aspect);
+  /** @type {number[]} */
+  const chimesSec = [];
+  for (const place of [3, 2]) {
+    const at = seatPlaces.flatMap((p, i) => (p === place ? [passMs[i] + FINALE.WALK_AFTER + FINALE.TILES_AFTER] : []));
+    if (at.length) chimesSec.push(Math.min(...at) / 1000);
+  }
+  /** @type {{ hz: number, sec: number }[]} */
+  const notes = [];
+  seatPlaces.forEach((p, i) => {
+    if (p !== 1) return;
+    Array.from(String(seated[i].nickname ?? "")).forEach((ch, k) => {
+      const hz = letterNote(ch);
+      if (hz === null || notes.length >= MAX_NOTES) return;
+      notes.push({ hz, sec: (FINALE.WINNER_TILES + FINALE.TILE_STEP * (k < STAGGERED_TILES ? k : 0)) / 1000 });
+    });
+  });
+  const lapMs = FINALE.LAP;
+  return {
+    fizzSec: FINALE.WAIT / 1000,
+    lapSec: lapMs / 1000,
+    slowSec: (FINALE.STOPS[1][0] * lapMs) / 1000,
+    chimesSec,
+    notes,
+    chord: tuneChord(notes.map((n) => n.hz)),
+    popSec: FINALE.POP / 1000,
+  };
 }

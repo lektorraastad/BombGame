@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FINALE, lapPlan, fusePath, timeAtFraction, tuneNotes, tuneChord } from "../../public/app/finale.js";
+import { FINALE, lapPlan, fusePath, timeAtFraction, tuneNotes, tuneChord, finaleCues, seatPlacesOf } from "../../public/app/finale.js";
 
 const places = (n: number, map: Record<number, 1 | 2 | 3>) => Array.from({ length: n }, (_, i) => map[i] ?? 0) as (0 | 1 | 2 | 3)[];
 
@@ -97,4 +97,87 @@ test("fusePath with two rings: one smooth oval between the rings, seats passed i
       prev = f;
     }
   }
+});
+
+/** A results view: everyone seated in order, with these places (seat index to place). */
+function resultsView(n: number, placed: Record<number, 1 | 2 | 3>, names: Record<number, string> = {}): any {
+  const players = Array.from({ length: n }, (_, i) => ({
+    id: `p${i}`, nickname: names[i] ?? `p${i}`, lives: 0, alive: placed[i] === 1, connected: true, spectator: false, avatar: 0,
+  }));
+  const list = Object.entries(placed).map(([i, place]) => ({ id: `p${i}`, place }));
+  return {
+    phase: "results", players, mode: { seats: players.map((p) => p.id) },
+    results: { winners: list.filter((p) => p.place === 1).map((p) => p.id), places: list },
+  };
+}
+const close = (a: number, b: number, what: string) => assert.ok(Math.abs(a - b) < 1e-9, `${what}: ${a} vs ${b}`);
+
+test("seatPlacesOf: each seat's place, junk and strangers ignored", () => {
+  const v = resultsView(5, { 1: 1, 3: 2 });
+  v.results.places.push(null, { id: "nobody", place: 3 }, { id: "p0", place: 7 }, { id: "p1", place: 2 });
+  assert.deepEqual(seatPlacesOf(v), [0, 1, 0, 2, 0]);
+  assert.deepEqual(seatPlacesOf({}), []);
+});
+
+test("finaleCues for the Ingrid fixture", () => {
+  const placed = { 13: 1, 8: 2, 3: 3 } as const;
+  const v = resultsView(15, placed, { 13: "Ingrid", 8: "Jonas", 3: "Emil" });
+  for (const aspect of [1, 1.8]) {
+    const c = finaleCues(v, aspect);
+    assert.ok(c);
+    assert.deepEqual(c.notes.map((x) => x.hz), tuneNotes(["Ingrid"]));
+    c.notes.forEach((x, k) => close(x.sec, (FINALE.WINNER_TILES + k * FINALE.TILE_STEP) / 1000, `note ${k}`));
+    assert.deepEqual(c.chord, tuneChord(tuneNotes(["Ingrid"])));
+    close(c.popSec, 7.35, "pop");
+    close(c.fizzSec, 0.4, "fizz");
+    close(c.lapSec, 4.4, "lap");
+    close(c.slowSec, 0.7 * 4.4, "slow");
+    const { passMs } = lapPlan(15, seatPlacesOf(v), aspect);
+    assert.equal(c.chimesSec.length, 2);
+    close(c.chimesSec[0], (passMs[3] + FINALE.WALK_AFTER + FINALE.TILES_AFTER) / 1000, "third's chime");
+    close(c.chimesSec[1], (passMs[8] + FINALE.WALK_AFTER + FINALE.TILES_AFTER) / 1000, "second's chime");
+    assert.ok(c.chimesSec[0] < c.chimesSec[1]);
+  }
+});
+
+test("finaleCues: a note plays with its letter's tile, so other characters leave a gap", () => {
+  const c = finaleCues(resultsView(4, { 0: 1 }, { 0: "A1 b" }));
+  assert.ok(c);
+  assert.deepEqual(c.notes.map((x) => x.hz), tuneNotes(["A1 b"]));
+  close(c.notes[0].sec, 6.4, "A");
+  close(c.notes[1].sec, 6.4 + 3 * 0.075, "b, the fourth tile");
+  assert.deepEqual(c.chimesSec, [], "no third or second place: no chimes");
+});
+
+test("finaleCues: a shared win pops every winner's tiles together, at most 12 notes in seat order", () => {
+  const c = finaleCues(resultsView(6, { 4: 1, 1: 1, 2: 3 }, { 1: "Abcdefgh", 4: "Ijklmnop" }));
+  assert.ok(c);
+  const hz = tuneNotes(["Abcdefgh", "Ijklmnop"]);
+  assert.equal(hz.length, 12);
+  assert.deepEqual(c.notes.map((x) => x.hz), hz);
+  close(c.notes[7].sec, 6.4 + 7 * 0.075, "the first winner's last letter");
+  close(c.notes[8].sec, 6.4, "the second winner's first letter, with the first's");
+  close(c.notes[11].sec, 6.4 + 3 * 0.075, "the twelfth note");
+  assert.deepEqual(c.chord, tuneChord(hz));
+  assert.equal(c.chimesSec.length, 1);
+});
+
+test("finaleCues: shared places chime once, at the first of them to pop in", () => {
+  const v = resultsView(10, { 0: 1, 3: 3, 4: 3, 7: 2, 8: 2 });
+  const c = finaleCues(v);
+  assert.ok(c);
+  const { passMs } = lapPlan(10, seatPlacesOf(v));
+  const tileAt = (i: number) => (passMs[i] + FINALE.WALK_AFTER + FINALE.TILES_AFTER) / 1000;
+  assert.equal(c.chimesSec.length, 2);
+  close(c.chimesSec[0], Math.min(tileAt(3), tileAt(4)), "third");
+  close(c.chimesSec[1], Math.min(tileAt(7), tileAt(8)), "second");
+});
+
+test("finaleCues: a name with no letters has only the chord; no winner, no cues", () => {
+  const c = finaleCues(resultsView(4, { 2: 1 }, { 2: "99" }));
+  assert.ok(c);
+  assert.deepEqual(c.notes, []);
+  assert.deepEqual(c.chord, [523, 784, 1047]);
+  assert.equal(finaleCues(resultsView(4, {})), null);
+  assert.equal(finaleCues({ phase: "results" }), null);
 });
