@@ -3,7 +3,7 @@
 // While a game runs, the student sees the same circle, bomb and arrow as the projector, smaller, with
 // their own text box along the bottom and their own hearts and score in the corner. A student's
 // screen shows only their own score.
-import { AVATARS, avatarImg } from "./avatars.js";
+import { AVATARS, avatarImg, trophyImg } from "./avatars.js";
 import { esc } from "./escape.js";
 import { renderCircle, circleMoments } from "./render-circle.js";
 import { onBomb } from "./render-projector.js";
@@ -260,8 +260,9 @@ function screen(view, ui) {
 function results(view, ui) {
   const winners = winnersOf(view);
   const won = winners.some((/** @type {any} */ p) => isMe(view, p));
-  const line = `${winners.length > 1 ? `<p class="r-shared">Shared win</p>` : ""}${won ? `<p class="big youwon">You won!</p>` : ""}`;
-  return `<main class="results"><h1>Game over</h1><div class="r-laptop">`
-    + `<div class="r-side"><div class="p-podium">${podium(view, ui.win ?? null)}</div>${line}</div>${renderSummaryCard(view)}</div>`
-    + `<p class="hint">Waiting for the host to play again...</p></main>`;
+  const title = winners.length ? `${trophyImg()}${winners.length > 1 ? "Winners" : "Winner"}` : "Game over";
+  return `<main class="results"><div class="r-cards">`
+    + `<section class="r-two win"><h2 class="r-band">${title}</h2><div class="p-podium">${podium(view, ui.win ?? null)}</div>`
+    + `${won ? `<p class="youwon">You won!</p>` : ""}</section>`
+    + `${renderSummaryCard(view)}</div><p class="hint">Game over. Waiting for the next game…</p></main>`;
 }

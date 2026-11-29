@@ -361,9 +361,9 @@ test("results on a student screen: the projector's podium and the Your game card
   assert.ok(html.includes(`<div class="p-winner">${avatarImg(7, "big")}${tiles("Jon")}</div>`));
   assert.ok(!html.includes("Longest word:") && !html.includes("Best ghosts"), "the class's longest word and ghosts are on the projector's cards");
   assert.ok(!/score|point/i.test(html), "the card replaces the score");
-  assert.ok(html.includes('class="your-game"'));
+  assert.ok(html.includes('class="r-two your-game"'));
   assert.ok(!html.includes("You won"));
-  assert.ok(html.includes("Waiting for the host to play again"));
+  assert.ok(html.includes("Game over. Waiting for the next game…"));
   assert.ok(!html.includes("data-bomb") && !html.includes('class="circle'));
   const won = renderPlayer(view({ phase: "results", prompt: null, players: withIds, results: r }, { id: "p2", nickname: "Jon" }), ui({ countdownMs: null }));
   assert.ok(won.includes("You won!"));
@@ -465,18 +465,44 @@ test("the laptop results show the winner and the student's own Your game card, o
   for (const step of ["awards", "words"]) {
     const html = renderPlayer(resultsOf(["p2"], {}, step), ui({ countdownMs: null }));
     assert.ok(html.includes(`<div class="p-winner">${avatarImg(6, "big")}${tiles("Jon")}</div>`), "the winner's emoji and name");
-    assert.ok(html.includes('class="your-game"'));
-    assert.ok(html.includes("You played 14 words: 9 on your turns, 5 silently"));
-    assert.ok(!html.includes("r-card") && !html.includes("r-wall"), "the cards and the wall are the projector's");
+    assert.ok(html.includes('class="r-two your-game"'));
+    assert.ok(html.includes("<b>14</b><span>words played</span>"));
+    assert.ok(!/class="r-card[ "]/.test(html) && !html.includes("r-wall"), "the cards and the wall are the projector's");
     assert.ok(!html.includes("comfortable"), "not the class's awards");
   }
   const won = renderPlayer(resultsOf(["p1"]), ui({ countdownMs: null }));
   assert.ok(won.includes("You won!"));
 });
 
-test("the laptop says Shared win or No winner this time", () => {
+const band = (html: string) => html.match(/<section class="r-two win"><h2 class="r-band">(.*?)<\/h2>/s)?.[1] ?? "";
+
+test("the winner's card: Winner and the trophy, Winners for two, Game over for none; You won! only for a winner", () => {
+  const one = renderPlayer(resultsOf(["p2"]), ui({ countdownMs: null }));
+  assert.equal(band(one), `${trophyImg()}Winner`);
+  assert.ok(one.includes('<main class="results"><div class="r-cards"><section class="r-two win">'));
+  assert.ok(one.includes('<div class="p-podium">'));
+  assert.ok(!one.includes("You won!"));
+  assert.ok(renderPlayer(resultsOf(["p1"]), ui({ countdownMs: null })).includes('<p class="youwon">You won!</p>'));
+  const two = renderPlayer(resultsOf(["p1", "p2"]), ui({ countdownMs: null }));
+  assert.equal(band(two), `${trophyImg()}Winners`);
+  assert.ok(two.includes(tiles("Mia")) && two.includes(tiles("Jon")));
+  const none = renderPlayer(resultsOf([]), ui({ countdownMs: null }));
+  assert.equal(band(none), "Game over");
+  assert.ok(none.includes("No winner this time") && !none.includes("You won!"));
+});
+
+test("the laptop's band escapes the nickname, and a 16-letter winner's name is whole", () => {
+  const evil = renderPlayer(resultsOf(["p2"], { nickname: "<b>x</b>" }), ui({ countdownMs: null }));
+  assert.ok(!evil.includes("<b>x</b>") && evil.includes('<span class="r-plate">&lt;b&gt;x&lt;/b&gt;</span>'));
+  const v = resultsOf(["p2"]);
+  v.players = v.players.map((p: any) => (p.id === "p2" ? { ...p, nickname: "Abcdefghijklmnop" } : p));
+  const long = renderPlayer(v, ui({ countdownMs: null }));
+  assert.ok(long.includes(tiles("Abcdefghijklmnop")));
+});
+
+test("the laptop says Winners or No winner this time", () => {
   const shared = renderPlayer(resultsOf(["p1", "p2"]), ui({ countdownMs: null }));
-  assert.ok(shared.includes("Shared win"));
+  assert.ok(!shared.includes("Shared win"));
   assert.ok(shared.includes(tiles("Mia")) && shared.includes(tiles("Jon")));
   const none = renderPlayer(resultsOf([]), ui({ countdownMs: null }));
   assert.ok(none.includes("No winner this time"));

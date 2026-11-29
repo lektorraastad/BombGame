@@ -1689,11 +1689,8 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       const card = page.locator("main.results .your-game");
       await card.waitFor({ timeout: WAIT });
       const total = m.turn.length + m.silent.length;
-      assert.equal(
-        (await card.locator(".yg-played").textContent()).trim(),
-        `You played ${total} word${total === 1 ? "" : "s"}: ${m.turn.length} on your turns, ${m.silent.length} silently`,
-        name,
-      );
+      const stats = await card.locator(".yg-stat").evaluateAll((els: Element[]) => els.map((e: Element) => [e.querySelector("b")!.textContent, e.querySelector("span")!.textContent]));
+      assert.deepEqual(stats, [[String(total), "words played"], [String(m.turn.length), "on your turns"], [String(m.silent.length), "silently"]], name);
       const longest = [...m.turn, ...m.silent].reduce((a, w) => (w.length > a.length ? w : a), "");
       assert.equal(await card.locator(".yg-row", { hasText: "Your longest" }).locator(".tiles").textContent(), longest, name);
       // A long word (up to 16 letters) stays one row of tiles, inside the card.
