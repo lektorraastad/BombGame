@@ -289,12 +289,12 @@ main.lobby .result:empty { display: none; }
 
 /* While a game runs (on turn, waiting, ghost) the screen is exactly one window tall, so the text box
    is never scrolled away: the circle gets whatever height is left over, and the rest keep theirs. */
-.gamepage:has(> main.turn-on, > main.waiting, > main.ghost) {
+.gamepage:has(> main.turn-on, > main.waiting, > main.ghost, > main.out) {
   max-width: 1100px; height: 100vh; height: 100dvh; display: flex; flex-direction: column; padding: 8px 16px 10px;
 }
-.gamepage:has(> main.turn-on, > main.waiting, > main.ghost) > .top { flex: none; margin-bottom: 2px; }
-.gamepage:has(> main.turn-on, > main.waiting, > main.ghost) > .banner { flex: none; }
-main.turn-on, main.waiting, main.ghost {
+.gamepage:has(> main.turn-on, > main.waiting, > main.ghost, > main.out) > .top { flex: none; margin-bottom: 2px; }
+.gamepage:has(> main.turn-on, > main.waiting, > main.ghost, > main.out) > .banner { flex: none; }
+main.turn-on, main.waiting, main.ghost, main.out {
   position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; text-align: center;
 }
 /* The circle's box: an oval as wide as the space allows (up to about 2:1) and as tall, but never
@@ -323,7 +323,12 @@ main.turn-on, main.waiting, main.ghost {
 .turn-on .yourturn {
   background: var(--tile); color: var(--tile-ink); border: 4px solid var(--turn); border-radius: 12px; padding: 2px 14px;
 }
-.ghost .status h1 { font-size: 22px; margin: 0; color: var(--muted); }
+/* Ghost: a quiet dashed label, as a knocked-out seat has, and what it means. */
+.ghost-tag {
+  display: inline-flex; align-items: center; font-family: var(--font-display); font-weight: 800; font-size: 18px; color: var(--muted);
+  border: 2px dashed var(--muted); border-radius: 999px; padding: 1px 12px 3px;
+}
+.ghost-say { font-size: 19px; }
 .turnline { display: inline-flex; align-items: center; gap: 8px; font-size: 24px; }
 .turnline .avatar { width: 34px; height: 34px; }
 .status .hint { font-size: 18px; }
@@ -346,11 +351,11 @@ main.turn-on, main.waiting, main.ghost {
 .word.my-turn { border-color: var(--turn); box-shadow: 0 0 0 5px var(--turn); }
 main.turn-on .result, main.waiting .result, main.ghost .result { min-height: 1.4em; margin-top: 6px; font-size: 22px; }
 /* The result of your last word: a small label, by shape as well as colour (the tick or cross). */
-main.turn-on .result:not(:empty), main.waiting .result:not(:empty) {
+main.turn-on .result:not(:empty), main.waiting .result:not(:empty), main.ghost .result:not(:empty) {
   display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; min-height: 0; font-size: 18px; border-radius: 999px; padding: 3px 14px 4px;
   background: var(--panel); border: 2px solid var(--answered); color: var(--answered);
 }
-main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty) { border-color: var(--refusal); color: var(--refusal); }
+main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main.ghost .result.bad:not(:empty) { border-color: var(--refusal); color: var(--refusal); }
 /* The bonus letters as small tiles. */
 .letters { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 10px; }
 .letters-k { color: var(--muted); font-size: 15px; white-space: nowrap; }
@@ -361,8 +366,19 @@ main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty) { bor
   font-weight: 800; font-size: 13px; color: var(--muted); border: 2px solid color-mix(in srgb, var(--muted) 45%, transparent);
 }
 .lt.got { background: var(--spark); color: var(--tile-ink); border-color: var(--tile-ink); box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--spark) 68%, var(--tile-ink)); }
-.ghost h1 { font-size: 26px; color: var(--muted); }
-.ghostscore { margin-top: 4px; display: flex; justify-content: center; gap: 6px 18px; flex-wrap: wrap; }
+.ghostscore { margin-top: 10px; display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.ghostscore .pill {
+  display: inline-flex; align-items: baseline; gap: 8px; background: var(--panel); border: 2px solid color-mix(in srgb, var(--muted) 40%, transparent);
+  border-radius: 999px; padding: 4px 14px 5px; font-size: 16px; color: var(--muted);
+}
+.ghostscore .pill b { font-family: var(--font-display); font-weight: 800; font-size: 20px; color: var(--names); line-height: 1; }
+.ghostscore .pips { display: inline-flex; gap: 5px; align-self: center; }
+.ghostscore .pips i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--muted); }
+.ghostscore .pips i.on { background: var(--answered); border-color: var(--answered); }
+/* Out, with no activity: the live circle, then two lines. */
+.outmsg { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 4px 0 26px; }
+.gamepage .outmsg h1 { font-size: 30px; margin: 0; color: var(--names); }
+.outmsg p { margin: 0; font-size: 19px; color: var(--muted); }
 
 /* The circle on a student screen: a smaller bomb, so the names can be bigger, as on the projector.
    At 1366x768 (a 1068x544 oval) the bomb is 174px and names are 18.5px up to 18 seats, 16.3px at

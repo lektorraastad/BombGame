@@ -79,10 +79,9 @@ test("my turn vs waiting vs ghost vs spectator states", () => {
     view({}, { alive: false, lives: 0, isOn: false, activity: { ghostPoints: 7, streak: 2, comebackAvailable: true, comebackStreak: 3 } }),
     ui(),
   );
-  assert.ok(ghost.includes("YOU'RE OUT — keep playing as a ghost"));
-  assert.ok(ghost.includes("Ghost points: 7"));
-  assert.ok(ghost.includes("Comeback: 2 of 3"));
-  assert.ok(ghost.includes("Mia's turn"));
+  assert.ok(ghost.includes("You're out, but keep answering for ghost points"));
+  assert.ok(ghost.includes("Ghost points <b>7</b>"));
+  assert.ok(ghost.includes("1 more word"));
   assert.ok(!waiting.includes("YOU'RE OUT"));
 
   const spectator = renderPlayer(
@@ -241,8 +240,8 @@ test("every playing screen has the compact circle, with the prompt on its bomb",
   // The lobby, the results and the watching screens have no circle.
   assert.ok(!renderPlayer(view({ phase: "lobby", prompt: null, mode: null }), ui({ countdownMs: null })).includes('class="circle'));
   const out = renderPlayer(view({}, { alive: false, lives: 0, isOn: false }), ui());
-  assert.match(mainTag(out), /class="watching"/);
-  assert.ok(!out.includes('class="circle'));
+  assert.match(mainTag(out), /class="out"/);
+  assert.equal(out.match(/<div class="circle compact">/g)?.length, 1);
 });
 
 test("the circle comes first, then the status line, the text box, the result line and the letters", () => {
@@ -266,10 +265,42 @@ test("the status lines keep their wording", () => {
   assert.match(renderPlayer(everyoneView(), ui()), /<div class="yourturn">Everyone answers<\/div>/);
   assert.ok(!/<img/.test(renderPlayer(everyoneView(), ui()).match(/<div class="yourturn">.*?<\/div>/s)?.[0] ?? "<img"));
   const ghost = renderPlayer(ghostView(), ui());
-  assert.ok(ghost.includes("<h1>YOU'RE OUT — keep playing as a ghost</h1>"));
-  assert.ok(ghost.includes("Jon's turn"));
-  assert.ok(ghost.includes('<div class="ghostscore">Ghost points: 2'));
-  assert.ok(ghost.includes("Comeback: not available"));
+  assert.ok(ghost.includes('<div class="status"><span class="ghost-tag">Ghost</span><span class="ghost-say">You\'re out, but keep answering for ghost points</span></div>'));
+  assert.ok(!ghost.includes("'s turn"));
+  assert.ok(ghost.includes('<span class="pill">Ghost points <b>2</b></span>'));
+  assert.ok(ghost.includes('<span class="pill">Comeback not available</span>'));
+});
+
+const ghostWith = (activity: Record<string, unknown>) =>
+  renderPlayer(view({ players: withIds }, { id: "p1", alive: false, lives: 0, isOn: false, activity: { ghostPoints: 0, comebackAvailable: true, ...activity } }), ui());
+
+test("the ghost's comeback pips: one per word needed, the streak lit, and how many more", () => {
+  const pips = (html: string) => html.match(/<span class="pips">.*?<\/span>/s)?.[0] ?? "";
+  const g0 = ghostWith({ streak: 0, comebackStreak: 3 });
+  assert.equal(pips(g0), '<span class="pips"><i></i><i></i><i></i></span>');
+  assert.ok(g0.includes('</span> 3 more words</span>'));
+  const g2 = ghostWith({ streak: 2, comebackStreak: 3 });
+  assert.equal(pips(g2), '<span class="pips"><i class="on"></i><i class="on"></i><i></i></span>');
+  assert.ok(g2.includes('</span> 1 more word</span>'));
+  // At or past the goal (the moment of a comeback): all lit, no "more" text.
+  const g3 = ghostWith({ streak: 3, comebackStreak: 3 });
+  assert.equal(pips(g3), '<span class="pips"><i class="on"></i><i class="on"></i><i class="on"></i></span>');
+  assert.ok(!g3.includes("more word"));
+  assert.ok(!ghostWith({ streak: 5, comebackStreak: 3 }).includes("more word"));
+  // Junk numbers are safe: not numbers count as 0, and the pips stop at 10.
+  const junk = ghostWith({ streak: "x", comebackStreak: 5000, ghostPoints: "<b>" });
+  assert.equal(junk.match(/<i[ >]/g)?.length, 10);
+  assert.ok(junk.includes("Ghost points <b>0</b>"));
+  assert.equal(ghostWith({ streak: null, comebackStreak: undefined }).match(/<i[ >]/g)?.length ?? 0, 0);
+});
+
+test("the out screen: the live circle and two lines, with no text box and no result", () => {
+  const html = renderPlayer(view({ players: withIds }, { id: "p1", alive: false, lives: 0, isOn: false, score: 4 }), ui({ lastResult: { ok: true } }));
+  assert.match(mainTag(html), /class="out"/);
+  assert.ok(html.includes('class="circle compact"'));
+  assert.ok(html.includes("<h1>You're out</h1>") && html.includes("<p>Watch the rest of the game. You'll be back in the next one.</p>"));
+  assert.ok(html.includes('<div class="corner"><span class="score">Score <b>4</b></span></div>'));
+  assert.ok(!html.includes('id="word"') && !html.includes('class="result'));
 });
 
 test("the waiting screen shows the current player's typing in the spotlight, not on their seat", () => {

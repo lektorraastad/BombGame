@@ -644,15 +644,15 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const out = await playerOnTurn(players);
     const ghost = out.locator("main.ghost");
     await ghost.waitFor({ timeout: WAIT });
-    assert.match(await ghost.locator("h1").textContent(), /YOU'RE OUT/);
-    assert.match(await ghost.locator(".ghostscore").textContent(), /Ghost points: 0/);
+    assert.match(await ghost.locator(".ghost-say").textContent(), /keep answering for ghost points/);
+    assert.match(await ghost.locator(".ghostscore").textContent(), /Ghost points 0/);
 
     // A ghost's word scores a private ghost point.
     const word = wordFor(await projectorPrompt(host));
     await out.fill("#word", word);
     await out.press("#word", "Enter");
     await out.locator(".result.good", { hasText: "+1 ghost point" }).waitFor({ timeout: WAIT });
-    await out.locator(".ghostscore", { hasText: "Ghost points: 1" }).waitFor({ timeout: WAIT });
+    await out.locator(".ghostscore", { hasText: "Ghost points 1" }).waitFor({ timeout: WAIT });
   });
 
   test("student laptop (1366×768 and 1366×620): the emoji page in view in the lobby; the circle and the text box without scrolling", async () => {

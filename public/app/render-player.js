@@ -126,16 +126,6 @@ function arena(view, ui) {
   return `<div class="arena">${renderCircle(view, opts)}</div>`;
 }
 
-/** @param {any} view */
-function whoseTurn(view) {
-  const mode = view.mode ?? {};
-  if (typeof mode.current === "string") {
-    const p = view.players.find((/** @type {any} */ x) => x.id === mode.current);
-    return p ? `${esc(p.nickname)}'s turn` : "";
-  }
-  return "Everyone answers";
-}
-
 /**
  * The turn line under the circle: for someone else's turn their emoji before their name, as on their
  * seat; in Everyone at once plain words, with no emoji.
@@ -147,7 +137,7 @@ function turnLine(view) {
     const p = view.players.find((/** @type {any} */ x) => x.id === mode.current);
     if (p) return `<div class="yourturn turnline">${avatarImg(p.avatar)}<span>${esc(p.nickname)}'s turn</span></div>`;
   }
-  return `<div class="yourturn">${whoseTurn(view)}</div>`;
+  return `<div class="yourturn">Everyone answers</div>`;
 }
 
 const WORD_BOX =
@@ -230,17 +220,25 @@ function screen(view, ui) {
 
   if (me.activity) {
     const a = me.activity;
+    // Numbers from the view are coerced, so a junk view can't draw thousands of pips.
+    const num = (/** @type {unknown} */ n) => (typeof n === "number" && Number.isFinite(n) ? n : 0);
+    const need = Math.max(0, Math.min(Math.floor(num(a.comebackStreak)), 10));
+    const have = Math.max(0, Math.floor(num(a.streak)));
+    const more = need - have;
+    const pips = Array.from({ length: need }, (_, i) => (i < have ? `<i class="on"></i>` : `<i></i>`)).join("");
+    const left = more <= 0 ? "" : more === 1 ? " 1 more word" : ` ${more} more words`;
     const comeback = a.comebackAvailable
-      ? `Comeback: ${esc(a.streak)} of ${esc(a.comebackStreak)}`
-      : "Comeback: not available";
+      ? `<span class="pill">Comeback <span class="pips">${pips}</span>${left}</span>`
+      : `<span class="pill">Comeback not available</span>`;
     return `<main class="ghost">${paused}${corner(me, false)}${arena(view, ui)}`
-      + `<div class="status"><h1>YOU'RE OUT — keep playing as a ghost</h1><span class="turn">${whoseTurn(view)}</span></div>`
+      + `<div class="status"><span class="ghost-tag">Ghost</span><span class="ghost-say">You're out, but keep answering for ghost points</span></div>`
       + `${wordBox(false)}${resultLine(ui.lastResult, prompt)}`
-      + `<div class="ghostscore">Ghost points: ${esc(a.ghostPoints)} <span class="comeback">${comeback}</span></div></main>`;
+      + `<div class="ghostscore"><span class="pill">Ghost points <b>${esc(num(a.ghostPoints))}</b></span>${comeback}</div></main>`;
   }
 
   if (!me.alive) {
-    return `<main class="watching">${paused}<h1>You're out</h1><p>Watch the rest of the game on the screen.</p></main>`;
+    return `<main class="out">${paused}${corner(me, false)}${arena(view, ui)}`
+      + `<div class="outmsg"><h1>You're out</h1><p>Watch the rest of the game. You'll be back in the next one.</p></div></main>`;
   }
 
   if (me.isOn) {
