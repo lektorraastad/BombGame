@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Wordfire</title>
+<link rel="stylesheet" href="/app/themes.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/mock/mock.css">
+<style>
+  body.mock { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; }
+  body.mock::before { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse 42% 62% at 50% 56%, var(--stage-light), transparent); }
+  .a-wrap { position: relative; display: flex; flex-direction: column; align-items: center; width: 500px; }
+  .a-wrap .logo { height: 82px; margin-bottom: 14px; }
+  .a-line { font-size: 22px; margin: 0 0 28px; color: var(--names); }
+  .a-wrap .m-card { width: 100%; }
+</style></head>
+<body class="mock">
+<div class="a-wrap">
+  <div id="logo"></div>
+  <p class="a-line">Find a word before the bomb goes off.</p>
+  <div class="m-card" id="form"></div>
+</div>
+<script type="module">
+  import { renderLogo } from "/app/logo.js";
+  import { form, filled } from "/mock/form.js";
+  document.getElementById("logo").innerHTML = renderLogo("large");
+  document.getElementById("form").innerHTML = form(filled);
+</script>
+</body></html>

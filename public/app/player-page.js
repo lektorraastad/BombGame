@@ -3,11 +3,18 @@ import { createConnection } from "./net.js";
 import { createCountdown, URGENT_MS } from "./countdown.js";
 import { renderPlayer, reasonText, wordTiles } from "./render-player.js";
 import { themeOf } from "./theme.js";
-import { BOMB_CSS } from "./bomb.js";
+import { BOMB_CSS, ARROW_SWING_MS } from "./bomb.js";
+import { AVATARS } from "./avatars.js";
+import { seatOf } from "./emoji-ring.js";
+import { isMe } from "./render-lobby.js";
 import { createMotion } from "./motion.js";
 import { initialJoin, saveJoin, clearJoin, terminalError, joinStatusText, submitOutcome, rememberKick, wasKicked, KICKED_TEXT } from "./session.js";
+import { renderLogo } from "./logo.js";
+import { cleanCode, codeSlots, joinExample } from "./join-form.js";
 
 const TYPING_GAP_MS = 100; // at most 10 typing messages a second
+/** How long the large emoji on the emoji page pops when it changes (within the arrow's swing). */
+const POP_MS = 400;
 
 /** @param {string} id */
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -25,11 +32,47 @@ function token() {
   return t;
 }
 
+// The bomb's styles, once, before anything draws a bomb (the join page's example is the first).
+// They live in bomb.js so a new bomb design is one file.
+{
+  const style = document.createElement("style");
+  style.textContent = BOMB_CSS;
+  document.head.append(style);
+}
+
+// The join page: the logo and the example of the game, drawn once.
+$("joinlogo").innerHTML = renderLogo("large");
+$("joinbomb").innerHTML = joinExample();
+
+/** Draws the code's four slots under the see-through code box. */
+function paintCode() {
+  $("code-slots").innerHTML = codeSlots(codeBox.value, document.activeElement === codeBox);
+}
+
 const start = initialJoin(sessionStorage, location.search);
 codeBox.value = start.code;
 nickBox.value = start.nickname;
+paintCode();
 codeBox.addEventListener("input", () => {
-  codeBox.value = codeBox.value.replace(/[^A-Za-z]/g, "").toUpperCase();
+  const clean = cleanCode(codeBox.value);
+  if (clean !== codeBox.value) codeBox.value = clean;
+  paintCode();
+});
+for (const type of ["focus", "blur"]) codeBox.addEventListener(type, paintCode);
+// A paste (or anything inserted more than one letter at a time) is cleaned before the box's
+// maxlength cuts it, so "x1a2 v3u4" gives XAVU, not XA. Single letters are typed as usual.
+codeBox.addEventListener("beforeinput", (ev) => {
+  if (ev.isComposing || !ev.inputType.startsWith("insert")) return;
+  const text = ev.data ?? ev.dataTransfer?.getData("text/plain") ?? "";
+  if (/^[A-Za-z]?$/.test(text)) return;
+  ev.preventDefault();
+  const from = codeBox.selectionStart ?? codeBox.value.length;
+  const to = codeBox.selectionEnd ?? from;
+  const before = codeBox.value.slice(0, from) + text;
+  codeBox.value = cleanCode(before + codeBox.value.slice(to));
+  const at = Math.min(cleanCode(before).length, codeBox.value.length);
+  codeBox.setSelectionRange(at, at);
+  paintCode();
 });
 
 /** @type {any} */ let view = null;
@@ -40,6 +83,54 @@ let joined = false;
 /** @type {ReturnType<typeof createConnection> | null} */ let conn = null;
 const countdown = createCountdown(() => Date.now());
 const motion = createMotion(() => Date.now());
+
+/** The player's own emoji in the last view (undefined before the first view). @type {unknown} */
+let myAvatar;
+/** The emoji page's arrow swinging to a new own emoji, and when it started. @type {{ from: number, to: number, at: number } | null} */
+let pickSwing = null;
+/** The timer that ends the swing. @type {any} */
+let swingTimer = 0;
+
+/**
+ * Notes a change of the player's own emoji. The first view never swings (nor one from or to an
+ * emoji with no seat); otherwise the arrow swings from the old seat to the new the short way
+ * round, as the game's arrow does (motion.js); the screen is drawn now and once more when the swing is over.
+ * @param {any} v
+ */
+function noteAvatar(v) {
+  const avatar = v.me?.avatar;
+  const before = myAvatar;
+  myAvatar = avatar;
+  if (before === undefined || avatar === before) return;
+  const from = seatOf(/** @type {number} */ (before));
+  const to = seatOf(avatar);
+  if (!from || !to) {
+    pickSwing = null;
+    return;
+  }
+  const d = (((to.angle - from.angle) % 360) + 360) % 360; // 0 to 359.9…, clockwise
+  const turn = d > 180 ? d - 360 : d; // -179.9… to 180: half a turn goes clockwise
+  pickSwing = { from: to.angle - turn, to: to.angle, at: Date.now() };
+  // The swing is a CSS animation (a negative delay set by this draw), so one draw starts it and one
+  // more, when it is over, settles the arrow still. The timer clears the swing even if draw() returns early.
+  if (swingTimer) clearTimeout(swingTimer);
+  swingTimer = setTimeout(() => {
+    swingTimer = 0;
+    pickSwing = null;
+    draw();
+  }, ARROW_SWING_MS);
+}
+
+/** The arrow's swing for this draw, or null (still) once ARROW_SWING_MS has passed. */
+function currentPick() {
+  if (!pickSwing) return null;
+  const elapsedMs = Date.now() - pickSwing.at;
+  if (elapsedMs >= ARROW_SWING_MS) {
+    pickSwing = null;
+    return null;
+  }
+  return { from: pickSwing.from, to: pickSwing.to, elapsedMs };
+}
 
 /** @param {string} text */
 function joinError(text) {
@@ -93,6 +184,7 @@ function onMessage(msg) {
     document.documentElement.dataset.theme = themeOf(view);
     countdown.update(view);
     motion.view(view);
+    noteAvatar(view);
     const text = view.prompt ? view.prompt.text : "";
     if (text !== lastPromptText) lastResult = undefined;
     lastPromptText = text;
@@ -200,15 +292,19 @@ function draw(again = true) {
   const selEnd = old?.selectionEnd ?? text.length;
   // A keyboard user moving around the emoji picker keeps their place when the screen is redrawn.
   const active = document.activeElement;
-  const pickFocus = active instanceof HTMLElement && root.contains(active) ? active.dataset.avatar : undefined;
+  const inRoot = active instanceof HTMLElement && root.contains(active);
+  const pickFocus = inRoot ? active.dataset.avatar : undefined;
+  const surpriseFocus = inRoot && active.id === "surprise";
   // For a moment after the last explosion the circle stays up (motion.heldView), then the results show.
   const shown = motion.heldView(view);
   const countdownMs = countdown.remainingMs();
+  const pick = currentPick();
   const bomb = motion.bombState(countdownMs, shown.phase === "playing" && !shown.paused);
   const html = renderPlayer(shown, {
     countdownMs, lastResult, status, bomb, ringAspect,
     word: motion.word(), refused: motion.refused(), hearts: motion.hearts(), sparks: motion.sparks(), win: motion.win(),
     examples: motion.examplesShown(shown) ? shown.examples : null,
+    pick,
   });
   // Kept as it is when it can be, the text box keeps its text, cursor, focus and any half-typed accent.
   if (!old || !replaceAround(root, html, old)) {
@@ -220,9 +316,17 @@ function draw(again = true) {
       // Where the cursor was (a redraw keeps it), and the typed letters on their tiles straight away.
       box.setSelectionRange(Math.min(selStart, text.length), Math.min(selEnd, text.length));
       paintWord();
+    } else if (surpriseFocus) {
+      /** @type {HTMLElement | null} */ (root.querySelector("#surprise"))?.focus();
     } else if (pickFocus !== undefined) {
       /** @type {HTMLElement | null} */ (root.querySelector(`button[data-avatar="${Number(pickFocus)}"]`))?.focus();
     }
+  }
+  // The large emoji pops when it changes: picked up where it is on each draw of the swing.
+  const big = /** @type {HTMLElement | null} */ (root.querySelector("main.lobby .you .avatar.big"));
+  if (big && pick && pick.elapsedMs < POP_MS) {
+    big.classList.add("pop");
+    big.style.animationDelay = `-${Math.round(pick.elapsedMs)}ms`;
   }
   // A new screen or window size can change the oval's shape: then draw once more with the real one.
   const ring = root.querySelector(".arena .circle")?.getBoundingClientRect();
@@ -240,11 +344,23 @@ new ResizeObserver(() => draw()).observe($("game"));
 // release of a click, the button under the pointer is the new one.
 $("game").addEventListener("click", (ev) => {
   const at = ev.detail > 0 ? document.elementFromPoint(ev.clientX, ev.clientY) : null;
-  const hit = ev.target instanceof Element ? ev.target.closest("button[data-avatar]") : null;
-  const btn = /** @type {HTMLButtonElement | null} */ (hit ?? at?.closest("button[data-avatar]") ?? null);
+  /** @param {string} sel */
+  const find = (sel) => (ev.target instanceof Element ? ev.target.closest(sel) : null) ?? at?.closest(sel) ?? null;
+  if (find("#surprise")) return surprise();
+  const btn = /** @type {HTMLButtonElement | null} */ (find("button[data-avatar]"));
   if (!btn || btn.disabled || !$("game").contains(btn)) return;
   conn?.send({ t: "avatar", avatar: Number(btn.dataset.avatar) });
 });
+
+/** Surprise me: one emoji at random among those neither mine nor another player's. None free: nothing. */
+function surprise() {
+  if (!view) return;
+  const players = Array.isArray(view.players) ? view.players : [];
+  const used = new Set([view.me?.avatar, ...players.filter((/** @type {any} */ p) => !isMe(view, p)).map((/** @type {any} */ p) => p.avatar)]);
+  const free = AVATARS.map((_, i) => i).filter((i) => !used.has(i));
+  if (free.length === 0) return;
+  conn?.send({ t: "avatar", avatar: free[Math.floor(Math.random() * free.length)] });
+}
 
 // The text box is replaced on every view, so listen on the container.
 let lastTypingAt = 0;
@@ -299,13 +415,6 @@ setInterval(() => {
   for (const el of document.querySelectorAll("[data-countdown]")) el.textContent = String(Math.ceil(ms / 1000));
   for (const el of document.querySelectorAll("[data-bomb]")) el.classList.toggle("urgent", ms <= URGENT_MS);
 }, 200);
-
-// The bomb's styles, once. They live in bomb.js so a new bomb design is one file.
-{
-  const style = document.createElement("style");
-  style.textContent = BOMB_CSS;
-  document.head.append(style);
-}
 
 // While the arrow swings, the bomb explodes or a player pops in, redraw about every 100 ms (each
 // draw picks the animation up where it is), and once more when it has finished.

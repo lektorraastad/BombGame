@@ -207,7 +207,7 @@ test("verdict: long test not run", () => {
 
 test("formatReport starts with title and includes steps and verdict", () => {
   const r = formatReport(allOk as any, goodLong, "TestBrowser/1.0", "2026-11-21T10:00:00.000Z");
-  assert.ok(r.startsWith("Bomb game connection test"));
+  assert.ok(r.startsWith("Wordfire connection test"));
   assert.match(r, /TestBrowser\/1\.0/);
   assert.match(r, /round-trip/);
   assert.match(r, /50 min/);

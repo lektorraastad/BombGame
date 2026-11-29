@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Wordfire</title>
+<link rel="stylesheet" href="/app/themes.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/mock/game.css">
+</head><body class="mock">
+<script type="module">
+  import { gameView, mount, avatarImg } from "/mock/game.js";
+  const view = gameView({ out: ["me", "p3", "p7", "p10", "p13"], me: { alive: false, lives: 0, activity: { ghostPoints: 3, streak: 2, comebackStreak: 3, comebackAvailable: true } } });
+  const page = mount(view, { lastResult: { ok: true, kind: "ghost" } });
+  page.querySelector(".corner").outerHTML = `<div class="m-me"><span class="sc">Score <b>4</b></span></div>`;
+  page.querySelector(".status").innerHTML = `<span class="m-ghost">Ghost</span><span class="m-say">You're out, but keep answering for ghost points</span>`;
+  page.querySelector(".result").outerHTML = `<div class="m-result">✓ +1 ghost point</div>`;
+  page.querySelector(".ghostscore").outerHTML = `<div class="m-stats"><span class="m-stat">Ghost points <b>3</b></span><span class="m-stat">Comeback <span class="pips"><i class="on"></i><i class="on"></i><i></i></span> 1 more word</span></div>`;
+</script></body></html>

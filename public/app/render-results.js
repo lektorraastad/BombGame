@@ -206,13 +206,17 @@ export function renderSummaryCard(view) {
   const silent = num(s.silentWords);
   const ghost = num(s.ghostWords);
   const total = turn + silent + ghost;
-  const head = `<h2>Your game</h2>`;
-  if (total === 0) return `<section class="your-game">${head}<p class="yg-none">No words this time. Next game!</p></section>`;
-  const played = `You played ${count(total, "word")}: ${turn} on your turns, ${silent} silently${ghost > 0 ? `, and ${ghost} as a ghost` : ""}`;
+  const me = view.me;
+  const nick = typeof me.nickname === "string" ? me.nickname : "";
+  // --n (the name's letters) lets a long name's plate shrink to the band instead of being cut.
+  const head = `<h2 class="r-band">Your game<span class="r-me" style="--n:${Math.max(1, Array.from(nick).length)}">${avatarImg(me.avatar)}<span class="r-plate">${esc(nick)}</span></span></h2>`;
+  if (total === 0) return `<section class="r-two your-game">${head}<p class="yg-none">No words this time. Next game!</p></section>`;
+  const stat = (/** @type {number} */ n, /** @type {string} */ label) => `<div class="yg-stat"><b>${n}</b><span>${label}</span></div>`;
+  const stats = `<div class="yg-stats">${stat(total, "words played")}${stat(turn, "on your turns")}${stat(silent, "silently")}${ghost > 0 ? stat(ghost, "as a ghost") : ""}</div>`;
   const awards = (Array.isArray(s.awards) ? s.awards : []).filter((/** @type {any} */ k) => typeof k === "string" && AWARD_LABEL[k]);
-  return `<section class="your-game">${head}<p class="yg-played">${played}</p>`
+  return `<section class="r-two your-game">${head}${stats}`
     + `${typeof s.longest === "string" ? row("Your longest", cardWord(s.longest)) : ""}`
     + `${typeof s.rarest === "string" ? row("Your rarest", cardWord(s.rarest)) : ""}`
-    + `${awards.length ? row("Award", awards.map((/** @type {string} */ k) => `<span class="yg-award">${AWARD_LABEL[k]} 🎉</span>`).join("")) : ""}`
+    + `${awards.length ? row("Your awards", awards.map((/** @type {string} */ k) => `<span class="yg-award"><span class="star">★</span>${AWARD_LABEL[k]}</span>`).join("")) : ""}`
     + `</section>`;
 }

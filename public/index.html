@@ -3,21 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bomb game</title>
+  <title>Wordfire</title>
   <link rel="stylesheet" href="/app/themes.css">
   <link rel="stylesheet" href="/app/style.css">
 </head>
 <body>
   <div id="join" class="joinpage">
-    <h1>Bomb game</h1>
-    <form id="joinform" autocomplete="off">
-      <label for="code">Room code</label>
-      <input id="code" name="code" type="text" maxlength="4" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="ABCD" required>
-      <label for="nick">Your nickname</label>
-      <input id="nick" name="nick" type="text" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Nickname" required>
-      <button id="joinbtn" type="submit">Join</button>
-      <p id="joinerror" class="error" role="alert"></p>
-    </form>
+    <div class="join-show">
+      <h1 id="joinlogo" class="joinlogo"></h1>
+      <div id="joinbomb" class="joinbomb"></div>
+      <p class="join-line">Type a word with the bomb's letters in it, before it goes off.</p>
+    </div>
+    <div class="join-card">
+      <form id="joinform" autocomplete="off">
+        <div class="join-label"><label for="code">Room code</label><span id="codehint" class="join-hint">It's on the big screen</span></div>
+        <div class="codebox"><div id="code-slots" class="code-slots" aria-hidden="true"></div><input id="code" name="code" aria-describedby="codehint" type="text" maxlength="4" autocapitalize="characters" autocorrect="off" spellcheck="false" required></div>
+        <div class="join-label"><label for="nick">Your name</label></div>
+        <input id="nick" name="nick" type="text" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Type your name" required>
+        <button id="joinbtn" type="submit">Join the game</button>
+        <p id="joinerror" class="error" role="alert"></p>
+      </form>
+    </div>
   </div>
   <div id="game" class="gamepage" hidden></div>
   <script type="module" src="/app/player-page.js"></script>

@@ -151,13 +151,14 @@ test("style.css: the pop lasts POP_MS and is off under reduced motion", () => {
   assert.match(reduced, /\.seat\.pop[^{]*\{[^}]*animation: none/);
 });
 
-test("style.css: the caret is steady; outside the bomb only the pop and the moments animate", () => {
+test("style.css: the caret is steady; outside the bomb only the pops and the moments animate", () => {
   assert.ok(!/caret-blink/.test(CSS), "no caret keyframes");
   const caret = [...CSS.matchAll(/([^{}]*\.caret[^{}]*)\{([^}]*)\}/g)];
   assert.ok(caret.length > 0, "a .caret rule");
   for (const m of caret) assert.ok(!/animation/.test(m[2]), m[1]);
   const moments = CSS.indexOf("/* ---- The moments");
-  assert.deepEqual([...CSS.slice(0, moments).matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]), ["seat-pop"]);
+  // The emoji page's own emoji pops when it changes (spec 4.8), and a new arrival's seat pops in.
+  assert.deepEqual([...CSS.slice(0, moments).matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]).sort(), ["seat-pop", "you-pop"]);
 });
 
 test("style.css: seat names are never cut short", () => {

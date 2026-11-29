@@ -1,10 +1,10 @@
-# Bomb game
+# Wordfire
 
 A classroom word game for ESL students, inspired by BombParty. You show the game on the projector, and students play on their own laptops. Each turn there is a group of letters, such as **ING**, and players have to type a real English word that contains those letters before the bomb goes off.
 
 The site has four pages:
 
-- **`/`**, the start page, where students type the room code and a nickname.
+- **`/`**, the join page, where students type the room code and their name. It shows a small example of how to play next to the form.
 - **`/host`**, the projector screen, for you.
 - **`/control`**, the control panel, for a second window on your laptop or for your phone.
 - **`/check/`**, the connection test for the school network.
@@ -31,7 +31,7 @@ If you already put an earlier version on GitHub, you don't need a new repository
 1. Open your `bomb-game` repository and upload the new files the same way, in the same two batches. Files with the same name are replaced.
 2. The connection test has moved to `public/check/`, so clean up the old copy. Open the `public` folder on GitHub:
    - If `check-page.js` or `check-client.js` are there *directly* in `public/` (not inside `check/`), delete them: open the file, click the **…** menu (or the bin icon), choose **Delete file**, and click **Commit changes**.
-   - The old `public/index.html` was the connection test. The new `public/index.html` is the students' start page and replaces it when you upload. After the deploy, open your site address: you should see boxes for the room code and a nickname. If you still see the connection test, delete `public/index.html` on GitHub the same way, then upload the new `public/index.html` from Claude's folder again.
+   - The old `public/index.html` was the connection test. The new `public/index.html` is the students' start page and replaces it when you upload. After the deploy, open your site address: you should see boxes for the room code and a name. If you still see the connection test, delete `public/index.html` on GitHub the same way, then upload the new `public/index.html` from Claude's folder again.
 3. Netlify deploys the new version by itself. Wait for **Published** before the lesson.
 
 ## Step 2: Connect Netlify
@@ -76,7 +76,7 @@ Then try the game once yourself: open `/host` in one tab and `/` in two other ta
 1. **Open `/host`** on the laptop connected to the projector, for example `https://your-site.netlify.app/host`.
 2. **Type the passcode** and click **Create room**.
 3. **Put the code on the projector.** The screen shows the site address and a four-letter room code in big letters, and each name appears round the bomb, with its emoji, as a student joins.
-4. **Students go to the site** (the address without `/host`), type the code and a nickname, and click **Join**. Each student gets an emoji and can tap another one while they wait for the game to start.
+4. **Students go to the site** (the address without `/host`), type the code and their name, and click **Join the game**. Then they see their emoji page: their own emoji, name and the emoji's English word on the left, and all 60 emoji in a circle round the bomb on the right. Each student gets an emoji to start with and can tap another one, or click **Surprise me**, while they wait for the game to start. An emoji someone else has is greyed out.
 5. **Use ⚙ for the overlay, or open the control window on your laptop or phone.** The buttons are at the bottom right of the projector screen. They are faint until you move the mouse over them.
    - **⚙ Control (overlay)** opens the control panel on top of the projector screen. The class can see it, so it doesn't show scores or ghost points. Close it with **Close** or the Esc key.
    - **Open control window** opens the control panel in a separate window. Drag it to your own laptop screen if the projector shows a second screen and not a copy of yours.
@@ -119,7 +119,7 @@ In the control panel (overlay, control window or phone):
 - **Show words** moves the projector to "Words we played" straight away.
 - **Copy words** copies all the words on the wall, one per line. Paste them into a worksheet or Quizlet for a later lesson. The button says "Copied" for a moment. If your browser won't copy, the words appear in a small box: click in it, press Ctrl+A and then Ctrl+C. The words are copied in your browser only, and nothing is saved: once the room closes, they are gone.
 
-Each laptop shows the student a private **Your game** card: how many words they played (on their turns, silently and as a ghost), their longest and rarest word, and any award they won. Only that student sees it. The laptops no longer show "Your score" at the end of a game.
+Each laptop shows two cards side by side: the winner, and the student's private **Your game** card: how many words they played (on their turns, silently and as a ghost), their longest and rarest word, and any award they won. Only that student sees their own card. The laptops no longer show "Your score" at the end of a game.
 
 Click **Play again** when you're ready for the next game.
 
@@ -130,7 +130,7 @@ Things that are fine during a lesson:
 - **A student refreshes the page or loses the connection for a moment.** They come back as the same player automatically.
 - **You refresh the projector.** The game carries on where it was.
 - **The projector tab closes or crashes.** Open `/host` again. Under **Reconnect to a running room**, type the room code (it's also on the students' screens if you've forgotten it) and the passcode, and click **Reconnect**. The game carries on where it was.
-- **A student joins after the game has started.** They watch and join the next game.
+- **A student joins after the game has started.** They see the emoji page, can pick their emoji, and join the next game.
 
 A room closes by itself after 30 minutes with no activity. Create a new one if that happens.
 

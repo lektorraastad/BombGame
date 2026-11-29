@@ -1,0 +1,34 @@
+/* Mockup styles for the playing screens. Colours only from the theme's named colours. */
+body.mock { overflow: hidden; padding: 0; }
+/* Your own hearts and score: one quiet panel in the corner. */
+.m-me { position: absolute; top: 0; right: 0; z-index: 3; display: flex; align-items: center; gap: 14px;
+  background: var(--panel); border: 2px solid color-mix(in srgb, var(--muted) 40%, transparent); border-radius: 14px; padding: 6px 14px 7px; }
+.m-me .lives { font-size: 22px; letter-spacing: 3px; }
+.m-me .sc { font-size: 16px; color: var(--muted); display: flex; align-items: baseline; gap: 7px; }
+.m-me .sc b { font-family: var(--font-display); font-weight: 800; font-size: 24px; color: var(--names); line-height: 1; }
+/* Whose turn: their emoji and name, as on their seat. */
+.m-turn { display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-display); font-weight: 800; font-size: 24px; }
+.m-turn .avatar { width: 34px; height: 34px; }
+.status .hint { font-size: 18px; }
+/* The result of your last word: a small label, by shape as well as colour (the tick or cross). */
+.m-result { display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; font-weight: 600; font-size: 18px; border-radius: 999px; padding: 3px 14px 4px;
+  background: var(--panel); border: 2px solid var(--answered); color: var(--answered); }
+.m-result.bad { border-color: var(--refusal); color: var(--refusal); }
+/* The bonus letters as small tiles. */
+.m-letters { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 10px; }
+.m-letters-k { color: var(--muted); font-size: 15px; white-space: nowrap; }
+.m-letters-k .heart { color: var(--lives); }
+.m-letters-v { display: inline-flex; gap: 3px; }
+.lt { width: 21px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; font-family: var(--font-display); font-weight: 800; font-size: 13px;
+  color: var(--muted); border: 2px solid color-mix(in srgb, var(--muted) 45%, transparent); }
+.lt.got { background: var(--spark); color: var(--tile-ink); border-color: var(--tile-ink); box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--spark) 68%, var(--tile-ink)); }
+/* Ghost: a quiet dashed label, as a knocked-out seat has, and the ghost's own numbers. */
+.m-ghost { display: inline-flex; align-items: center; font-family: var(--font-display); font-weight: 800; font-size: 18px; color: var(--muted);
+  border: 2px dashed var(--muted); border-radius: 999px; padding: 1px 12px 3px; }
+.m-say { font-size: 19px; }
+.m-stats { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 10px; }
+.m-stat { display: inline-flex; align-items: baseline; gap: 8px; background: var(--panel); border: 2px solid color-mix(in srgb, var(--muted) 40%, transparent); border-radius: 999px; padding: 4px 14px 5px; font-size: 16px; color: var(--muted); }
+.m-stat b { font-family: var(--font-display); font-weight: 800; font-size: 20px; color: var(--names); line-height: 1; }
+.m-stat .pips { display: inline-flex; gap: 5px; align-self: center; }
+.m-stat .pips i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--muted); }
+.m-stat .pips i.on { background: var(--answered); border-color: var(--answered); }

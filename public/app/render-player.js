@@ -3,12 +3,13 @@
 // While a game runs, the student sees the same circle, bomb and arrow as the projector, smaller, with
 // their own text box along the bottom and their own hearts and score in the corner. A student's
 // screen shows only their own score.
-import { AVATARS, avatarImg } from "./avatars.js";
+import { AVATARS, avatarImg, trophyImg } from "./avatars.js";
 import { esc } from "./escape.js";
 import { renderCircle, circleMoments } from "./render-circle.js";
 import { onBomb } from "./render-projector.js";
 import { podium, winnersOf, renderSummaryCard } from "./render-results.js";
 import { tiles } from "./tiles.js";
+import { renderLobby, isMe } from "./render-lobby.js";
 import { renderLogo } from "./logo.js";
 
 /**
@@ -26,8 +27,11 @@ import { renderLogo } from "./logo.js";
  *   sparks?: import("./render-circle.js").CircleOptions["sparks"],  // motion.sparks(): silent and ghost answers
  *   examples?: string[] | null,
  *   win?: import("./render-projector.js").WinMoment,
+ *   pick?: import("./render-lobby.js").Pick | null,  // the emoji page's arrow swinging to a new pick
  * }} PlayerUi
  */
+
+export { renderPicker } from "./render-lobby.js";
 
 // esc lives in escape.js; it is re-exported here so older imports keep working.
 export { esc };
@@ -96,12 +100,12 @@ export function reasonText(reason, prompt) {
 const hearts = (n) => "❤".repeat(Math.max(0, Math.min(n, 10)));
 
 /** @param {ResultInfo | undefined} r @param {PromptInfo | null} prompt */
-function resultLine(r, prompt) {
+export function resultLine(r, prompt) {
   if (!r) return `<div class="result" aria-live="polite"></div>`;
   if (r.ok) {
     // A new emoji shows in the picker itself, so it needs no message.
     if (r.kind === "avatar") return `<div class="result good" aria-live="polite"></div>`;
-    const text = r.kind === "ghost" ? "✓ +1 ghost point" : "✓ +1";
+    const text = r.kind === "ghost" ? "✓ +1 ghost point" : "✓ +1 point";
     return `<div class="result good" aria-live="polite">${text}</div>`;
   }
   return `<div class="result bad" aria-live="polite">✗ ${esc(reasonText(r.reason, prompt))}</div>`;
@@ -122,14 +126,19 @@ function arena(view, ui) {
   return `<div class="arena">${renderCircle(view, opts)}</div>`;
 }
 
-/** @param {any} view */
-function whoseTurn(view) {
+/**
+ * The turn line under the circle: for someone else's turn their emoji before their name, as on their
+ * seat; in Everyone at once plain words, with no emoji.
+ * @param {any} view
+ */
+function turnLine(view) {
   const mode = view.mode ?? {};
   if (typeof mode.current === "string") {
     const p = view.players.find((/** @type {any} */ x) => x.id === mode.current);
-    return p ? `${esc(p.nickname)}'s turn` : "";
+    // A current player who is not in the list (just left): the old empty line.
+    return p ? `<div class="yourturn turnline">${avatarImg(p.avatar)}<span>${esc(p.nickname)}'s turn</span></div>` : `<div class="yourturn"></div>`;
   }
-  return "Everyone answers";
+  return `<div class="yourturn">Everyone answers</div>`;
 }
 
 const WORD_BOX =
@@ -174,40 +183,25 @@ export function renderPlayer(view, ui) {
 }
 
 /**
- * The emoji picker: one button per avatar. The player's own is pressed; ones other players have are
- * disabled and marked taken.
- * @param {any} view a playerView from the server
- * @returns {string}
- */
-export function renderPicker(view) {
-  const me = view.me ?? {};
-  const taken = new Set(
-    (Array.isArray(view.players) ? view.players : [])
-      .filter((/** @type {any} */ p) => p.id !== me.id)
-      .map((/** @type {any} */ p) => p.avatar),
-  );
-  const buttons = AVATARS.map((a, i) => {
-    const mine = me.avatar === i;
-    const off = !mine && taken.has(i);
-    return `<button type="button" class="pick${off ? " taken" : ""}" data-avatar="${i}" aria-label="${esc(a.label)}" aria-pressed="${mine}"${off ? " disabled" : ""}>${avatarImg(i)}</button>`;
-  }).join("");
-  return `<section class="picker" aria-labelledby="pickhead"><h2 id="pickhead">Pick your emoji</h2><div class="picker-grid">${buttons}</div></section>`;
-}
-
-/** A player's emoji and nickname, for the lobby list. @param {any} p */
-const nameChip = (p) => `<li>${avatarImg(p.avatar)}<span>${esc(p.nickname)}</span></li>`;
-
-/**
  * The student's own hearts (when they have any left to show) and score, for the top corner.
  * @param {any} me @param {boolean} withHearts
  */
 function corner(me, withHearts) {
-  const lives = withHearts ? `<div class="lives" aria-label="${esc(me.lives)} lives">${hearts(me.lives)}</div>` : "";
-  return `<div class="corner">${lives}<div class="score">Score: ${esc(me.score)}</div></div>`;
+  const lives = withHearts ? `<span class="lives" aria-label="${esc(me.lives)} lives">${hearts(me.lives)}</span>` : "";
+  return `<div class="corner">${lives}<span class="score">Score <b>${esc(me.score)}</b></span></div>`;
 }
 
-/** @param {any} view @param {any} p */
-const isMe = (view, p) => (typeof view.me?.id === "string" ? p.id === view.me.id : p.nickname === view.me?.nickname);
+/**
+ * The bonus letters as small tiles: a used letter lit, a letter still needed outlined, in the setting's
+ * order. Nothing when none are left. Without the full list it draws the letters left, all outlined.
+ * @param {string[]} all @param {string[]} left
+ */
+export function bonusTiles(all, left) {
+  if (!Array.isArray(left) || !left.length) return "";
+  const tile = (/** @type {string} */ l, /** @type {boolean} */ got) => `<span class="lt${got ? " got" : ""}">${esc(String(l).toUpperCase())}</span>`;
+  const row = Array.isArray(all) ? all.map((l) => tile(l, !left.includes(l))) : left.map((l) => tile(l, false));
+  return `<div class="letters"><span class="letters-k">Use every letter for an extra <span class="heart">❤</span></span><span class="letters-v">${row.join("")}</span></div>`;
+}
 
 /** @param {any} view @param {PlayerUi} ui */
 function screen(view, ui) {
@@ -215,36 +209,37 @@ function screen(view, ui) {
   const prompt = view.prompt;
   const mine = view.players.find((/** @type {any} */ p) => isMe(view, p));
 
-  if (view.phase === "lobby") {
-    const names = view.players.map(nameChip).join("");
-    return `<main class="lobby"><h1>You're in!</h1><p class="big">Waiting for the host to start the game...</p>${renderPicker(view)}${resultLine(ui.lastResult, null)}<ul class="names">${names}</ul></main>`;
-  }
+  if (view.phase === "lobby") return renderLobby(view, ui, "lobby");
 
   if (view.phase === "results") return results(view, ui);
 
   const paused = view.paused ? `<div class="banner">Paused by the host</div>` : "";
 
-  if (mine?.spectator) {
-    return `<main class="watching">${paused}<h1>You'll join the next game</h1><p>For now, watch the screen at the front.</p>${renderPicker(view)}${resultLine(ui.lastResult, null)}</main>`;
-  }
+  if (mine?.spectator) return renderLobby(view, ui, "spectator");
 
-  const letters = me.bonusLeft.length
-    ? `<div class="letters">Letters left: ${me.bonusLeft.map((/** @type {string} */ l) => esc(l.toUpperCase())).join(" ")}</div>`
-    : "";
+  const letters = bonusTiles(me.bonusLetters, me.bonusLeft);
 
   if (me.activity) {
     const a = me.activity;
+    // Numbers from the view are coerced, so a junk view can't draw thousands of pips.
+    const num = (/** @type {unknown} */ n) => (typeof n === "number" && Number.isFinite(n) ? n : 0);
+    const need = Math.max(0, Math.min(Math.floor(num(a.comebackStreak)), 10));
+    const have = Math.max(0, Math.floor(num(a.streak)));
+    const more = need - have;
+    const pips = Array.from({ length: need }, (_, i) => (i < have ? `<i class="on"></i>` : `<i></i>`)).join("");
+    const left = more <= 0 ? "" : more === 1 ? " 1 more word" : ` ${more} more words`;
     const comeback = a.comebackAvailable
-      ? `Comeback: ${esc(a.streak)} of ${esc(a.comebackStreak)}`
-      : "Comeback: not available";
+      ? `<span class="pill">Comeback <span class="pips">${pips}</span>${left}</span>`
+      : `<span class="pill">Comeback not available</span>`;
     return `<main class="ghost">${paused}${corner(me, false)}${arena(view, ui)}`
-      + `<div class="status"><h1>YOU'RE OUT — keep playing as a ghost</h1><span class="turn">${whoseTurn(view)}</span></div>`
+      + `<div class="status"><span class="ghost-tag">Ghost</span><span class="ghost-say">You're out, but keep answering for ghost points</span></div>`
       + `${wordBox(false)}${resultLine(ui.lastResult, prompt)}`
-      + `<div class="ghostscore">Ghost points: ${esc(a.ghostPoints)} <span class="comeback">${comeback}</span></div></main>`;
+      + `<div class="ghostscore"><span class="pill">Ghost points <b>${esc(num(a.ghostPoints))}</b></span>${comeback}</div></main>`;
   }
 
   if (!me.alive) {
-    return `<main class="watching">${paused}<h1>You're out</h1><p>Watch the rest of the game on the screen.</p></main>`;
+    return `<main class="out">${paused}${corner(me, false)}${arena(view, ui)}`
+      + `<div class="outmsg"><h1>You're out</h1><p>Watch the rest of the game. You'll be back in the next one.</p></div></main>`;
   }
 
   if (me.isOn) {
@@ -252,9 +247,9 @@ function screen(view, ui) {
       + `<div class="status"><div class="yourturn">Your turn!</div></div>`
       + `${wordBox(true)}${resultLine(ui.lastResult, prompt)}${letters}</main>`;
   }
-  const hint = me.canAnswerSilently ? "Answer silently for points" : "Wait for your turn";
+  const hint = me.canAnswerSilently ? "You can answer silently for points" : "Wait for your turn";
   return `<main class="waiting">${paused}${corner(me, true)}${arena(view, ui)}`
-    + `<div class="status"><div class="yourturn">${whoseTurn(view)}</div><p class="hint">${hint}</p></div>`
+    + `<div class="status">${turnLine(view)}<p class="hint">${hint}</p></div>`
     + `${wordBox(false)}${resultLine(ui.lastResult, prompt)}${letters}</main>`;
 }
 
@@ -266,8 +261,11 @@ function screen(view, ui) {
 function results(view, ui) {
   const winners = winnersOf(view);
   const won = winners.some((/** @type {any} */ p) => isMe(view, p));
-  const line = `${winners.length > 1 ? `<p class="r-shared">Shared win</p>` : ""}${won ? `<p class="big youwon">You won!</p>` : ""}`;
-  return `<main class="results"><h1>Game over</h1><div class="r-laptop">`
-    + `<div class="r-side"><div class="p-podium">${podium(view, ui.win ?? null)}</div>${line}</div>${renderSummaryCard(view)}</div>`
-    + `<p class="hint">Waiting for the host to play again...</p></main>`;
+  const title = winners.length ? `${trophyImg()}${winners.length > 1 ? "Winners" : "Winner"}` : "Game over";
+  // --n (the longest winner's letters) lets one row of name tiles shrink to the card's width.
+  const n = Math.max(1, ...winners.map((/** @type {any} */ p) => Array.from(p.nickname).length));
+  return `<main class="results"><div class="r-cards">`
+    + `<section class="r-two win"><h2 class="r-band">${title}</h2><div class="p-podium" style="--n:${n}">${podium(view, ui.win ?? null)}</div>`
+    + `${won ? `<p class="youwon">You won!</p>` : ""}</section>`
+    + `${renderSummaryCard(view)}</div><p class="hint">Game over. Waiting for the next game…</p></main>`;
 }

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Wordfire</title>
+<link rel="stylesheet" href="/app/themes.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/mock/mock.css"><link rel="stylesheet" href="/mock/pick.css"><link rel="stylesheet" href="/mock/dial.css"><link rel="stylesheet" href="/mock/open.css">
+<style>
+  /* The two halves sit as one centred pair, level with each other. */
+  .cols { grid-template-columns: 500px 600px; justify-content: center; gap: 84px; align-items: center; }
+  /* Your side: three groups (you, what to do, who is here) with the same space between them. */
+  .side { gap: 30px; }
+  .you::before { inset: -50px -40px auto; height: 330px; background: radial-gradient(ellipse 50% 50% at 50% 46%, var(--stage-light), transparent); }
+  .you .avatar { width: 148px; height: 148px; }
+  .you .plate { margin-top: 4px; }
+  .you .word { font-size: 27px; margin-top: 14px; }
+  .you .cap { margin-top: 12px; font-size: 16px; }
+  .todo { text-align: center; }
+  .todo h1 { font-size: 32px; margin: 0 0 4px; }
+  .todo p { font-size: 19px; margin: 0; }
+  .surprise { width: auto; margin: 16px 0 0; padding: 7px 22px 11px 18px; font-size: 21px; border-width: 3px; border-radius: 12px; display: inline-flex; align-items: center; gap: 10px; }
+  .surprise .avatar { width: 26px; height: 26px; }
+  .side .inroom { margin-top: 0; gap: 10px; }
+  .side .inroom b { font-size: 18px; color: var(--muted); font-family: var(--font-read); font-weight: 600; }
+  .side .names { gap: 7px; max-width: 500px; } .side .names li { font-size: 15px; padding: 3px 12px 4px 7px; }
+  /* The circle: a slightly stronger light under it, slightly bigger emoji, a soft shadow under your pick. */
+  .wheel::before { inset: -40px; background: radial-gradient(circle, var(--stage-light) 30%, transparent 70%); }
+  .wheel .tok { width: 56px; margin: -28px 0 0 -28px; }
+  .wheel .tok.mine { width: 68px; margin: -34px 0 0 -34px; box-shadow: 0 0 0 4px var(--spark), 0 5px 12px 4px color-mix(in srgb, var(--stage) 55%, black); }
+  .wheel .tok.taken .avatar { opacity: 0.2; }
+</style></head><body class="mock">
+<script type="module">
+  import { places, tokens, bomb, ME, OTHERS, avatarImg, tiles, AVATARS } from "/mock/open.js";
+  import { top, chip } from "/mock/picker2.js";
+  import { BOMB_CSS } from "/app/bomb.js";
+  const style = document.createElement("style"); style.textContent = BOMB_CSS; document.head.append(style);
+  // The middle ring starts half a step round, so the three rings never line up into a seam.
+  const list = places([0.5, 0, 0.5]), mine = list.find(([i]) => i === ME);
+  document.body.innerHTML = `<div class="wrap">${top()}<div class="cols">
+    <div class="side">
+      <section class="you">${avatarImg(ME)}<div class="plate">Aisha</div><div class="word">${tiles(AVATARS[ME].label.toLowerCase())}</div><p class="cap">This is you on the big screen</p></section>
+      <section class="todo"><h1>Pick your emoji</h1><p>You're in! The game starts soon.</p><button class="surprise" type="button">${avatarImg(55)}Surprise me</button></section>
+      <div class="inroom"><b>10 in the room</b><ul class="names">${OTHERS.map(chip).join("")}</ul></div>
+    </div>
+    <div class="wheel">${tokens(list)}<div class="hub">${bomb(mine[1])}</div></div>
+  </div></div>`;
+</script></body></html>

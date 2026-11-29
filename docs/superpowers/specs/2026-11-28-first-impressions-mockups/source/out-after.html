@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Wordfire</title>
+<link rel="stylesheet" href="/app/themes.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/mock/game.css">
+<style>
+  .m-out { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 4px 0 26px; }
+  .m-out h1 { font-size: 30px; margin: 0; color: var(--names); }
+  .m-out p { margin: 0; font-size: 19px; color: var(--muted); }
+</style></head><body class="mock">
+<script type="module">
+  import { gameView, mount } from "/mock/game.js";
+  const view = gameView({ out: ["me", "p3", "p7", "p10", "p13"], me: { alive: false, lives: 0, activity: { ghostPoints: 0, streak: 0, comebackStreak: 3, comebackAvailable: false } } });
+  const page = mount(view, {});
+  page.querySelector(".corner").outerHTML = `<div class="m-me"><span class="sc">Score <b>4</b></span></div>`;
+  page.querySelector(".status").outerHTML = `<div class="m-out"><h1>You're out</h1><p>Watch the rest of the game. You'll be back in the next one.</p></div>`;
+  for (const sel of [".wordbox", ".result", ".ghostscore"]) page.querySelector(sel)?.remove();
+</script></body></html>

@@ -412,7 +412,7 @@ export function verdict(quick, long) {
  * @param {string} userAgent @param {string} nowIso @returns {string}
  */
 export function formatReport(quick, long, userAgent, nowIso) {
-  const lines = ["Bomb game connection test", `Time: ${nowIso}`, `Browser: ${userAgent}`, ""];
+  const lines = ["Wordfire connection test", `Time: ${nowIso}`, `Browser: ${userAgent}`, ""];
   for (const r of quick) lines.push(`${r.ok ? "OK  " : "FAIL"} ${r.step}: ${r.detail}`);
   lines.push("");
   if (long) {

@@ -68,7 +68,7 @@ input {
 input::placeholder { color: var(--tile-ink); opacity: 0.5; }
 /* Not the turn colour: that on a text box means "your turn". */
 input:focus-visible { outline: 4px solid var(--muted); outline-offset: 2px; }
-#code, #rejoincode { text-transform: uppercase; letter-spacing: 0.3em; text-align: center; font-family: var(--font-display); font-weight: 800; }
+#rejoincode, #controlform #code { text-transform: uppercase; letter-spacing: 0.3em; text-align: center; font-family: var(--font-display); font-weight: 800; }
 
 /* Buttons are tiles too, with a shaded bottom edge in place of a shadow. */
 button {
@@ -81,6 +81,95 @@ button:disabled { cursor: default; }
 .error { color: var(--refusal); min-height: 1.5em; font-weight: 600; }
 .hostlink { margin-top: 32px; text-align: center; }
 .joinpage h2 { font-size: 26px; margin: 40px 0 0; }
+
+/* ---- The student join page (index.html, join-form.js) ----
+   Two halves centred as a pair: the game on the left (the logo, the lit bomb with "CONTAINS OR",
+   the word "word" and one line), the form on a panel on the right. Always the Workshop theme.
+   Everything scales with the window's height (the mockup's sizes, drawn at 1366x700, are the
+   largest), so the page fits 1366x768 and 1366x620 without scrolling. Under 900px wide the halves
+   stack, the form first. The rules above for host.html and control.html stay as they are. */
+#join.joinpage {
+  max-width: none; min-height: 100vh; min-height: 100dvh; margin: 0; padding: 16px 7vw; overflow: clip;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; column-gap: 5vw;
+}
+.join-show { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; }
+.join-show::before {
+  content: ""; position: absolute; z-index: -1; inset: -120px -160px;
+  background: radial-gradient(ellipse 46% 50% at 50% 52%, var(--stage-light), transparent);
+}
+#join .joinlogo { margin: 0 0 clamp(20px, 7.4vh, 52px); line-height: 0; }
+.joinlogo .logo { height: clamp(44px, 9.1vh, 64px); }
+.joinbomb { --bomb-size: clamp(150px, 34vh, 240px); display: flex; flex-direction: column; align-items: center; }
+.joinbomb .p-ask { font-size: 5.5cqw; }
+.joinbomb .p-prompt { font-size: 19cqw; }
+.join-word { font-size: clamp(28px, 6.3vh, 44px); margin: clamp(4px, 1.4vh, 10px) 0 clamp(14px, 4vh, 28px); }
+.join-line { font-size: clamp(16px, 3.1vh, 22px); margin: 0; max-width: 21em; }
+
+/* The form, on one panel. */
+.join-card {
+  width: 100%; max-width: 480px; justify-self: start; container-type: inline-size;
+  background: var(--panel); border: 2px solid color-mix(in srgb, var(--muted) 40%, transparent);
+  border-radius: 22px; padding: clamp(18px, 3.7vh, 26px) 30px clamp(20px, 4.3vh, 30px);
+}
+.join-label { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0 0 clamp(6px, 1.4vh, 10px); }
+.join-label label { margin: 0; font-size: clamp(17px, 2.9vh, 20px); font-weight: 600; }
+.join-hint { color: var(--muted); font-size: clamp(14px, 2.3vh, 16px); text-align: right; }
+
+/* The room code: one real text box over four slots, its own text see-through (as .wordbox). An
+   empty slot is dashed, the next one has a spark edge and caret, a typed letter is a tile. A slot
+   is never much taller than it is wide (23cqw of the panel), so a narrow panel keeps square tiles. */
+.codebox {
+  --slot: min(clamp(60px, 13.7vh, 96px), 23cqw);
+  position: relative; height: var(--slot); margin-bottom: clamp(14px, 3.4vh, 24px);
+}
+.code-slots { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; pointer-events: none; }
+.slot {
+  display: flex; align-items: center; justify-content: center; border-radius: 16px;
+  font-family: var(--font-display); font-weight: 800; font-size: calc(var(--slot) * 0.65); line-height: 1;
+  border: 3px dashed color-mix(in srgb, var(--muted) 65%, transparent);
+}
+.slot.next { border: 3px solid var(--spark); }
+.slot.next::after { content: ""; width: 5px; height: 48%; border-radius: 3px; background: var(--spark); }
+.slot.full {
+  background: var(--tile); color: var(--tile-ink); border: 4px solid var(--tile-ink);
+  box-shadow: inset 0 -8px 0 var(--tile-edge); padding-bottom: 8px;
+}
+#join #code {
+  position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 16px;
+  background: transparent; color: transparent; caret-color: transparent; font-size: 16px;
+}
+#join #code::selection { background: transparent; }
+/* The next slot shows where the focus is; with all four letters typed, the box's outline does. */
+.codebox:has(.slot.next) #code:focus-visible { outline: none; }
+
+/* The name: a name plate, cream and fully rounded, the name in Rubik. */
+#join #nick {
+  display: block; height: clamp(48px, 9.1vh, 64px); padding: 0 28px; margin-bottom: clamp(14px, 3.7vh, 26px);
+  border: 0; border-radius: 999px; background: var(--plate); color: var(--plate-ink); caret-color: var(--turn);
+  font-family: var(--font-display); font-weight: 800; font-size: clamp(22px, 4.3vh, 30px);
+  box-shadow: 0 3px 8px color-mix(in srgb, var(--stage) 60%, black);
+}
+#join #nick::placeholder { color: var(--plate-ink); opacity: 0.5; font-family: var(--font-read); font-weight: 400; font-size: clamp(18px, 3.4vh, 24px); }
+
+/* "Join the game": a tile in the spark colour, with a darker bottom edge. */
+#join #joinbtn {
+  --edge: color-mix(in srgb, var(--spark) 68%, var(--tile-ink));
+  height: clamp(52px, 10vh, 70px); margin: 0; padding: 0 0 8px; border-radius: 16px; border: 4px solid var(--tile-ink);
+  background: var(--spark); color: var(--tile-ink); font-size: clamp(24px, 4.6vh, 32px);
+  box-shadow: inset 0 -8px 0 var(--edge);
+}
+#join #joinbtn:active { box-shadow: inset 0 -4px 0 var(--edge); }
+/* Errors under the button, in today's words; no space kept for one until there is one. */
+#join #joinerror { min-height: 0; margin: 0; font-size: clamp(16px, 2.6vh, 18px); }
+#join #joinerror:not(:empty) { margin-top: 12px; }
+
+@media (max-width: 899px) {
+  #join.joinpage { grid-template-columns: minmax(0, 1fr); align-content: start; row-gap: 40px; padding: 24px 16px 40px; }
+  .join-card { order: -1; justify-self: center; }
+}
+@media (max-width: 480px) {
+  .join-card { padding-left: 20px; padding-right: 20px; }
+}
 
 /* ---- Player screen ---- */
 .banner {
@@ -98,34 +187,100 @@ button:disabled { cursor: default; }
 .projector .logo-small { position: absolute; top: 2vh; left: 3vw; height: 3.4vh; z-index: 1; }
 .logo-large { height: 9vh; }
 .gamepage main h1 { font-size: 34px; margin: 12px 0; }
-.names { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.names li {
-  background: var(--panel); border: 3px solid var(--muted); border-radius: 999px; padding: 6px 14px;
-  font-family: var(--font-display); font-weight: 800;
-}
 .big { font-size: 26px; }
 
-/* Emoji avatars (avatars.js): a picture beside each name, and the picker on student screens. */
+/* Emoji avatars (avatars.js): a picture beside each name. */
 .avatar { display: inline-block; width: 1.4em; height: 1.4em; flex: none; vertical-align: middle; }
-.names li { display: inline-flex; align-items: center; gap: 0.35em; }
 .ctl td.name .avatar { width: 24px; height: 24px; margin-right: 2px; }
-.picker { margin: 14px 0 0; }
-.picker h2 { font-size: 22px; margin: 0 0 8px; }
-.picker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: 8px; }
-.picker button {
-  position: relative; margin: 0; padding: 5px; aspect-ratio: 1; display: flex; align-items: center; justify-content: center;
-  border-width: 3px; border-radius: 10px; box-shadow: inset 0 -4px 0 var(--tile-edge);
+
+/* ---- The emoji page (render-lobby.js): the lobby and the "you'll join the next game" screen ----
+   Two halves centred as a pair: you on the left, the circle of 60 emoji round the bomb on the
+   right. Everything scales with the window's height (the mockup's sizes, drawn at 1366x700, are
+   the largest), so the page fits 1366x768 and 1366x620 without scrolling. Under 900px wide the
+   halves stack, you first, and the page may scroll. */
+/* overflow-x: the soft lights reach past the halves; never a sideways scroll on a phone. */
+.gamepage:has(> main.lobby) { max-width: 1240px; padding: 14px 16px 10px; overflow-x: clip; }
+main.lobby {
+  display: grid; grid-template-columns: minmax(0, 500px) min(600px, 100vh - 110px, 55vw);
+  justify-content: center; align-items: center; gap: 0 clamp(24px, 6vw, 84px);
 }
-.picker button .avatar { width: 100%; height: 100%; }
-/* Mine: pressed, ringed in the highlight colour. */
-.picker button[aria-pressed="true"] { border-color: var(--tile-ink); box-shadow: 0 0 0 4px var(--spark); }
-.picker button:focus-visible { outline-color: var(--names); }
-/* Taken by someone else: faded, grey, a dashed edge and struck through, so not by colour alone. */
-.picker button.taken { background: transparent; border: 3px dashed var(--muted); box-shadow: none; }
-.picker button.taken .avatar { opacity: 0.35; filter: grayscale(1); }
-.picker button.taken::after {
-  content: ""; position: absolute; left: 8%; right: 8%; top: 50%; border-top: 3px solid var(--muted); transform: rotate(-45deg);
+main.lobby > .banner { grid-column: 1 / -1; }
+
+/* You: three groups (you, what to do, who is here) with the same space between them. */
+.you { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; }
+.you::before {
+  content: ""; position: absolute; z-index: -1; inset: clamp(-50px, -6vh, -30px) -40px auto; height: clamp(230px, 47vh, 330px);
+  background: radial-gradient(ellipse 50% 50% at 50% 46%, var(--stage-light), transparent);
 }
+.you .avatar.big { width: clamp(96px, 21vh, 148px); height: clamp(96px, 21vh, 148px); }
+.you-plate {
+  font-family: var(--font-display); font-weight: 800; font-size: clamp(26px, 5.7vh, 40px); line-height: 1.05;
+  background: var(--plate); color: var(--plate-ink); border-radius: 999px; padding: 0.1em 0.55em 0.17em; margin-top: 4px;
+  box-shadow: 0 3px 9px color-mix(in srgb, var(--stage) 60%, black); max-width: 100%; overflow-wrap: anywhere;
+}
+.you-word { font-size: clamp(19px, 3.9vh, 27px); margin-top: clamp(8px, 2vh, 14px); }
+.you-cap { color: var(--muted); font-size: clamp(13px, 2.3vh, 16px); margin: clamp(6px, 1.7vh, 12px) 0 0; }
+.gamepage main.lobby h1 { font-size: clamp(22px, 4.6vh, 32px); margin: clamp(14px, 4.3vh, 30px) 0 4px; }
+.you-line { font-size: clamp(15px, 2.7vh, 19px); margin: 0; }
+.surprise {
+  width: auto; margin: clamp(8px, 2.3vh, 16px) 0 0; padding: 0.33em 1.05em 0.52em 0.86em; font-size: clamp(17px, 3vh, 21px);
+  border-width: 3px; border-radius: 12px; display: inline-flex; align-items: center; gap: 0.48em;
+}
+.surprise .avatar { width: 1.24em; height: 1.24em; }
+main.lobby .result { min-height: 0; margin: clamp(4px, 1vh, 8px) 0 0; font-size: clamp(15px, 2.6vh, 18px); }
+main.lobby .result:empty { display: none; }
+.room-count { color: var(--muted); font-weight: 600; font-size: clamp(15px, 2.6vh, 18px); margin: clamp(14px, 4.3vh, 30px) 0 0; }
+.names { list-style: none; padding: 0; margin: clamp(6px, 1.4vh, 10px) 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 500px; }
+.names li {
+  display: inline-flex; align-items: center; gap: 0.35em; white-space: nowrap;
+  font-family: var(--font-display); font-weight: 800; font-size: clamp(12px, 2vh, 13px);
+  background: var(--plate); color: var(--plate-ink); border-radius: 999px; padding: 0.2em 0.7em 0.27em 0.42em;
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--stage) 60%, black);
+}
+.names li.more { padding-left: 0.7em; }
+/* Your emoji pops once when it changes; player-page.js keys it to the change. */
+@media (prefers-reduced-motion: no-preference) {
+  .you .avatar.big.pop { animation: you-pop 400ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+  @keyframes you-pop { from { transform: scale(0.6); } to { transform: scale(1); } }
+}
+
+/* The circle: a square box with the 60 emoji at their places (emoji-ring.js, in % of the box) and
+   the bomb in the middle (the box's one child in the flow, so the grid centres it), a soft light
+   behind it all. Sizes inside are in cqw of the box. */
+.picker { width: 100%; min-width: 0; }
+.ring {
+  position: relative; isolation: isolate; width: min(600px, 100vh - 110px, 100%); aspect-ratio: 1; margin: 0 auto;
+  container-type: size; border-radius: 50%; display: grid; place-items: center; --bomb-size: 24cqw;
+}
+.ring::before {
+  content: ""; position: absolute; z-index: -1; inset: -7%; border-radius: 50%;
+  background: radial-gradient(circle, var(--stage-light) 30%, transparent 70%);
+}
+/* Each emoji is a real button, with no plate, border or shadow. */
+.ring .pick {
+  position: absolute; width: 9.3cqw; height: 9.3cqw; margin: -4.65cqw 0 0 -4.65cqw; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 50%; background: none; box-shadow: none;
+}
+.ring .pick .avatar { width: 74%; height: 74%; }
+.ring .pick:active:not(:disabled):not([aria-pressed="true"]) { box-shadow: none; }
+.ring .pick:focus-visible { outline-color: var(--names); }
+/* Mine: a little larger, on a plate disc ringed in spark, with a soft shadow. */
+.ring .pick[aria-pressed="true"] {
+  width: 11.3cqw; height: 11.3cqw; margin: -5.65cqw 0 0 -5.65cqw; z-index: 2; background: var(--plate);
+  box-shadow: 0 0 0 4px var(--spark), 0 5px 12px 4px color-mix(in srgb, var(--stage) 55%, black);
+}
+/* Taken by someone else: faint, grey and struck through, so not by colour alone. */
+.ring .pick.taken .avatar { opacity: 0.2; filter: grayscale(1); }
+.ring .pick.taken::after {
+  content: ""; position: absolute; left: 18%; right: 18%; top: 50%; border-top: 2px solid var(--muted); opacity: 0.8; transform: rotate(-45deg);
+}
+
+@media (max-width: 899px) {
+  main.lobby { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .ring { width: min(600px, 100%); }
+}
+
 .lives { font-size: 34px; color: var(--lives); letter-spacing: 4px; line-height: 1.1; }
 .result { min-height: 1.6em; margin-top: 12px; font-size: 26px; font-weight: 600; }
 .result.good { color: var(--answered); }
@@ -134,12 +289,12 @@ button:disabled { cursor: default; }
 
 /* While a game runs (on turn, waiting, ghost) the screen is exactly one window tall, so the text box
    is never scrolled away: the circle gets whatever height is left over, and the rest keep theirs. */
-.gamepage:has(> main.turn-on, > main.waiting, > main.ghost) {
+.gamepage:has(> main.turn-on, > main.waiting, > main.ghost, > main.out) {
   max-width: 1100px; height: 100vh; height: 100dvh; display: flex; flex-direction: column; padding: 8px 16px 10px;
 }
-.gamepage:has(> main.turn-on, > main.waiting, > main.ghost) > .top { flex: none; margin-bottom: 2px; }
-.gamepage:has(> main.turn-on, > main.waiting, > main.ghost) > .banner { flex: none; }
-main.turn-on, main.waiting, main.ghost {
+.gamepage:has(> main.turn-on, > main.waiting, > main.ghost, > main.out) > .top { flex: none; margin-bottom: 2px; }
+.gamepage:has(> main.turn-on, > main.waiting, > main.ghost, > main.out) > .banner { flex: none; }
+main.turn-on, main.waiting, main.ghost, main.out {
   position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; text-align: center;
 }
 /* The circle's box: an oval as wide as the space allows (up to about 2:1) and as tall, but never
@@ -153,11 +308,12 @@ main.turn-on, main.waiting, main.ghost {
 
 /* The student's own hearts and score, in the top corner, out of the circle's way. */
 .corner {
-  position: absolute; top: 0; right: 0; z-index: 3; display: flex; flex-direction: column; align-items: flex-end; gap: 2px;
-  pointer-events: none; text-align: right;
+  position: absolute; top: 0; right: 0; z-index: 3; display: flex; align-items: center; gap: 14px; pointer-events: none;
+  background: var(--panel); border: 2px solid color-mix(in srgb, var(--muted) 40%, transparent); border-radius: 14px; padding: 6px 14px 7px;
 }
-.corner .lives { font-size: 28px; }
-.corner .score { font-family: var(--font-display); font-weight: 800; font-size: 20px; color: var(--names); }
+.corner .lives { font-size: 22px; letter-spacing: 3px; line-height: 1.1; }
+.corner .score { font-size: 16px; color: var(--muted); display: flex; align-items: baseline; gap: 7px; }
+.corner .score b { font-family: var(--font-display); font-weight: 800; font-size: 24px; color: var(--names); line-height: 1; }
 
 /* The status line under the circle: whose turn, and what to do. */
 .status { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 16px; min-height: 42px; margin-top: 4px; }
@@ -167,8 +323,15 @@ main.turn-on, main.waiting, main.ghost {
 .turn-on .yourturn {
   background: var(--tile); color: var(--tile-ink); border: 4px solid var(--turn); border-radius: 12px; padding: 2px 14px;
 }
-.ghost .status h1 { font-size: 22px; margin: 0; color: var(--muted); }
-.status .turn { font-family: var(--font-display); font-weight: 800; font-size: 22px; }
+/* Ghost: a quiet dashed label, as a knocked-out seat has, and what it means. */
+.ghost-tag {
+  display: inline-flex; align-items: center; font-family: var(--font-display); font-weight: 800; font-size: 18px; color: var(--muted);
+  border: 2px dashed var(--muted); border-radius: 999px; padding: 1px 12px 3px;
+}
+.ghost-say { font-size: 19px; }
+.turnline { display: inline-flex; align-items: center; gap: 8px; font-size: 24px; }
+.turnline .avatar { width: 34px; height: 34px; }
+.status .hint { font-size: 18px; }
 
 /* The text box, along the bottom. The real input is on top, its text see-through; under it the
    page draws the typed letters as tiles (wordTiles), with a steady caret where the cursor is. */
@@ -186,9 +349,35 @@ main.turn-on, main.waiting, main.ghost {
 #word::placeholder { color: var(--muted); opacity: 1; }
 .word.my-turn { border-color: var(--turn); box-shadow: 0 0 0 5px var(--turn); }
 main.turn-on .result, main.waiting .result, main.ghost .result { min-height: 1.4em; margin-top: 6px; font-size: 22px; }
-main.turn-on .letters, main.waiting .letters { margin-top: 2px; }
-.ghost h1 { font-size: 26px; color: var(--muted); }
-.ghostscore { margin-top: 4px; display: flex; justify-content: center; gap: 6px 18px; flex-wrap: wrap; }
+/* The result of your last word: a small label, by shape as well as colour (the tick or cross). */
+main.turn-on .result:not(:empty), main.waiting .result:not(:empty), main.ghost .result:not(:empty) {
+  display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; min-height: 0; font-size: 18px; border-radius: 999px; padding: 3px 14px 4px;
+  background: var(--panel); border: 2px solid var(--answered); color: var(--answered);
+}
+main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main.ghost .result.bad:not(:empty) { border-color: var(--refusal); color: var(--refusal); }
+/* The bonus letters as small tiles. */
+.letters { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 10px; }
+.letters-k { color: var(--muted); font-size: 15px; white-space: nowrap; }
+.letters-k .heart { color: var(--lives); }
+.letters-v { display: inline-flex; gap: 3px; }
+.lt {
+  width: 21px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; font-family: var(--font-display);
+  font-weight: 800; font-size: 13px; color: var(--muted); border: 2px solid color-mix(in srgb, var(--muted) 45%, transparent);
+}
+.lt.got { background: var(--spark); color: var(--tile-ink); border-color: var(--tile-ink); box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--spark) 68%, var(--tile-ink)); }
+.ghostscore { margin-top: 10px; display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.ghostscore .pill {
+  display: inline-flex; align-items: baseline; gap: 8px; background: var(--panel); border: 2px solid color-mix(in srgb, var(--muted) 40%, transparent);
+  border-radius: 999px; padding: 4px 14px 5px; font-size: 16px; color: var(--muted);
+}
+.ghostscore .pill b { font-family: var(--font-display); font-weight: 800; font-size: 20px; color: var(--names); line-height: 1; }
+.ghostscore .pips { display: inline-flex; gap: 5px; align-self: center; }
+.ghostscore .pips i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--muted); }
+.ghostscore .pips i.on { background: var(--answered); border-color: var(--answered); }
+/* Out, with no activity: the live circle, then two lines. */
+.outmsg { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 4px 0 26px; }
+.gamepage .outmsg h1 { font-size: 30px; margin: 0; color: var(--names); }
+.outmsg p { margin: 0; font-size: 19px; color: var(--muted); }
 
 /* The circle on a student screen: a smaller bomb, so the names can be bigger, as on the projector.
    At 1366x768 (a 1068x544 oval) the bomb is 174px and names are 18.5px up to 18 seats, 16.3px at
@@ -548,23 +737,57 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
 }
 .r-more { flex: none; margin: 0; font-size: 2.8vh; color: var(--muted); }
 
-/* Results on a student screen: the winner beside the student's own "Your game" card. */
-main.results { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; }
-main.results h1 { color: var(--muted); margin: 4px 0 0; }
-.results .p-podium .trophy { width: 56px; height: 56px; }
-.results .p-winner { font-size: 40px; }
-.results .p-winner .avatar { width: 96px; height: 96px; }
-.results .p-nowinner { font-size: 36px; margin: 6px 0; }
-.results .youwon { margin: 0; color: var(--spark); font-family: var(--font-display); font-weight: 800; }
-.r-laptop { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 16px 32px; width: 100%; max-width: 820px; }
-.r-side { flex: 1 1 260px; display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
-.r-shared { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: 24px; color: var(--names); }
-.your-game {
-  flex: 1 1 300px; max-width: 400px; display: grid; gap: 12px; text-align: left;
-  background: var(--panel); border: 2px solid color-mix(in srgb, var(--muted) 40%, transparent); border-radius: 16px; padding: 18px 22px;
+/* Results on a student screen: the winner's card beside the student's own "Your game" card, each a
+   panel under a coloured band; they stack under 1100px. */
+main.results { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; }
+.gamepage:has(> main.results) { max-width: 1240px; padding: 8px 16px 10px; }
+.r-cards { display: flex; justify-content: center; align-items: stretch; gap: 20px 40px; width: 100%; }
+@media (max-width: 1099px) { .r-cards { flex-direction: column; align-items: center; } .r-two { width: 100%; max-width: 530px; flex-basis: auto; } }
+.r-two {
+  flex: 0 1 530px; min-width: 0; display: flex; flex-direction: column; overflow: hidden; text-align: left;
+  background: var(--panel); border: 3px solid var(--tile-edge); border-radius: 22px;
 }
-.your-game h2 { margin: 0; font-size: 28px; }
+.r-two.win { border-color: var(--spark); }
+.r-band {
+  margin: 0; height: 80px; padding: 0 26px 5px; display: flex; align-items: center; gap: 12px; flex: none;
+  font-family: var(--font-display); font-weight: 800; font-size: 30px; line-height: 1.1;
+  background: var(--tile); color: var(--tile-ink); box-shadow: inset 0 -6px 0 var(--tile-edge);
+}
+.r-two.win .r-band { background: var(--spark); justify-content: center; box-shadow: inset 0 -6px 0 color-mix(in srgb, var(--spark) 68%, var(--tile-ink)); }
+.r-band .trophy { width: 36px; height: 36px; filter: brightness(0); opacity: 0.8; }
+.r-band { white-space: nowrap; }
+.r-me { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.r-me .avatar { width: 46px; height: 46px; flex: none; }
+.r-me .r-plate {
+  font-size: min(24px, calc(220px / (0.95 * var(--n, 8)))); padding: 2px 14px 4px; background: var(--plate); color: var(--plate-ink); border-radius: 999px;
+  box-shadow: 0 2px 5px color-mix(in srgb, var(--tile-ink) 40%, transparent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+}
+.r-two.win .p-podium {
+  flex: 1; justify-content: center; gap: 6px; padding: 16px 20px; text-align: center;
+  background: radial-gradient(ellipse 64% 58% at 50% 44%, var(--stage-light), transparent 82%);
+}
+.r-two.win .p-podium > .trophy { display: none; }
+/* One winner: the name on one row of tiles, shrunk to the card's width for a long name (--n letters on
+   .p-podium; a tile with its gap is about 1.12em wide; the card's padding is 20px a side). */
+.r-two.win .p-podium { container-type: inline-size; }
+.results .p-winner { --size: clamp(36px, 9vh, 62px); font-size: min(var(--size), calc(100cqw / (1.12 * var(--n, 8)))); }
+.results .p-winners:not(:has(> :nth-child(2))) .tiles { flex-wrap: nowrap; }
+.results .p-winner .avatar { width: clamp(100px, 26vh, 204px); height: clamp(100px, 26vh, 204px); }
+.results .p-nowinner { font-size: 36px; margin: 6px 0; }
+.results .youwon { margin: 0; padding: 0 0 18px; text-align: center; color: var(--spark); font-family: var(--font-display); font-weight: 800; font-size: 30px; }
+.your-game { gap: 14px; padding: 0 0 22px; }
+.your-game > :not(.r-band) { margin-left: 26px; margin-right: 26px; }
 .your-game p { margin: 0; font-size: 18px; }
+.yg-none { margin-top: 18px; color: var(--muted); }
+.yg-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 10px; margin-top: 18px; }
+.yg-stat { background: var(--stage); border: 2px solid color-mix(in srgb, var(--muted) 22%, transparent); border-radius: 14px; padding: 8px 10px 10px; text-align: center; }
+.yg-stat b { display: block; font-family: var(--font-display); font-weight: 800; font-size: 40px; line-height: 1.05; color: var(--names); }
+.yg-stat span { font-size: 15px; color: var(--muted); }
+.yg-award {
+  display: inline-flex; align-items: center; gap: 7px; font-family: var(--font-display); font-weight: 800; font-size: 18px;
+  background: var(--spark); color: var(--tile-ink); border-radius: 999px; padding: 3px 16px 5px 12px;
+}
+.yg-award .star { font-size: 18px; line-height: 1; }
 .yg-row { display: grid; gap: 4px; }
 .yg-k { font-family: var(--font-display); font-weight: 800; font-size: 19px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--spark); }
 .yg-v { font-size: 18px; display: flex; flex-wrap: wrap; gap: 4px 14px; container-type: inline-size; }

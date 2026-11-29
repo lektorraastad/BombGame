@@ -158,35 +158,41 @@ test("an empty game renders", () => {
   assert.equal(text(part(wall, "r-count")), "0 words");
   const me = { id: "p1", nickname: "Mia", summary: { turnWords: 0, silentWords: 0, ghostWords: 0, longest: null, rarest: null, awards: [] } };
   const card = renderSummaryCard({ ...empty, me });
-  assert.ok(card.includes('class="your-game"'));
+  assert.ok(card.includes('class="r-two your-game"'));
   assert.ok(text(card).includes("Your game"));
   assert.ok(text(card).includes("No words this time. Next game!"));
-  assert.ok(!/Your longest|Your rarest|Award/.test(text(card)));
+  assert.ok(!/Your longest|Your rarest|Your awards/.test(text(card)));
+  assert.ok(!card.includes("yg-stats"));
   // A view from before this batch (no awards, words or step) still draws.
   assert.ok(renderResults({ code: "QWER", phase: "results", players: [], results: { winners: [] } }, {}).includes("Game over"));
   assert.equal(renderSummaryCard({ me: {} }), "", "no summary, no card");
 });
+
+/** The stat boxes of a card as [number, label] pairs. */
+const stats = (html: string) => [...html.matchAll(/<div class="yg-stat"><b>(\d+)<\/b><span>([^<]*)<\/span><\/div>/g)].map((m) => [m[1], m[2]]);
 
 test("the laptop card shows only the view's own summary, and its counts", () => {
   const me = { id: "p2", nickname: "Jon", summary: { turnWords: 9, silentWords: 5, ghostWords: 0, longest: "organized", rarest: "earthquake", awards: ["mostWords"] } };
   const card = renderSummaryCard(view({ awards: AWARDS }, { me }));
   const t = text(card);
   assert.ok(t.includes("Your game"));
-  assert.ok(t.includes("You played 14 words: 9 on your turns, 5 silently"));
+  assert.ok(card.includes('<section class="r-two your-game"><h2 class="r-band">Your game<span class="r-me" style="--n:3">'));
+  assert.ok(card.includes('<span class="r-plate">Jon</span>'));
+  assert.deepEqual(stats(card), [["14", "words played"], ["9", "on your turns"], ["5", "silently"]]);
   assert.ok(!t.includes("as a ghost"));
   assert.ok(card.includes(tiles("organized")) && t.includes("Your longest"));
   assert.ok(card.includes(tiles("earthquake")) && t.includes("Your rarest"));
-  assert.ok(t.includes("Award") && t.includes("Most words 🎉"));
+  assert.ok(t.includes("Your awards") && card.includes('<span class="yg-award"><span class="star">★</span>Most words</span>'));
+  assert.ok(!card.includes("🎉"));
   // Only this summary: the projector's cards are not on it.
   assert.ok(!card.includes("comfortable") && !card.includes("marvellous"));
   const ghost = { id: "p3", summary: { turnWords: 2, silentWords: 0, ghostWords: 4, longest: "rope", rarest: null, awards: [] } };
   const g = text(renderSummaryCard(view({}, { me: ghost })));
-  assert.ok(g.includes("You played 6 words: 2 on your turns, 0 silently, and 4 as a ghost"));
-  assert.ok(g.includes("Your longest") && !g.includes("Your rarest") && !g.includes("Award"), "nothing to show, nothing shown");
+  assert.deepEqual(stats(renderSummaryCard(view({}, { me: ghost }))), [["6", "words played"], ["2", "on your turns"], ["0", "silently"], ["4", "as a ghost"]]);
+  assert.ok(g.includes("Your longest") && !g.includes("Your rarest") && !g.includes("Your awards"), "nothing to show, nothing shown");
   const two = { id: "p1", summary: { turnWords: 1, silentWords: 0, ghostWords: 0, longest: "a", rarest: "a", awards: ["longestRarest", "mostWords"] } };
   const tt = text(renderSummaryCard(view({}, { me: two })));
-  assert.ok(tt.includes("You played 1 word: 1 on your turns, 0 silently"));
-  assert.ok(tt.includes("Longest and rarest word 🎉") && tt.includes("Most words 🎉"));
+  assert.ok(tt.includes("Longest and rarest word") && tt.includes("Most words") && !tt.includes("🎉"));
 });
 
 test("all end-of-game text is escaped", () => {
@@ -207,7 +213,7 @@ test("all end-of-game text is escaped", () => {
     renderResults({ ...v, results: { ...v.results, step: "words" } }, { maxWords: 1 }),
     renderSummaryCard({ ...v, me }),
   ]) {
-    assert.ok(!html.includes("<b>"), html);
+    assert.ok(!html.includes("<b>x"), html);
     assert.ok(html.includes("&lt;"), html);
   }
 });
@@ -230,8 +236,9 @@ test("an award kind that is an Object property (constructor, toString, __proto__
   const wall = renderResults(view({ awards, words: ["apple"], step: "words" }), {});
   assert.deepEqual(wallOf(wall), [{ award: "", word: "apple" }]);
   const me = { id: "p1", summary: { turnWords: 1, silentWords: 0, ghostWords: 0, longest: "a", rarest: "a", awards: [...odd, "mostWords"] } };
-  const t = text(renderSummaryCard(view({}, { me })));
-  assert.ok(t.includes("Most words 🎉"));
+  const h = renderSummaryCard(view({}, { me }));
+  const t = text(h);
+  assert.ok(t.includes("Most words"));
   assert.ok(!/function|\[object|undefined/.test(t), t);
-  assert.equal((t.match(/🎉/g) ?? []).length, 1);
+  assert.equal((h.match(/class="yg-award"/g) ?? []).length, 1);
 });
