@@ -8,6 +8,7 @@ The mockups are in `2026-11-29-batch-8-mockups/`:
 - `01-laptop-results-animation.gif`: the chosen animation (a laptop, about 8 s).
 - `02-laptop-results-end.png`: how it ends.
 - `03-your-game-card-locked-in.png`: the "Your game" card, already live since batch 7.
+- `04-big-screen-animation.gif`, `05-big-screen-end.png`: the big-screen mockup put to Roy on 29 November (the ring fades and the award cards come in below; **not chosen yet**). `06-big-screen-alternative-beside.png` is the alternative (the circle moves left, the cards beside it). Source: `source/big.html` (`?side` for the alternative).
 - `source/`: the throwaway pages it was made from. They are a reference for sizes and timing, not product code. To open them, run `node docs/superpowers/specs/2026-11-29-batch-8-mockups/source/server.mjs` and visit `http://localhost:4599/mock/lb-2.html?anim`.
 
 ## Chosen
