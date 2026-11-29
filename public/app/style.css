@@ -755,10 +755,10 @@ main.results { display: flex; flex-direction: column; align-items: center; text-
   background: var(--tile); color: var(--tile-ink); box-shadow: inset 0 -6px 0 var(--tile-edge);
 }
 .r-two.win .r-band { background: var(--spark); justify-content: center; box-shadow: inset 0 -6px 0 color-mix(in srgb, var(--spark) 68%, var(--tile-ink)); }
-.r-band .trophy { width: 36px; height: 36px; filter: brightness(0) saturate(100%) invert(11%) sepia(24%) saturate(1200%) hue-rotate(350deg); }
+.r-band .trophy { width: 36px; height: 36px; filter: brightness(0); opacity: 0.8; }
 .r-me { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .r-me .avatar { width: 46px; height: 46px; }
-.r-plate {
+.r-me .r-plate {
   font-size: 24px; padding: 2px 14px 4px; background: var(--plate); color: var(--plate-ink); border-radius: 999px;
   box-shadow: 0 2px 5px color-mix(in srgb, var(--tile-ink) 40%, transparent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
 }
