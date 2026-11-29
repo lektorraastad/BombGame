@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Room } from "../../src/engine/room.ts";
+import { Room, FINALE_WORDS_STEP_MS, WORDS_STEP_MS } from "../../src/engine/room.ts";
 import type { PlayerId } from "../../src/engine/room.ts";
 import { classicMode } from "../../src/engine/modes/classic.ts";
 import { everyoneMode } from "../../src/engine/modes/everyone.ts";
@@ -173,4 +173,27 @@ test("places is in the projector view and a player view, with no points", async 
     assert.deepEqual(r.places, expected);
     for (const p of r.places) assert.deepEqual(Object.keys(p), ["id", "place"]);
   }
+});
+
+test("words step after 21.5 s with places", async () => {
+  const { room, clock, ids, words } = setup(2, "classic");
+  await playClassic(room, clock, words, [ids[0]]);
+  assert.equal(room.phase, "results");
+  assert.equal(placesOf(room).length, 2);
+  assert.equal(FINALE_WORDS_STEP_MS, 21_500);
+  await clock.advance(FINALE_WORDS_STEP_MS - 1);
+  assert.equal(room.resultsStep, "awards");
+  await clock.advance(1);
+  assert.equal(room.resultsStep, "words");
+});
+
+test("words step after 11.5 s without places (host ended)", async () => {
+  const { room, clock } = setup(2, "classic");
+  room.endGame();
+  assert.equal(room.phase, "results");
+  assert.deepEqual(placesOf(room), []);
+  await clock.advance(WORDS_STEP_MS - 1);
+  assert.equal(room.resultsStep, "awards");
+  await clock.advance(1);
+  assert.equal(room.resultsStep, "words");
 });

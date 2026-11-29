@@ -10,6 +10,7 @@ import type { KnockoutActivity } from "./knockout/activity.ts";
 import { noopActivity } from "./knockout/activity.ts";
 import { AVATAR_COUNT } from "./avatars.ts";
 import type { Rarity } from "./rarity.ts";
+import { placesOf } from "./endgame.ts";
 
 export type PlayerId = string;
 
@@ -85,6 +86,8 @@ export const ROOM_CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ";
 export const MAX_PLAYERS = 32;
 /** From the game ending to the word wall: batch 4's 1.5 s results hold plus 10 s of awards on screen. */
 export const WORDS_STEP_MS = 11_500;
+/** The same wait when the game has places (the finale): time for the 1 to 3 walk and the cards. */
+export const FINALE_WORDS_STEP_MS = 21_500;
 const NAME_MIN = 2;
 const NAME_MAX = 16;
 const MIN_PLAYERS = 2;
@@ -690,10 +693,11 @@ export class Room {
     this.phase = "results";
     this.resultsStep = "awards";
     this.clearStep();
+    const wait = placesOf(this).length > 0 ? FINALE_WORDS_STEP_MS : WORDS_STEP_MS;
     this.stepTimer = this.deps.setTimeout(() => {
       this.stepTimer = null;
       this.showWords();
-    }, WORDS_STEP_MS);
+    }, wait);
     this.changed();
   }
 
