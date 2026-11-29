@@ -1204,7 +1204,8 @@ main:not(.p-lobby) .finale .seat:not(.small) { --av: 1.5em; }
     70% { offset-distance: 86%; }
     100% { offset-distance: 100%; }
   }
-  .finale .flick { transform-box: fill-box; transform-origin: 50% 100%; animation: fin-flick 260ms ease-in-out infinite; }
+  /* The flicker runs from the flame's start until it has gone out (18 x 260 ms), then stops: the end picture is still. */
+  .finale .flick { transform-box: fill-box; transform-origin: 50% 100%; animation: fin-flick 260ms ease-in-out var(--f0) 18; }
   @keyframes fin-flick { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(0.88, 1.14); } }
   .finale .flame-out { transform-box: fill-box; transform-origin: 50% 100%; animation: fin-flame-out 260ms ease-in var(--f1) both; }
   @keyframes fin-flame-out { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(0.2); } }

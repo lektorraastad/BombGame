@@ -221,3 +221,14 @@ test("laptop, two rings: 2nd and 3rd further apart and larger, inside the inner 
   const win = spotOf(gnames(laptop).find((g) => g.place === "1")!);
   assert.ok(win.y - 0.8 * win.font - emojiBottom >= 1, `gap ${win.y - 0.8 * win.font - emojiBottom}`);
 });
+
+test("CSS: nothing in the finale runs forever, so the end picture is still (the flame's flicker stops with the lap)", () => {
+  const start = CSS.indexOf("The finale (render-finale.js)");
+  const end = CSS.indexOf("/* ---- ", start);
+  const section = CSS.slice(start, end < 0 ? undefined : end);
+  assert.doesNotMatch(section, /animation:[^;]*\binfinite\b/);
+  // The flicker is timed from the flame's start (--f0) and lasts the lap.
+  const flick = /\.finale \.flick \{[^}]*animation: fin-flick (\d+)ms [^;]*var\(--f0\) (\d+);/.exec(section);
+  assert.ok(flick, "the flicker starts with the flame");
+  assert.ok(Number(flick[1]) * Number(flick[2]) >= 4800 - 400, "and flickers until the flame goes out");
+});
