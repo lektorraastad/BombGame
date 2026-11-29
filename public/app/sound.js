@@ -184,9 +184,12 @@ export function createSound(audioContextFactory, tickStyle = TICK_TOCK) {
     fizz(delaySec, lapSec, slowSec) {
       const c = ready();
       if (!c) return;
+      // Too little lap left to be heard (or none): nothing.
+      if (!(Number.isFinite(delaySec) && Number.isFinite(lapSec) && lapSec >= 0.1)) return;
       const t0 = c.currentTime + Math.max(0, delaySec);
-      const t1 = t0 + Math.max(0.5, lapSec);
-      const slow = Math.min(t1 - 0.05, Math.max(t0 + 0.25, t0 + slowSec));
+      const t1 = t0 + lapSec;
+      const up = t0 + Math.min(0.25, lapSec / 2);
+      const slow = Math.min(t1 - 0.05, Math.max(up, t0 + (Number.isFinite(slowSec) ? slowSec : 0)));
       const length = Math.ceil(c.sampleRate * (t1 - t0 + 0.3));
       const buf = c.createBuffer(1, length, c.sampleRate);
       const data = buf.getChannelData(0);
@@ -203,7 +206,7 @@ export function createSound(audioContextFactory, tickStyle = TICK_TOCK) {
       band.Q.value = 0.8;
       const gain = c.createGain();
       gain.gain.setValueAtTime(SILENT, t0);
-      gain.gain.exponentialRampToValueAtTime(0.05, t0 + 0.25); // well under the chime's 0.18
+      gain.gain.exponentialRampToValueAtTime(0.05, up); // well under the chime's 0.18
       gain.gain.setValueAtTime(0.05, slow);
       gain.gain.exponentialRampToValueAtTime(0.02, t1 - 0.05);
       gain.gain.exponentialRampToValueAtTime(SILENT, t1 + 0.25);
@@ -221,17 +224,21 @@ export function createSound(audioContextFactory, tickStyle = TICK_TOCK) {
     winTune(notes, chord, chordDelaySec) {
       const c = ready();
       if (!c) return;
-      const out = finaleOut();
-      const list = (Array.isArray(notes) ? notes : []).filter((n) => Number.isFinite(n?.hz) && Number.isFinite(n?.sec));
+      // A note or chord whose time has passed is dropped, never played late on top of the rest.
+      const list = (Array.isArray(notes) ? notes : []).filter((n) => Number.isFinite(n?.hz) && Number.isFinite(n?.sec) && n.sec >= 0);
       /** @type {Map<number, number>} how many notes start at each time (to the ms) */
       const together = new Map();
       const key = (/** @type {number} */ sec) => Math.round(sec * 1000);
       for (const n of list) together.set(key(n.sec), (together.get(key(n.sec)) ?? 0) + 1);
+      const chordOn = Number.isFinite(chordDelaySec) && chordDelaySec >= 0 && Array.isArray(chord) && chord.length > 0;
+      if (!list.length && !chordOn) return;
+      const out = finaleOut();
       for (const n of list) {
         const gain = PEAK / (together.get(key(n.sec)) ?? 1);
-        note(c, out, { type: "triangle", from: n.hz, gain, delay: Math.max(0, n.sec), dur: TUNE_NOTE_SEC });
+        note(c, out, { type: "triangle", from: n.hz, gain, delay: n.sec, dur: TUNE_NOTE_SEC });
       }
-      const at = Number.isFinite(chordDelaySec) ? Math.max(0, chordDelaySec) : 0;
+      const at = chordDelaySec;
+      if (!(Number.isFinite(at) && at >= 0)) return;
       for (const hz of Array.isArray(chord) ? chord : []) {
         if (Number.isFinite(hz)) note(c, out, { type: "triangle", from: hz, gain: PEAK * 0.5, delay: at, dur: 0.9 });
       }
@@ -352,11 +359,15 @@ export function createSoundDriver(sound, now) {
         sound.winTune(moved, cues.chord, moved.length ? last + TUNE_NOTE_SEC : 0);
         return;
       }
+      // A late first draw (a hidden tab, a slow laptop): every cue that much sooner, and whatever
+      // has already passed is left out rather than played at once.
       const e = Number.isFinite(elapsedSec) && elapsedSec > 0 ? elapsedSec : 0;
       const late = Math.max(0, e - cues.fizzSec); // the flame already set off: the fizz joins it
-      sound.fizz(cues.fizzSec - e + late, cues.lapSec - late, cues.slowSec - late);
+      if (cues.lapSec - late > 1e-6) sound.fizz(cues.fizzSec - e + late, cues.lapSec - late, cues.slowSec - late);
       for (const t of Array.isArray(cues.chimesSec) ? cues.chimesSec : []) if (t - e > 0) sound.chime(t - e);
-      sound.winTune(notes.map((n) => ({ hz: n.hz, sec: n.sec - e })), cues.chord, cues.popSec - e);
+      const ahead = notes.map((n) => ({ hz: n.hz, sec: n.sec - e })).filter((n) => n.sec >= 0);
+      const pop = cues.popSec - e;
+      sound.winTune(ahead, pop >= 0 ? cues.chord : [], Math.max(0, pop));
     },
     /**
      * @param {number | null} remainingMs the local countdown, or null for a hidden fuse

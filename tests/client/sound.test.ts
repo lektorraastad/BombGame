@@ -527,3 +527,56 @@ test("finaleShown a little after the results showed: every cue that much sooner"
   d2.finaleShown(CUES, false, 1);
   assert.ok(near(late.fizz[0], 0) && near(late.fizz[1], 3.8) && near(late.fizz[2], 2.48), "joins the flame, ending with it");
 });
+
+/** The driver's calls to a recording sound, for finaleShown at `elapsedSec`. */
+function lateFinale(elapsedSec: number) {
+  const got: any = { fizz: null, chimes: [], tune: null };
+  const sound: any = {
+    fizz: (...a: number[]) => { got.fizz = a; }, chime: (t: number) => { got.chimes.push(t); },
+    winTune: (notes: any[], chord: number[], at: number) => { got.tune = { notes, chord, at }; },
+    stopFinale() {},
+  };
+  const d = createSoundDriver(sound, () => 0);
+  d.view({ phase: "results", results: { step: "awards" } });
+  d.finaleShown(CUES, false, elapsedSec);
+  return got;
+}
+
+test("finaleShown 5 s late: no fizz or chimes left, the whole tune still to come", () => {
+  const got = lateFinale(5);
+  assert.equal(got.fizz, null, "the lap is over: no fizz");
+  assert.deepEqual(got.chimes, []);
+  assert.deepEqual(got.tune.notes.map((n: any) => n.hz), CUES.notes.map((n) => n.hz));
+  assert.ok(near(got.tune.notes[0].sec, 1.4));
+  assert.ok(near(got.tune.at, 2.35));
+});
+
+test("finaleShown 7 s late: only the notes still to come and the chord, never stacked at once", () => {
+  const got = lateFinale(6.45);
+  assert.deepEqual(got.tune.notes.map((n: any) => n.hz), [784, 1175], "the first note has passed");
+  assert.ok(got.tune.notes.every((n: any) => n.sec >= 0));
+  const g7 = lateFinale(7);
+  assert.deepEqual(g7.tune.notes, [], "every note has passed");
+  assert.ok(near(g7.tune.at, 0.35));
+  assert.deepEqual(g7.tune.chord, CUES.chord);
+  const g8 = lateFinale(8);
+  assert.deepEqual(g8.tune.notes, []);
+  assert.deepEqual(g8.tune.chord, [], "the burst has passed: no chord");
+});
+
+test("finaleShown part-way through the lap: the fizz joins the flame and ends with it; past the lap, none", () => {
+  const got = lateFinale(4);
+  assert.ok(near(got.fizz[0], 0) && near(got.fizz[1], 0.8), "0.8 s of lap left");
+  assert.deepEqual(got.chimes.length, 1, "only second place's chime is still to come");
+  assert.equal(lateFinale(4.8).fizz, null);
+});
+
+test("fizz and winTune play nothing already past", () => {
+  const a = fakeAudio();
+  const s = createSound(a.factory);
+  s.unlock();
+  a.log.length = 0;
+  s.fizz(0, 0, 0);
+  s.winTune([{ hz: 523, sec: -0.1 }], [523, 784], -0.2);
+  assert.deepEqual([...a.log], []);
+});

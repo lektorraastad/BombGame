@@ -149,15 +149,13 @@ test("finaleCues: a note plays with its letter's tile, so other characters leave
   assert.deepEqual(c.chimesSec, [], "no third or second place: no chimes");
 });
 
-test("finaleCues: a shared win pops every winner's tiles together, at most 12 notes in seat order", () => {
-  const c = finaleCues(resultsView(6, { 4: 1, 1: 1, 2: 3 }, { 1: "Abcdefgh", 4: "Ijklmnop" }));
+test("finaleCues: a shared win plays the names joined in seat order, one note after another, at most 12", () => {
+  const c = finaleCues(resultsView(6, { 4: 1, 1: 1, 2: 3 }, { 1: "Ab1cdefgh", 4: "Ijklmnop" }));
   assert.ok(c);
-  const hz = tuneNotes(["Abcdefgh", "Ijklmnop"]);
+  const hz = tuneNotes(["Ab1cdefgh", "Ijklmnop"]);
   assert.equal(hz.length, 12);
   assert.deepEqual(c.notes.map((x) => x.hz), hz);
-  close(c.notes[7].sec, 6.4 + 7 * 0.075, "the first winner's last letter");
-  close(c.notes[8].sec, 6.4, "the second winner's first letter, with the first's");
-  close(c.notes[11].sec, 6.4 + 3 * 0.075, "the twelfth note");
+  c.notes.forEach((x, j) => close(x.sec, 6.4 + j * 0.075, `joined note ${j}`));
   assert.deepEqual(c.chord, tuneChord(hz));
   assert.equal(c.chimesSec.length, 1);
 });

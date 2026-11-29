@@ -226,8 +226,9 @@ const STAGGERED_TILES = 16;
 /**
  * The finale's sound cues, timed with the drawing (render-finale.js): the fizz with the flame, a
  * chime as each of places 3 and 2 first pops in (once each), and the winner's tune, a note as each
- * letter's tile pops in (other characters leave a gap) and the chord on the burst. Several winners
- * all pop in together, so their notes overlap; at most 12, in seat order. null without a winner.
+ * letter's tile pops in (other characters leave a gap) and the chord on the burst. A shared win
+ * plays the winners' names joined in seat order, one note every TILE_STEP from WINNER_TILES. At
+ * most 12 notes. null without a winner.
  * @param {any} view a results view
  * @param {number} [aspect] the ring box's width / height, as measured for the drawing
  * @returns {FinaleCues | null}
@@ -245,14 +246,17 @@ export function finaleCues(view, aspect = 1) {
   }
   /** @type {{ hz: number, sec: number }[]} */
   const notes = [];
-  seatPlaces.forEach((p, i) => {
-    if (p !== 1) return;
-    Array.from(String(seated[i].nickname ?? "")).forEach((ch, k) => {
+  const winners = seatPlaces.flatMap((p, i) => (p === 1 ? [String(seated[i].nickname ?? "")] : []));
+  if (winners.length === 1) {
+    Array.from(winners[0]).forEach((ch, k) => {
       const hz = letterNote(ch);
       if (hz === null || notes.length >= MAX_NOTES) return;
       notes.push({ hz, sec: (FINALE.WINNER_TILES + FINALE.TILE_STEP * (k < STAGGERED_TILES ? k : 0)) / 1000 });
     });
-  });
+  } else {
+    // A shared win: the names joined in seat order, one note after another (spec section 6).
+    tuneNotes(winners).forEach((hz, j) => notes.push({ hz, sec: (FINALE.WINNER_TILES + FINALE.TILE_STEP * j) / 1000 }));
+  }
   const lapMs = FINALE.LAP;
   return {
     fizzSec: FINALE.WAIT / 1000,
