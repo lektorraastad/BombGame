@@ -4,6 +4,7 @@
 // bomb file turns that into a negative animation-delay. Pure: the clock is passed in.
 import { arrowAngle } from "./circle-geometry.js";
 import { ARROW_SWING_MS, EXPLOSION_MS, TENSION_FULL_MS } from "./bomb.js";
+import { FINALE } from "./finale.js";
 
 /** How long a newly joined player's pop lasts. */
 export const POP_MS = 400;
@@ -91,7 +92,6 @@ export function createMotion(now) {
   const holding = () => now() < holdUntil;
   const showingWord = () => wordInfo !== null && now() - wordAt < WORD_MS;
   const showingRefused = () => refusedPid !== null && now() - refusedAt < REFUSED_MS;
-  const showingWin = () => winPids.length > 0 && now() - winAt < WIN_MS; // includes the wait through a hold
   const showingExamples = () => now() - examplesAt < EXAMPLES_MS && !typedSince;
   /** The hidden turn's age: the last turnElapsedMs, plus the local time since while it runs. */
   const turnAge = () => (turnBase === null ? null : turnBase + (turnRunning ? Math.max(0, now() - turnSeenAt) : 0));
@@ -261,6 +261,16 @@ export function createMotion(now) {
     },
 
     /**
+     * The finale's clock: ms since the results showed (after any hold), until FINALE.END; null
+     * otherwise, and after a reload (no win moment), so the page draws the end picture.
+     * @returns {{ elapsedMs: number } | null}
+     */
+    finale() {
+      const elapsed = now() - winAt;
+      return winPids.length > 0 && elapsed >= 0 && elapsed < FINALE.END ? { elapsedMs: elapsed } : null;
+    },
+
+    /**
      * The view to draw: for RESULTS_HOLD_MS after the last explosion, the circle as it was while
      * playing, with the results' players and own hearts (so the last heart cracks) and example words, and without
      * the old typing, timer or turn age; otherwise the view itself. Display only: the server's phase
@@ -300,7 +310,9 @@ export function createMotion(now) {
 
     /**
      * True while a swing, an explosion, a pop, a moment, the results hold or the example words are
-     * still running, so the page keeps redrawing. The hidden fuse's flame grows in CSS: not here.
+     * still running, so the page keeps redrawing. The hidden fuse's flame grows in CSS: not here, and
+     * neither does the win or the finale: CSS runs them from one draw (finale() has the right elapsed
+     * time on any later redraw).
      */
     busy() {
       const t = now();
@@ -317,7 +329,7 @@ export function createMotion(now) {
       // Sparks never keep the page busy: one starts on the redraw that follows its view and CSS ends it
       // (forwards, invisible). sparks() forgets a finished one.
       return popping || cracking || swinging() || exploding() || holding() || showingWord() || showingRefused()
-        || showingWin() || (hasExamples && showingExamples());
+        || (hasExamples && showingExamples());
     },
   };
 }

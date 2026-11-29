@@ -23,6 +23,7 @@ import { renderResults } from "./render-results.js";
  *   sparks?: import("./render-circle.js").CircleOptions["sparks"],  // motion.sparks(): silent and ghost answers
  *   examples?: string[] | null,                    // the example words to show now (motion.examplesShown), else null or left out
  *   win?: WinMoment,                               // motion.win(): the winner's moment on the results
+ *   finale?: { elapsedMs: number } | null,         // motion.finale(): the finale's clock on the results; null for its end picture
  *   maxWords?: number,                             // how many words fit on the results' word wall (host-page.js measures it)
  * }} ProjectorUi
  */
@@ -142,5 +143,5 @@ ${examples(view, ui)}
 
 /** The results: the winner and the award cards, then the word wall (render-results.js). @param {any} view @param {ProjectorUi} ui */
 function results(view, ui) {
-  return renderResults(view, { win: ui.win ?? null, maxWords: ui.maxWords });
+  return renderResults(view, { win: ui.win ?? null, maxWords: ui.maxWords, finale: ui.finale ?? null, aspect: ui.ringAspect });
 }

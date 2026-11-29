@@ -167,6 +167,7 @@ function draw(again = true) {
   const ui = {
     countdownMs, credits: CREDITS, site: location.host, bomb, popElapsed: motion.popElapsed, ringAspect,
     word: motion.word(), refused: motion.refused(), hearts: motion.hearts(), sparks: motion.sparks(), win: motion.win(),
+    finale: motion.finale(),
     examples: motion.examplesShown(shown) ? shown.examples : null,
   };
   /** @param {number | undefined} maxWords */
