@@ -9,7 +9,7 @@ import { renderCircle, circleMoments } from "./render-circle.js";
 import { onBomb } from "./render-projector.js";
 import { podium, winnersOf, renderSummaryCard } from "./render-results.js";
 import { tiles } from "./tiles.js";
-import { renderLobby } from "./render-lobby.js";
+import { renderLobby, isMe } from "./render-lobby.js";
 import { renderLogo } from "./logo.js";
 
 /**
@@ -184,9 +184,6 @@ function corner(me, withHearts) {
   const lives = withHearts ? `<div class="lives" aria-label="${esc(me.lives)} lives">${hearts(me.lives)}</div>` : "";
   return `<div class="corner">${lives}<div class="score">Score: ${esc(me.score)}</div></div>`;
 }
-
-/** @param {any} view @param {any} p */
-const isMe = (view, p) => (typeof view.me?.id === "string" ? p.id === view.me.id : p.nickname === view.me?.nickname);
 
 /** @param {any} view @param {PlayerUi} ui */
 function screen(view, ui) {

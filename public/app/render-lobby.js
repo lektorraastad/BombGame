@@ -20,7 +20,7 @@ const DICE = 55;
  */
 
 /** @param {any} view @param {any} p */
-const isMe = (view, p) => (typeof view.me?.id === "string" ? p.id === view.me.id : p.nickname === view.me?.nickname);
+export const isMe = (view, p) => (typeof view.me?.id === "string" ? p.id === view.me.id : p.nickname === view.me?.nickname);
 
 /** @param {any} view @returns {any[]} */
 const playersOf = (view) => (Array.isArray(view.players) ? view.players : []);
@@ -73,7 +73,7 @@ export function renderLobby(view, ui, kind) {
   const line = kind === "spectator" ? "You'll join the next game. Watch the big screen for now." : "You're in! The game starts soon.";
   const paused = kind === "spectator" && view.paused ? `<div class="banner">Paused by the host</div>` : "";
   const you =
-    `<section class="you">${avatarImg(me.avatar, "big")}<div class="you-plate">${esc(me.nickname)}</div>`
+    `<section class="you">${avatarImg(me.avatar, "big")}<div class="you-plate">${esc(me.nickname ?? "")}</div>`
     + `<div class="you-word">${tiles(label.toLowerCase())}</div><p class="you-cap">This is you on the big screen</p>`
     + `<h1 id="pickhead">Pick your emoji</h1><p class="you-line">${line}</p>`
     + `<button type="button" id="surprise" class="surprise">${avatarImg(DICE)}Surprise me</button>`
