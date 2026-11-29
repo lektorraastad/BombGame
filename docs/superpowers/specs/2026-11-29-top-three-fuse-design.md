@@ -1,6 +1,6 @@
 # Bomb game: the top three and the fuse (batch 8)
 
-Status: written 29 November 2026 and checked by a reviewer; waiting for Roy's approval.
+Status: approved by Roy, 2026-11-29.
 
 Batch 8 builds on batch 5, the end of the game (`2026-11-28-end-of-game-design.md`), and batch 7's laptop results (`2026-11-28-first-impressions-design.md`). Read `docs/design-principles.md` before any visual work.
 
