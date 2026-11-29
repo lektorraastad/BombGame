@@ -9,6 +9,7 @@ import { renderCircle, circleMoments } from "./render-circle.js";
 import { onBomb } from "./render-projector.js";
 import { podium, winnersOf, renderSummaryCard } from "./render-results.js";
 import { tiles } from "./tiles.js";
+import { renderLobby } from "./render-lobby.js";
 import { renderLogo } from "./logo.js";
 
 /**
@@ -28,6 +29,8 @@ import { renderLogo } from "./logo.js";
  *   win?: import("./render-projector.js").WinMoment,
  * }} PlayerUi
  */
+
+export { renderPicker } from "./render-lobby.js";
 
 // esc lives in escape.js; it is re-exported here so older imports keep working.
 export { esc };
@@ -96,7 +99,7 @@ export function reasonText(reason, prompt) {
 const hearts = (n) => "❤".repeat(Math.max(0, Math.min(n, 10)));
 
 /** @param {ResultInfo | undefined} r @param {PromptInfo | null} prompt */
-function resultLine(r, prompt) {
+export function resultLine(r, prompt) {
   if (!r) return `<div class="result" aria-live="polite"></div>`;
   if (r.ok) {
     // A new emoji shows in the picker itself, so it needs no message.
@@ -174,30 +177,6 @@ export function renderPlayer(view, ui) {
 }
 
 /**
- * The emoji picker: one button per avatar. The player's own is pressed; ones other players have are
- * disabled and marked taken.
- * @param {any} view a playerView from the server
- * @returns {string}
- */
-export function renderPicker(view) {
-  const me = view.me ?? {};
-  const taken = new Set(
-    (Array.isArray(view.players) ? view.players : [])
-      .filter((/** @type {any} */ p) => p.id !== me.id)
-      .map((/** @type {any} */ p) => p.avatar),
-  );
-  const buttons = AVATARS.map((a, i) => {
-    const mine = me.avatar === i;
-    const off = !mine && taken.has(i);
-    return `<button type="button" class="pick${off ? " taken" : ""}" data-avatar="${i}" aria-label="${esc(a.label)}" aria-pressed="${mine}"${off ? " disabled" : ""}>${avatarImg(i)}</button>`;
-  }).join("");
-  return `<section class="picker" aria-labelledby="pickhead"><h2 id="pickhead">Pick your emoji</h2><div class="picker-grid">${buttons}</div></section>`;
-}
-
-/** A player's emoji and nickname, for the lobby list. @param {any} p */
-const nameChip = (p) => `<li>${avatarImg(p.avatar)}<span>${esc(p.nickname)}</span></li>`;
-
-/**
  * The student's own hearts (when they have any left to show) and score, for the top corner.
  * @param {any} me @param {boolean} withHearts
  */
@@ -215,18 +194,13 @@ function screen(view, ui) {
   const prompt = view.prompt;
   const mine = view.players.find((/** @type {any} */ p) => isMe(view, p));
 
-  if (view.phase === "lobby") {
-    const names = view.players.map(nameChip).join("");
-    return `<main class="lobby"><h1>You're in!</h1><p class="big">Waiting for the host to start the game...</p>${renderPicker(view)}${resultLine(ui.lastResult, null)}<ul class="names">${names}</ul></main>`;
-  }
+  if (view.phase === "lobby") return renderLobby(view, ui, "lobby");
 
   if (view.phase === "results") return results(view, ui);
 
   const paused = view.paused ? `<div class="banner">Paused by the host</div>` : "";
 
-  if (mine?.spectator) {
-    return `<main class="watching">${paused}<h1>You'll join the next game</h1><p>For now, watch the screen at the front.</p>${renderPicker(view)}${resultLine(ui.lastResult, null)}</main>`;
-  }
+  if (mine?.spectator) return renderLobby(view, ui, "spectator");
 
   const letters = me.bonusLeft.length
     ? `<div class="letters">Letters left: ${me.bonusLeft.map((/** @type {string} */ l) => esc(l.toUpperCase())).join(" ")}</div>`
