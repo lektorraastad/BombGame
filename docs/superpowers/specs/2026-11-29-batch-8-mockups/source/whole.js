@@ -47,5 +47,5 @@ document.body.append(clock);
 const PHASES = [[0, "The last turn"], [BOOM, "The last explosion"], [OFFSET, "The fuse runs round the ring"], [OFFSET + window.END + 600, "The winner"], [CARDS, "Award cards (10 s)"], [WALL, "Words we played"]];
 window.caption = (ms) => { const p = PHASES.filter(([t]) => t <= ms).pop()[1]; clock.textContent = `${(ms / 1000).toFixed(1)} s · ${p}`; };
 window.caption(0);
-window.TOTAL = DONE;
+window.TOTAL = DONE; window.AT = { BOOM, OFFSET, CARDS, WALL };
 document.body.classList.add("ready");
