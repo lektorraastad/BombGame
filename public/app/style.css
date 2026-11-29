@@ -332,7 +332,6 @@ main.turn-on, main.waiting, main.ghost, main.out {
 .turnline { display: inline-flex; align-items: center; gap: 8px; font-size: 24px; }
 .turnline .avatar { width: 34px; height: 34px; }
 .status .hint { font-size: 18px; }
-.status .turn { font-family: var(--font-display); font-weight: 800; font-size: 22px; }
 
 /* The text box, along the bottom. The real input is on top, its text see-through; under it the
    page draws the typed letters as tiles (wordTiles), with a steady caret where the cursor is. */

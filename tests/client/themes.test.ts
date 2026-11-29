@@ -128,6 +128,17 @@ test("no colour is written outside themes.css", () => {
       assert.ok(!HEX.test(m[1]), `${f}: a colour inside ${m[0].slice(0, 30)}`);
     }
   }
+  // Batch 7's pages and renderers carry no colour of their own anywhere in the file, not only in
+  // their CSS strings: the join page, the emoji page and the student screens.
+  const BATCH7 = ["render-lobby.js", "join-form.js", "emoji-ring.js", "render-player.js", "render-results.js", "player-page.js"];
+  const files: [string, string][] = [
+    ...BATCH7.map((f): [string, string] => [f, read(f)]),
+    ["index.html", readFileSync(new URL("../../public/index.html", import.meta.url), "utf8")],
+  ];
+  for (const [f, text] of files) {
+    assert.ok(!HEX.test(text), `${f} has ${text.match(HEX)?.[0]}`);
+    assert.ok(!FN.test(text), `${f} has ${text.match(FN)?.[0]}`);
+  }
 });
 
 test("while a game runs, the active setup button still looks pressed", () => {

@@ -183,6 +183,16 @@ async function joinStudent(code: string, nickname: string, shotBeforeJoin?: stri
 
 const written: string[] = [];
 
+/** Logs whether the emoji page fits the laptop's window: the page, the circle and the "this is you" column. */
+async function lobbyFits(page: any, students: number): Promise<void> {
+  // No named functions inside page.evaluate: tsx would wrap them in a helper the browser lacks.
+  const m = await page.evaluate(() => {
+    const [ring, you] = [".picker .ring", ".lobby .you"].map((sel) => Math.round(document.querySelector(sel)!.getBoundingClientRect().bottom));
+    return { page: document.documentElement.scrollHeight, window: innerHeight, ring, you };
+  });
+  console.log(`  student lobby with ${students} at 1366×768: page ${m.page}px tall in a ${m.window}px window; circle ends at ${m.ring}px, the left column at ${m.you}px`);
+}
+
 /** One screenshot of the page as it is now (or the whole page), once fonts and redraws settle. */
 async function shoot(page: any, name: string, fullPage = false): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
@@ -291,6 +301,9 @@ async function smallRoom(): Promise<void> {
   const { host, code, ctl } = await createRoom();
   const aisha = await joinStudent(code, "Aisha", "workshop-01-student-join");
   const jonas = await joinStudent(code, "Jonas");
+  await sleep(1000); // the join pops are over
+  await lobbyFits(aisha, 2);
+  await everyTheme(ctl, [[aisha, "25-student-lobby-2"]]);
   const bots = [await bot(code, "Ingrid")];
   await host.locator(".seat").nth(2).waitFor({ timeout: WAIT });
   await sleep(1000); // the join pops are over
@@ -413,6 +426,9 @@ async function classOf15(): Promise<void> {
   for (const n of names.slice(7)) bots.push(await bot(code, n));
   const kristian = await joinStudent(code, "Kristian Johnsen");
   await host.locator(".seat").nth(14).waitFor({ timeout: WAIT });
+  await sleep(1000);
+  await lobbyFits(thea, 15);
+  await everyTheme(ctl, [[thea, "26-student-lobby-15"]]);
   await ctl.settings({ mode: "classic", timerStyle: "visible", turnTime: 60, startLives: 3, maxLives: 3, promptTypes: ["contains"], band: "hard", liveTyping: true });
   await ctl.cmd({ cmd: "start" });
 
@@ -427,6 +443,7 @@ async function classOf15(): Promise<void> {
   await host.locator(".spotlight").waitFor({ timeout: WAIT });
   await sleep(800);
   await everyTheme(ctl, [[thea, "06-student-classic-turn"], [kristian, "07-student-classic-waiting"], [host, "08-projector-classic"]]);
+  await outScreen(structuredClone(bots[0].view()));
 
   // Paused.
   await ctl.cmd({ cmd: "pause" });
@@ -447,6 +464,35 @@ async function classOf15(): Promise<void> {
   await shoot(host, "workshop-16-projector-explosion");
 }
 
+/**
+ * The out screen. No real game reaches it today (a knocked-out player is a ghost, the only knockout
+ * activity), so a copy of a live player's view is made into one that is out with nothing to do, and
+ * drawn with the real renderer on a fresh laptop page that has no connection, in each theme.
+ */
+async function outScreen(live: any): Promise<void> {
+  live.me.alive = false;
+  live.me.lives = 0;
+  delete live.me.activity;
+  for (const p of live.players) if (p.id === live.me.id) Object.assign(p, { alive: false, lives: 0 }); // their seat too
+  const page = await newPage("/", LAPTOP);
+  for (const theme of THEMES) {
+    await page.evaluate(async ({ view, theme }: { view: any; theme: string }) => {
+      const url = "/app/render-player.js"; // the browser's own copy (a variable, so tsc doesn't look for it)
+      const { renderPlayer } = await import(url);
+      document.getElementById("join")!.hidden = true;
+      const game = document.getElementById("game")!;
+      game.hidden = false;
+      document.documentElement.dataset.theme = theme;
+      for (let i = 0, ringAspect = 1; i < 2; i++) {
+        game.innerHTML = renderPlayer({ ...view, theme }, { status: "open", countdownMs: null, ringAspect });
+        const r = game.querySelector(".arena .circle")?.getBoundingClientRect(); // as the page does: again with the oval's real shape
+        if (r && r.height > 0) ringAspect = r.width / r.height;
+      }
+    }, { view: live, theme });
+    await shoot(page, `${theme}-24-student-out`);
+  }
+}
+
 /** Room 3: a class of 30. The lobby, Classic on two rings, then Everyone at once. */
 async function classOf30(): Promise<void> {
   console.log("Lobby, Classic and Everyone at once with 30");
@@ -456,11 +502,7 @@ async function classOf30(): Promise<void> {
   const selma = await joinStudent(code, "Selma");
   await host.locator(".seat").nth(29).waitFor({ timeout: WAIT });
   await sleep(1000);
-  const scroll = await selma.evaluate(() => {
-    const grid = document.querySelector(".picker-grid")!.getBoundingClientRect();
-    return { page: document.documentElement.scrollHeight, window: innerHeight, pickerBottom: Math.round(grid.bottom) };
-  });
-  console.log(`  student lobby with 30 at 1366×768: page ${scroll.page}px tall in a ${scroll.window}px window; picker ends at ${scroll.pickerBottom}px`);
+  await lobbyFits(selma, 30);
   await everyTheme(ctl, [[host, "04-projector-lobby-30"], [selma, "05-student-lobby-30"]]);
 
   // Classic: one lap, so every seat has a word, then someone is typing.
