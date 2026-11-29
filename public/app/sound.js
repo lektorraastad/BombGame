@@ -285,6 +285,8 @@ export function createSoundDriver(sound, now) {
   let seen = false;
   let finaled = false;
   let finaleOn = false;
+  /** Whether the latest view is the word wall: the finale's sound never starts over it. */
+  let onWall = false;
   /** @type {string | null} */ let lastBucket = null;
   let nextHiddenTick = 0;
   let lastPatter = -Infinity;
@@ -298,6 +300,7 @@ export function createSoundDriver(sound, now) {
       running = view.phase === "playing" && view.paused !== true;
       if (running && !was) nextHiddenTick = now() + HIDDEN_GAP_MS;
       if (view.phase === "playing" || view.phase === "lobby") finaled = false;
+      onWall = view.phase === "results" && view.results?.step === "words";
       // The finale is silent from the word wall on, and nothing of it outlives the results.
       if (finaleOn && (view.phase !== "results" || view.results?.step === "words")) {
         finaleOn = false;
@@ -348,7 +351,8 @@ export function createSoundDriver(sound, now) {
      * @param {number} [elapsedSec] how long ago the results showed: the cues are that much nearer
      */
     finaleShown(cues, reduced, elapsedSec = 0) {
-      if (finaled || !cues) return;
+      // Show words during the last explosion's hold: the results first draw as the wall, in silence.
+      if (finaled || !cues || onWall) return;
       finaled = true;
       finaleOn = true;
       const notes = Array.isArray(cues.notes) ? cues.notes : [];

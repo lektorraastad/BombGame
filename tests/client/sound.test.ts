@@ -580,3 +580,19 @@ test("fizz and winTune play nothing already past", () => {
   s.winTune([{ hz: 523, sec: -0.1 }], [523, 784], -0.2);
   assert.deepEqual([...a.log], []);
 });
+
+test("results that arrive on the words step (Show words during the hold) never start the finale's sound", () => {
+  const { calls, sound } = countingSound();
+  const d = createSoundDriver(sound, () => 0);
+  d.view(classic([]));
+  d.view({ phase: "results", results: { step: "words" } });
+  calls.order.length = 0;
+  d.finaleShown(CUES, false);
+  d.finaleShown(CUES, true);
+  assert.deepEqual(calls.order, [], "no fizz, chime or tune over the wall");
+  d.view(classic([])); // the next game plays its finale as usual
+  d.view({ phase: "results", results: { step: "awards" } });
+  calls.order.length = 0;
+  d.finaleShown(CUES, false);
+  assert.deepEqual(calls.order, ["fizz", "chime", "chime", "winTune"]);
+});
