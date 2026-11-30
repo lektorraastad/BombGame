@@ -195,7 +195,14 @@ button:disabled { cursor: default; }
   padding: 8px 12px; border-radius: 10px; margin-bottom: 10px; text-align: center;
 }
 .top { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); margin-bottom: 12px; font-size: 18px; }
-.top .who { color: var(--names); font-family: var(--font-display); font-weight: 800; margin-right: auto; }
+/* The student's name, on one line: a long one gets smaller in steps (nameClass), then "…". */
+.top .who {
+  color: var(--names); font-family: var(--font-display); font-weight: 800; margin-right: auto;
+  min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.top .who.long-1 { font-size: 0.9em; }
+.top .who.long-2 { font-size: 0.8em; }
+.top .who.long-3 { font-size: 0.7em; }
 .top { align-items: center; }
 
 /* The Wordfire logo (logo.js). Its box is 481 x 94, so the width follows the height. */
@@ -231,11 +238,17 @@ main.lobby > .banner { grid-column: 1 / -1; }
   background: radial-gradient(ellipse 50% 50% at 50% 46%, var(--stage-light), transparent);
 }
 .you .avatar.big { width: clamp(96px, 21vh, 148px); height: clamp(96px, 21vh, 148px); }
+/* The name on one line, as on the seats: a long one gets smaller in steps (nameClass), then "…". */
 .you-plate {
-  font-family: var(--font-display); font-weight: 800; font-size: clamp(26px, 5.7vh, 40px); line-height: 1.05;
+  --plate-size: clamp(26px, 5.7vh, 40px);
+  font-family: var(--font-display); font-weight: 800; font-size: var(--plate-size); line-height: 1.05;
   background: var(--plate); color: var(--plate-ink); border-radius: 999px; padding: 0.1em 0.55em 0.17em; margin-top: 4px;
-  box-shadow: 0 3px 9px color-mix(in srgb, var(--stage) 60%, black); max-width: 100%; overflow-wrap: anywhere;
+  box-shadow: 0 3px 9px color-mix(in srgb, var(--stage) 60%, black); max-width: 100%;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.you-plate.long-1 { font-size: calc(var(--plate-size) * 0.9); }
+.you-plate.long-2 { font-size: calc(var(--plate-size) * 0.8); }
+.you-plate.long-3 { font-size: calc(var(--plate-size) * 0.7); }
 .you-word { font-size: clamp(19px, 3.9vh, 27px); margin-top: clamp(8px, 2vh, 14px); }
 .you-cap { color: var(--muted); font-size: clamp(13px, 2.3vh, 16px); margin: clamp(6px, 1.7vh, 12px) 0 0; }
 .gamepage main.lobby h1 { font-size: clamp(22px, 4.6vh, 32px); margin: clamp(14px, 4.3vh, 30px) 0 4px; }
@@ -423,11 +436,11 @@ main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main
 .circle.compact .seat.small > .away { grid-row: 4; }
 .circle.compact .seat.small > .typing { grid-row: 5; }
 .circle.compact .seat.small .answered { grid-column: 2 / 4; grid-row: 1; left: calc(50% + 0.35em); }
-/* And a little narrower still: a slimmer name label (it still fits "Mohammed" or "Christoffer" whole),
-   and the current seat no bigger than the rest (the turn ring, the arrow and "Ola's turn" below show
-   whose turn it is), so the typing under it clears the next seat. */
+/* And a little narrower still: a slimmer name label (a long name's smaller steps keep it about as
+   wide as "Christoffer"), and the current seat no bigger than the rest (the turn ring, the arrow and
+   "Ola's turn" below show whose turn it is), so the typing under it clears the next seat. */
 .arena .circle.compact:has(.seat.small) { --seat-size: max(10px, 3cqh); }
-.circle.compact .seat.small .name { max-width: 6.5em; padding-left: 0.2em; padding-right: 0.2em; }
+.circle.compact .seat.small .name { padding-left: 0.2em; padding-right: 0.2em; }
 .circle.compact .seat.small.on { font-size: calc(var(--seat-size) * 0.8); }
 .circle.compact .p-ask { font-size: 9cqw; }
 .circle.compact .p-prompt { font-size: 27cqw; }
@@ -494,13 +507,28 @@ main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main
 .circle .seat.small { font-size: calc(var(--seat-size) * 0.8); }
 .circle .seat .avatar { width: 1.9em; height: 1.9em; }
 /* The name on a smooth cream plate: fully rounded ends, no border, a soft shadow. */
-/* Never cut short: students find their seat by name. A long name wraps onto a second line at a
-   space; only a single word too long for the label (wider than "Mohammed" or "Christoffer") breaks. */
+/* Always one line: students find their seat by name. A long name gets smaller text in steps by its
+   length (render-circle.js's nameClass: 11 to 12, 13 to 14 and 15 to 16 characters), and only a name
+   that still does not fit is cut with "…". The step is on the name alone, not the seat, so the past
+   word under it keeps its size. 9em is the text alone (content-box, the padding is outside it): room
+   for 16 ordinary letters, such as "Kristian Johnsen" (about 8.8em in Rubik 800). */
 .circle .seat .name {
-  max-width: 7.1em; overflow-wrap: break-word; line-height: 1.05;
+  max-width: 9em; box-sizing: content-box; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.05;
   font-family: var(--font-display); font-weight: 800; background: var(--plate); color: var(--plate-ink);
   border-radius: 999px; padding: 0.08em 0.45em 0.12em; box-shadow: 0 0.08em 0.22em color-mix(in srgb, var(--stage) 60%, black);
 }
+.circle .seat .name.long-1 { font-size: 0.9em; }
+.circle .seat .name.long-2 { font-size: 0.8em; }
+.circle .seat .name.long-3 { font-size: 0.7em; }
+/* The projector's game (and finale) keeps the Ruling 12 minimums at 1920x1080: a long name is at least
+   32px up to 16 seats and at least 20px beyond (Roy's choice for big games). Each floor is also a
+   share of the seat's size (0.79 of the 40.8px names, 0.85 of the 23.8px two-ring names), whichever
+   is smaller: when the ⚙ overlay narrows the circle the floor shrinks with the names, so a long name
+   at a side seat still steps down and stays on the screen. The lobby and the laptops just take the
+   steps. */
+main:not(.p-lobby) :is(.p-ring, .p-finale) .circle:not(.compact) .seat .name.long-2 { font-size: max(0.8em, min(20px, 0.85em)); }
+main:not(.p-lobby) :is(.p-ring, .p-finale) .circle:not(.compact) .seat .name.long-3 { font-size: max(0.7em, min(20px, 0.85em)); }
+main:not(.p-lobby) :is(.p-ring, .p-finale) .circle:not(.compact):not(:has(> .seat:nth-child(17))) .seat .name.long-3 { font-size: max(0.7em, min(32px, 0.79em)); }
 .circle .seat .lives { font-size: 0.75em; color: var(--lives); letter-spacing: 0.05em; line-height: 1; white-space: nowrap; }
 .circle .seat .away { font-size: 0.65em; color: var(--muted); }
 /* Answered (Everyone at once): a ✓ badge on the emoji's corner, shape as well as colour. Placed in

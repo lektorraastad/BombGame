@@ -44,6 +44,18 @@ export function circleMoments(ui) {
   };
 }
 
+/**
+ * A name's class, by its length: names are 2 to 16 characters, and a long one gets smaller text in
+ * steps (style.css), so it stays on one line. Emoji count as one character. Used for the seats, the
+ * laptop's top-left name and the lobby's name plate.
+ * @param {string} nickname
+ * @returns {string}
+ */
+export function nameClass(nickname) {
+  const n = Array.from(typeof nickname === "string" ? nickname : "").length;
+  return n > 14 ? "name long-3" : n > 12 ? "name long-2" : n > 10 ? "name long-1" : "name";
+}
+
 /** @param {unknown} n */
 const hearts = (n) => "❤".repeat(Math.max(0, Math.min(Math.floor(Number(n)) || 0, 10)));
 
@@ -180,8 +192,8 @@ export function renderCircle(view, opts) {
       const answered = p.answered ? `<span class="answered" aria-label="answered">✓</span>` : "";
       const nameShakes = refused && !typingShown;
       const name = nameShakes && refusedMs !== null
-        ? `<span class="name shake" style="${late(refusedMs)}">${esc(p.nickname)}</span>`
-        : `<span class="name">${esc(p.nickname)}</span>`;
+        ? `<span class="${nameClass(p.nickname)} shake" style="${late(refusedMs)}">${esc(p.nickname)}</span>`
+        : `<span class="${nameClass(p.nickname)}">${esc(p.nickname)}</span>`;
       const under = word(view, p, spot, refused && typingShown ? refusedMs : null, land, opts.pastWords === "text");
       const sparked = opts.sparks instanceof Map ? spark(opts.sparks.get(p.id)) : "";
       return `<div class="${cls}" style="${style}">${avatarImg(p.avatar)}${sparked}${name}${lives}${away}${answered}${under}</div>`;

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { renderCircle, spotlightText, circleMoments } from "../../public/app/render-circle.js";
+import { renderCircle, spotlightText, circleMoments, nameClass } from "../../public/app/render-circle.js";
 import { seatPosition, screenAngle } from "../../public/app/circle-geometry.js";
 import { renderBomb, type BombState } from "../../public/app/bomb.js";
 import { avatarImg } from "../../public/app/avatars.js";
@@ -47,7 +47,7 @@ test("seat shows avatar, escaped 16-char name, hearts, matched last word", () =>
   assert.ok(!html.includes("<script>"));
   const [a] = seats(html);
   assert.ok(a.inner.includes(avatarImg(7)));
-  assert.ok(a.inner.includes(`<span class="name">${esc(name)}</span>`), "the whole name, escaped");
+  assert.ok(a.inner.includes(`<span class="name long-3">${esc(name)}</span>`), "the whole name, escaped");
   assert.ok(a.inner.includes(`<span class="lives">❤❤</span>`));
   assert.ok(a.inner.includes(`<span class="last-word">${matchedTiles("station", lastWord.prompt)}</span>`));
   assert.equal((a.inner.match(/tile matched/g) ?? []).length, 2);
@@ -161,17 +161,37 @@ test("style.css: the caret is steady; outside the bomb only the pops and the mom
   assert.deepEqual([...CSS.slice(0, moments).matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]).sort(), ["seat-pop", "you-pop"]);
 });
 
-test("style.css: seat names are never cut short", () => {
-  const rules = [...CSS.matchAll(/([^{}]*\.seat[^{}]*\.name[^{}]*)\{([^}]*)\}/g)].filter((m) => m[1].includes(".circle"));
-  assert.ok(rules.length > 0, "a .circle .seat .name rule");
-  for (const [, sel, body] of rules) {
-    assert.ok(!/text-overflow|overflow:\s*hidden|white-space:\s*nowrap/.test(body), sel);
-  }
-  const name = rules.find((m) => /\.circle \.seat \.name\s*$/.test(m[1].trim()) || m[1].trim() === ".circle .seat .name")!;
-  // break-word, not anywhere: a name wraps at its spaces, and only a single word too long for the
-  // label breaks. ("anywhere" lets the seat's grid squeeze a name and split words that would fit.)
-  assert.match(name[2], /overflow-wrap:\s*break-word/, "long single words break instead of spilling out");
-  assert.doesNotMatch(name[2], /anywhere|word-break:\s*break-all/);
+test("nameClass steps by length: 10 → name, 11 → long-1, 14 → long-2, 16 → long-3, and emoji count as one character", () => {
+  assert.equal(nameClass("Kristian J"), "name");
+  assert.equal(nameClass("Kristian Jo"), "name long-1");
+  assert.equal(nameClass("Kristian Joh"), "name long-1");
+  assert.equal(nameClass("Kristian Johns"), "name long-2");
+  assert.equal(nameClass("Kristian Johnse"), "name long-3");
+  assert.equal(nameClass("Kristian Johnsen"), "name long-3");
+  // An emoji is one character, not two UTF-16 units: 10 characters stay "name".
+  assert.equal(nameClass("Kristian 🙂"), "name");
+  assert.equal(nameClass("Ann"), "name");
+  assert.equal(nameClass(""), "name");
+});
+
+test("a seat's name carries its length class", () => {
+  const html = draw(classic([player("a", { nickname: "Kristian Johnsen" }), player("b", { nickname: "Ola" })], "b"));
+  assert.ok(html.includes('<span class="name long-3">Kristian Johnsen</span>'), html);
+  assert.ok(html.includes('<span class="name">Ola</span>'));
+  // The refused shake keeps it too.
+  const shaken = draw(classic([player("a", { nickname: "Kristian Johnsen" }), player("b")], "a"), { refused: { pid: "a", elapsedMs: 10 } });
+  assert.ok(shaken.includes('<span class="name long-3 shake" style="animation-delay:-10ms">Kristian Johnsen</span>'), shaken);
+});
+
+test("style.css: seat names stay on one line, shrink by length and are cut with … last", () => {
+  const rule = (sel: string) => CSS.match(new RegExp(`\\n${sel.replace(/[.()*:>-]/g, "\\$&")} \\{([^}]*)\\}`))?.[1] ?? "";
+  const name = rule(".circle .seat .name");
+  for (const v of [/white-space:\s*nowrap/, /overflow:\s*hidden/, /text-overflow:\s*ellipsis/, /max-width:\s*9em/]) assert.match(name, v);
+  assert.doesNotMatch(name, /overflow-wrap/);
+  assert.match(rule(".circle .seat .name.long-1"), /font-size:\s*0\.9em/);
+  assert.match(rule(".circle .seat .name.long-2"), /font-size:\s*0\.8em/);
+  assert.match(rule(".circle .seat .name.long-3"), /font-size:\s*0\.7em/);
+  assert.ok(!/A long name wraps/.test(CSS), "the old wrap rule's comment is gone");
 });
 
 test("style.css: tiles use the tile colours and Rubik 800; matched tiles are raised and spark", () => {

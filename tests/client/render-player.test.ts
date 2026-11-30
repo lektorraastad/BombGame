@@ -426,6 +426,24 @@ test("the top bar shows the small logo next to the name", () => {
   assert.ok(top.indexOf("logo-small") < top.indexOf("Mia"));
 });
 
+test("the top bar's name carries the name's length class, so a long name shrinks onto one line", () => {
+  const short = renderPlayer(view(), ui());
+  assert.ok(short.includes('<span class="who name">Mia</span>'), short);
+  const long = renderPlayer(view({}, { nickname: "Kristian Johnsen" }), ui());
+  assert.ok(long.includes('<span class="who name long-3">Kristian Johnsen</span>'), long);
+});
+
+test("style.css: the top bar's name and the lobby's plate stay on one line, shrink by length and are cut last", () => {
+  const rule = (sel: string) => CSS.match(new RegExp(`\\n${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`))?.[1] ?? "";
+  for (const sel of [".top .who", ".you-plate"]) {
+    for (const v of [/white-space:\s*nowrap/, /overflow:\s*hidden/, /text-overflow:\s*ellipsis/]) assert.match(rule(sel), v, sel);
+    assert.doesNotMatch(rule(sel), /overflow-wrap/, sel);
+    assert.match(rule(`${sel}.long-1`), /font-size:[^;]*0\.9(?!\d)/, sel);
+    assert.match(rule(`${sel}.long-2`), /font-size:[^;]*0\.8(?!\d)/, sel);
+    assert.match(rule(`${sel}.long-3`), /font-size:[^;]*0\.7(?!\d)/, sel);
+  }
+});
+
 // ---- the moments on a student screen ----
 
 test("the laptop's circle draws the same moments", () => {

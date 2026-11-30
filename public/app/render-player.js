@@ -5,7 +5,7 @@
 // screen shows only their own score.
 import { AVATARS, avatarImg, trophyImg } from "./avatars.js";
 import { esc } from "./escape.js";
-import { renderCircle, circleMoments } from "./render-circle.js";
+import { renderCircle, circleMoments, nameClass } from "./render-circle.js";
 import { onBomb } from "./render-projector.js";
 import { podium, winnersOf, renderSummaryCard } from "./render-results.js";
 import { tiles } from "./tiles.js";
@@ -190,7 +190,7 @@ export function wordTiles(value, caret) {
 export function renderPlayer(view, ui) {
   const banner = ui.status !== "open" && ui.status !== "connecting" ? `<div class="banner">Reconnecting...</div>` : "";
   const body = screen(view, ui);
-  return `${banner}<header class="top">${renderLogo("small")}<span class="who">${esc(view.me.nickname)}</span><span class="room">Room ${esc(view.code)}</span></header>${body}`;
+  return `${banner}<header class="top">${renderLogo("small")}<span class="who ${nameClass(view.me.nickname)}">${esc(view.me.nickname)}</span><span class="room">Room ${esc(view.code)}</span></header>${body}`;
 }
 
 /**
