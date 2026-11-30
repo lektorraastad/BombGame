@@ -43,6 +43,19 @@ export type Results = {
   step: "awards" | "words";
 };
 
+/** The lobby's setup, for the corner controls on the projector. Settings only, no player data. */
+export type LobbySetup = {
+  mode: string;
+  preset: string;
+  band: string;
+  startLives: number;
+  timerStyle: string;
+  fuseMin: number;
+  fuseMax: number;
+  turnTime: number;
+  roundTime: number;
+};
+
 export type ProjectorView = {
   code: string;
   phase: Phase;
@@ -59,6 +72,8 @@ export type ProjectorView = {
   examples?: string[];
   typing?: string;
   results?: Results;
+  /** Only in the lobby. */
+  setup?: LobbySetup;
 };
 
 export type PlayerView = ProjectorView & {
@@ -123,6 +138,15 @@ export function projectorView(room: Room): ProjectorView {
   if (room.settings.liveTyping === true && running(room) && typeof mode?.current === "string") {
     const text = room.typingOf(mode.current);
     if (text) view.typing = maskBlocked(text, (w) => room.checker.isBlocked(w));
+  }
+
+  if (room.phase === "lobby") {
+    const st = room.settings;
+    view.setup = {
+      mode: String(st.mode), preset: String(st.preset), band: String(st.band), startLives: Number(st.startLives),
+      timerStyle: String(st.timerStyle), fuseMin: Number(st.fuseMin), fuseMax: Number(st.fuseMax),
+      turnTime: Number(st.turnTime), roundTime: Number(st.roundTime),
+    };
   }
 
   if (room.phase === "results") view.results = results(room);

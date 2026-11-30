@@ -497,3 +497,41 @@ test("a tie of more than 8 keeps every id out of the shared results", () => {
   }
   assert.ok(playerView(room, ids[3])!.me.summary!.awards.includes("mostWords"));
 });
+
+function lobbyRoom() {
+  const { deps } = makeDeps(11);
+  const room = createRoom({ code: "ABCD", deps, checker: makeTestChecker(), bank: createPromptBank([ST]), blockedNames: fixtureBlocked });
+  assert.ok(room.join(TOKENS[0], "Player0").ok);
+  return room;
+}
+
+test("projector view: setup in the lobby with mode, preset and the setup's values; none while playing or on the results", () => {
+  const room = lobbyRoom();
+  room.updateSettings({ preset: "gentle" });
+  const s = projectorView(room).setup!;
+  assert.equal(s.mode, "classic");
+  assert.equal(s.preset, "gentle");
+  assert.equal(s.band, "easy");
+  assert.equal(s.startLives, 3);
+  assert.equal(s.fuseMin, 15);
+  assert.equal(s.fuseMax, 40);
+  assert.equal(s.turnTime, 18);
+  room.updateSettings({ mode: "everyone" });
+  const e = projectorView(room).setup!;
+  assert.equal(e.mode, "everyone");
+  assert.equal(e.roundTime, 25);
+  assert.equal(typeof s.timerStyle, "string");
+  room.updateSettings({ mode: "classic" });
+  assert.ok(room.join(TOKENS[1], "Player1").ok);
+  assert.deepEqual(room.start(), { ok: true });
+  assert.equal("setup" in projectorView(room), false, "none while playing");
+  const done = setup(2);
+  done.room.context().endGame([done.ids[0]]);
+  assert.equal(projectorView(done.room).phase, "results");
+  assert.equal("setup" in projectorView(done.room), false);
+});
+
+test("setup carries no score, token or player data", () => {
+  const s = projectorView(lobbyRoom()).setup!;
+  assert.deepEqual(Object.keys(s).sort(), ["band", "fuseMax", "fuseMin", "mode", "preset", "roundTime", "startLives", "timerStyle", "turnTime"]);
+});
