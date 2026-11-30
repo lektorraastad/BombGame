@@ -1,6 +1,6 @@
 # Batch 10: the polish before the first lesson (design)
 
-Status: **agreed with Roy in chat on 30 November 2026; this written version still needs Roy's approval** before the plan.
+Status: **approved by Roy, 30 November 2026.**
 
 Roy asked Gemini for a second opinion on the game and brought back eight suggestions with mockup pictures. Claude reviewed them against the code, and Roy and Claude agreed the changes below. Items marked **(Claude's call)** were stated to Roy without objection, or are details Claude filled in. Everything else Roy said or chose.
 
@@ -51,14 +51,13 @@ The combined peak is about 0.43 (measured on Gemini's file), with no clipping, a
 
 ### 4.2 Names on one line
 - A name never wraps: seats on the projector and the laptops, the lobby, and the name at the top left of a laptop.
-- A long name gets smaller text, in steps by its length (names are 2 to 16 characters), down to the Ruling 12 minimums at 1920×1080 (32 px with 16 or fewer seats, 24 px with 30). Only a name that still does not fit at the minimum is cut with "…".
-- **Big games (21 to 30 seats): open, Roy to choose.** Names there are already at the 24 px minimum, so there is no room to shrink; see "Open question" at the end of this section.
+- A long name gets smaller text, in steps by its length (names are 2 to 16 characters), down to the Ruling 12 minimums at 1920×1080 (32 px with 16 or fewer seats; with 21 to 30 seats see the next point). Only a name that still does not fit at the minimum is cut with "…".
+- **Big games (21 to 30 seats), Roy's choice (a):** names there are already at the 24 px minimum, so a long name may shrink a little further, to about 20 px at 1920×1080, before it is cut with "…".
 - The same steps apply on the laptops, in proportion (Claude's call: a long name may shrink to about 0.7 × its normal size with one ring before it is cut).
 - The finale's ring shows the same seats, so its names follow the same rule (Claude's call: otherwise a name would re-wrap the moment the results appear). The finale's layout and the award cards are still not touched; its e2e checks are run again.
 - The e2e check "names are never smaller than before" (6 seats at least 39.8 px, 15 seats at least 32.2 px, with "Kristian Johnsen") is loosened to the Ruling 12 minimums for long names; short names keep today's sizes.
 - A cut is a last resort and should be rare: the builder checks 16-character names such as "Kristian Johnsen" at 15, 20, 24 and 30 seats and reports to Roy which, if any, are cut.
 - The old rule in `style.css` ("never cut short … a long name wraps") is replaced by this one.
-- **Open question for Roy:** in games with 21 to 30 students, what happens to a long name: (a) it may go a little under 24 px (to about 20 px) before it is cut, (b) it is cut with "…" at 24 px, or (c) big games keep today's two lines.
 
 ### 4.3 Past words as plain text on the projector
 - **Tiles mean live:** the prompt on the bomb, the spotlight typing under it, typing under a seat in two-ring games, the flying word, and the example words under the bomb keep their tiles.

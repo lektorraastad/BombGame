@@ -1,6 +1,6 @@
 # Batch 9: the host screen (design)
 
-Status: **agreed with Roy in chat on 29–30 November 2026; this written version still needs Roy's approval** before the plan. Updated on 30 November 2026 with what Roy decided in a second chat (marked "30 Nov"): the bar's place and timing, the confirmed key, and the sound. It is built first, on the same branch as batch 10 (`2026-11-30-polish-design.md`), and both go to one deploy preview. Roy chose every item marked "Roy's choice" below from mockups. Items marked "Claude's call" were stated to Roy without objection, or are details left to the builder.
+Status: **approved by Roy, 30 November 2026** (agreed in chat on 29–30 November). Updated on 30 November 2026 with what Roy decided in a second chat (marked "30 Nov"): the bar's place and timing, the confirmed key, and the sound. It is built first, on the same branch as batch 10 (`2026-11-30-polish-design.md`), and both go to one deploy preview. Roy chose every item marked "Roy's choice" below from mockups. Items marked "Claude's call" were stated to Roy without objection, or are details left to the builder.
 
 Mockups: `2026-11-30-host-screen-mockups/` (pictures listed in section 9). Roy also saw them on a private page in the chat.
 
