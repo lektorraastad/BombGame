@@ -188,18 +188,34 @@ test("style.css: seat names stay on one line, shrink by length and are cut with 
   const name = rule(".circle .seat .name");
   for (const v of [/white-space:\s*nowrap/, /overflow:\s*hidden/, /text-overflow:\s*ellipsis/, /max-width:\s*9em/]) assert.match(name, v);
   assert.doesNotMatch(name, /overflow-wrap/);
-  assert.match(rule(".circle .seat .name.long-1"), /font-size:\s*0\.9em/);
-  assert.match(rule(".circle .seat .name.long-2"), /font-size:\s*0\.8em/);
-  assert.match(rule(".circle .seat .name.long-3"), /font-size:\s*0\.7em/);
+  // The size is the step (--nm), so the finale can start its shrink from it and hide it.
+  assert.match(name, /font-size:\s*var\(--nm, 1em\)/);
+  assert.match(rule(".circle .seat .name.long-1"), /--nm:\s*0\.9em/);
+  assert.match(rule(".circle .seat .name.long-2"), /--nm:\s*0\.8em/);
+  assert.match(rule(".circle .seat .name.long-3"), /--nm:\s*0\.7em/);
   assert.ok(!/A long name wraps/.test(CSS), "the old wrap rule's comment is gone");
+  // The finale's top three shrink their plate from the name's own step.
+  assert.match(rule(".finale .seat > .name"), /--fs:\s*var\(--nm, 1em\)/);
+});
+
+/** The floor rules for long names whose selector starts with `start`: selector and body. */
+const floors = (start: string) =>
+  [...CSS.matchAll(/\n(main[^{\n]*\.name\.long-[123]) \{([^}]*)\}/g)].map((m) => ({ sel: m[1], body: m[2] })).filter((r) => r.sel.startsWith(start));
+
+test("style.css: on the projector's game and finale a long name keeps 32px up to 16 seats and 20px beyond", () => {
+  const game = floors("main:not(.p-lobby) :is(.p-ring, .p-finale) .circle:not(.compact)");
+  const upTo16 = game.filter((r) => r.sel.includes(":not(:has(> .seat:nth-child(17)))"));
+  const beyond = game.filter((r) => !r.sel.includes("nth-child(17)"));
+  assert.ok(upTo16.length > 0 && upTo16.every((r) => /^\s*--nm: max\(0\.[78]em, min\(32px, [\d.]+em\)\); $/.test(r.body)), JSON.stringify(upTo16));
+  assert.ok(beyond.length > 0 && beyond.every((r) => /^\s*--nm: max\(0\.[789]em, min\(20px, [\d.]+em\)\); $/.test(r.body)), JSON.stringify(beyond));
 });
 
 test("style.css: in the projector's lobby a long name keeps the game's floors, 32px up to 16 seats and 20px beyond", () => {
-  const lobby = [...CSS.matchAll(/\n(main\.p-lobby [^{\n]*\.name\.long-[123]) \{([^}]*)\}/g)].map((m) => ({ sel: m[1], body: m[2] }));
+  const lobby = floors("main.p-lobby ");
   const upTo16 = lobby.filter((r) => r.sel.includes(":not(:has(> .seat:nth-child(17)))"));
   const beyond = lobby.filter((r) => !r.sel.includes("nth-child(17)"));
-  assert.ok(upTo16.length > 0 && upTo16.every((r) => /max\(0\.[78]em, min\(32px, [\d.]+em\)\)/.test(r.body)), JSON.stringify(upTo16));
-  assert.ok(beyond.length > 0 && beyond.every((r) => /max\(0\.[789]em, min\(20px, [\d.]+em\)\)/.test(r.body)), JSON.stringify(beyond));
+  assert.ok(upTo16.length > 0 && upTo16.every((r) => /^\s*--nm: max\(0\.[78]em, min\(32px, [\d.]+em\)\); $/.test(r.body)), JSON.stringify(upTo16));
+  assert.ok(beyond.length > 0 && beyond.every((r) => /^\s*--nm: max\(0\.[789]em, min\(20px, [\d.]+em\)\); $/.test(r.body)), JSON.stringify(beyond));
 });
 
 test("style.css: tiles use the tile colours and Rubik 800; matched tiles are raised and spark", () => {
