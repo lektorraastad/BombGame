@@ -75,7 +75,7 @@ ${top(view, ui)}${msg}${copyBox(view, ui)}
 }
 
 /**
- * The logo, the room, the phase tag and only the buttons that do something right now: nothing
+ * The logo (not in the overlay), the room, the phase tag and only the buttons that do something right now: nothing
  * is ever greyed out here.
  * @param {any} view @param {ControlUi} ui
  */
@@ -95,7 +95,9 @@ function top(view, ui) {
     if (wallWords(view).length) btns.push(`<button type="button" data-copy-words>${ui.copied ? "Copied" : "Copy words"}</button>`);
   }
   const tag = `<span class="ctl-phase">${PHASE_LABEL[view.phase] ?? ""}</span>`;
-  return `<header class="ctl-top">${renderLogo("small")}<span class="ctl-room">Room <strong>${esc(view.code)}</strong></span>${tag}<div class="ctl-buttons">${btns.join("")}</div></header>`;
+  // The overlay sits on the projector, which shows its own logo, under its own "Control" header.
+  const logo = ui.overlay ? "" : renderLogo("small");
+  return `<header class="ctl-top">${logo}<span class="ctl-room">Room <strong>${esc(view.code)}</strong></span>${tag}<div class="ctl-buttons">${btns.join("")}</div></header>`;
 }
 
 /** The wall's words: only strings. @param {any} view @returns {string[]} */

@@ -143,6 +143,15 @@ test("phase tags", () => {
   assert.ok(top.includes("Room <strong>ABCD</strong>"));
 });
 
+test("the overlay leaves the logo out: the projector shows its own", () => {
+  for (const phase of ["lobby", "playing"]) {
+    const overlay = renderControl(view({}, phase), ui({ overlay: true }));
+    assert.ok(!overlay.includes(`class="logo`), phase);
+    assert.ok(overlay.includes("Room <strong>ABCD</strong>"), `${phase}: the room still shows`);
+    assert.ok(renderControl(view({}, phase), ui()).includes(`class="logo logo-small"`), `${phase}: the window keeps it`);
+  }
+});
+
 test("only the buttons for now, never disabled", () => {
   const btn = (html: string, cmd: string) => html.match(new RegExp(`<button[^>]*data-cmd="${cmd}"[^>]*>([^<]*)<`));
   const cmds = (html: string) => [...html.matchAll(/<button[^>]*data-cmd="([^"]+)"/g)].map((m) => m[1]);
