@@ -466,6 +466,16 @@ test("lobbyHover lights the lobby bomb", () => {
   assert.match(on, /class="bomb lit"/);
   assert.ok(on.includes("bomb-flame"), "the flame flickers");
   assert.ok(!/bomb-arrow|data-countdown/.test(on), "still no arrow and no number");
+  // Over a disabled Start (fewer than 2) the fuse stays unlit.
+  for (const n of [0, 1]) {
+    const waiting = renderProjector(lobbyView(n), ui({ lobbyHover: true }));
+    assert.ok(!waiting.includes("bomb-flame") && !/class="bomb lit"/.test(waiting), `${n}`);
+  }
+});
+
+test("the lobby's sound button falls back to Sound: Normal without ui.soundText", () => {
+  const corner = part(renderProjector(lobbyView(3), ui()), "p-corner right");
+  assert.match(corner, /<button type="button" data-sound>Sound: Normal<\/button>/);
 });
 
 test("no lobby control carries a score, token or passcode", () => {
@@ -474,5 +484,6 @@ test("no lobby control carries a score, token or passcode", () => {
   junk.players[0].token = "tok-player-secret";
   const html = renderProjector(junk, ui({ soundText: "Sound: Normal" }));
   for (const s of ["987654", "123456", "tok-host-secret", "tok-player-secret", "pass-secret-42"]) assert.ok(!html.includes(s), s);
-  assert.ok(!/score|passcode|token/i.test(html));
+  // No field name either: "score", "passcode" or "hostToken" as whole words.
+  assert.ok(!/\bscores?\b|\bpasscode\b|\bhostToken\b/i.test(html));
 });

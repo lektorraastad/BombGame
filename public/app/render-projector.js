@@ -106,8 +106,8 @@ function lobby(view, ui) {
   const centre = ready
     ? `<div class="p-ask">CLICK TO</div><div class="p-prompt">${tiles("START", "start-tiles")}</div>`
     : `<div class="p-ask">WAITING FOR 2</div><div class="p-prompt">${tiles("START", "start-tiles waiting")}</div>`;
-  // The fuse lights while the mouse is over the bomb; otherwise it is unlit, with no arrow.
-  const bomb = { ...UNLIT, lit: ui.lobbyHover === true };
+  // The fuse lights while the mouse is over an enabled Start; otherwise it is unlit, with no arrow.
+  const bomb = { ...UNLIT, lit: ui.lobbyHover === true && ready };
   const setup = view.setup ?? {};
   const count = n ? `<strong>${n}</strong> joined` : "Waiting for players…";
   return `<main class="p-lobby">
@@ -116,7 +116,7 @@ ${renderLogo("large")}
 <div class="p-code">${tiles(String(view.code ?? ""))}</div>
 ${ring({ ...view, players }, ui, bomb, centre, { ready })}
 <div class="p-corner left">${segmented("Mode", "data-mode", MODES, setup.mode)}<div class="p-setup">${segmented("Setup", "data-preset", PRESETS, setup.preset)}<p class="p-setup-line">${esc(setupLine(view.setup))}</p></div></div>
-<div class="p-corner right">${locked}<div class="p-corner-row"><p class="p-count">${count}</p><button type="button" data-more>⚙ More settings</button><button type="button" data-sound>${esc(ui.soundText ?? "")}</button></div></div>
+<div class="p-corner right">${locked}<div class="p-corner-row"><p class="p-count">${count}</p><button type="button" data-more>⚙ More settings</button><button type="button" data-sound>${esc(ui.soundText ?? "Sound: Normal")}</button></div></div>
 <p class="p-credits top">${esc(`${ui.credits} · ${EMOJI_CREDIT}`)}</p>
 </main>`;
 }
