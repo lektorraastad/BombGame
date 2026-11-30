@@ -128,20 +128,101 @@ test("rename is an inline field, and names are escaped", () => {
   assert.ok(!html.includes("<img src=x") && html.includes("&lt;img src=x&gt;"));
 });
 
-test("game buttons follow the phase", () => {
+/** The markup outside the Settings fieldset, where nothing is ever greyed out. */
+const outsideSettings = (html: string) => html.replace(/<fieldset class="settings"[\s\S]*?<\/fieldset><\/form>/, "");
+const resultsView = (step: string, words = ["apple", "milk"]) => ({ ...view({}, "results"), results: { winners: [], awards: [], words, step }, words });
+
+test("phase tags", () => {
+  const tag = (html: string) => html.match(/<span class="ctl-phase">([^<]*)<\/span>/)?.[1];
+  assert.equal(tag(renderControl(view(), ui())), "Waiting to start");
+  assert.equal(tag(renderControl(view({}, "playing"), ui())), "Playing");
+  assert.equal(tag(renderControl(view({}, "paused"), ui())), "Paused");
+  assert.equal(tag(renderControl(resultsView("awards"), ui())), "Game over");
+  const top = renderControl(view(), ui()).match(/<header class="ctl-top">([\s\S]*?)<\/header>/)![1];
+  assert.ok(top.includes(`class="logo logo-small"`), "the small logo");
+  assert.ok(top.includes("Room <strong>ABCD</strong>"));
+});
+
+test("the overlay leaves the logo out: the projector shows its own", () => {
+  for (const phase of ["lobby", "playing"]) {
+    const overlay = renderControl(view({}, phase), ui({ overlay: true }));
+    assert.ok(!overlay.includes(`class="logo`), phase);
+    assert.ok(overlay.includes("Room <strong>ABCD</strong>"), `${phase}: the room still shows`);
+    assert.ok(renderControl(view({}, phase), ui()).includes(`class="logo logo-small"`), `${phase}: the window keeps it`);
+  }
+});
+
+test("only the buttons for now, never disabled", () => {
   const btn = (html: string, cmd: string) => html.match(new RegExp(`<button[^>]*data-cmd="${cmd}"[^>]*>([^<]*)<`));
-  const lobby = renderControl(view(), ui());
-  for (const cmd of ["start", "pause", "skip", "end", "playAgain", "lock"]) assert.ok(btn(lobby, cmd), cmd);
-  assert.ok(!btn(lobby, "start")![0].includes("disabled"));
-  assert.ok(btn(lobby, "skip")![0].includes("disabled"));
-  const paused = renderControl(view({}, "paused"), ui());
-  assert.equal(btn(paused, "resume")![1], "Resume");
-  assert.ok(btn(paused, "start")![0].includes("disabled"));
-  const results = renderControl(view({}, "results"), ui());
-  assert.ok(!btn(results, "playAgain")![0].includes("disabled"));
-  const locked = view();
-  locked.locked = true;
-  assert.equal(btn(renderControl(locked, ui()), "unlock")![1], "Unlock");
+  const cmds = (html: string) => [...html.matchAll(/<button[^>]*data-cmd="([^"]+)"/g)].map((m) => m[1]);
+  for (const overlay of [false, true]) {
+    const lobby = renderControl(view(), ui({ overlay }));
+    assert.deepEqual(cmds(lobby), ["start", "lock"]);
+    assert.ok(btn(lobby, "start")![1].endsWith("Start game") && btn(lobby, "start")![0].includes("spark"), "Start game in the spark colour");
+    assert.equal(btn(lobby, "lock")![1], "Lock room");
+    const playing = renderControl(view({}, "playing"), ui({ overlay }));
+    assert.deepEqual(cmds(playing), ["pause", "skip", "end", "lock"]);
+    assert.ok(btn(playing, "pause")![1].endsWith("Pause"));
+    assert.equal(btn(playing, "skip")![1], "Skip letters");
+    assert.equal(btn(playing, "end")![1], "End game");
+    const paused = renderControl(view({}, "paused"), ui({ overlay }));
+    assert.deepEqual(cmds(paused), ["resume", "skip", "end", "lock"]);
+    assert.ok(btn(paused, "resume")![1].endsWith("Resume"));
+    const results = renderControl(resultsView("awards"), ui({ overlay }));
+    assert.deepEqual(cmds(results), ["playAgain", "showWords"]);
+    assert.equal(btn(results, "playAgain")![1], "Play again");
+    assert.ok(/<button[^>]*data-copy-words[^>]*>Copy words</.test(results));
+    assert.deepEqual(cmds(renderControl(resultsView("words"), ui({ overlay }))), ["playAgain"], "no Show words on the wall");
+    for (const html of [lobby, playing, paused, results, renderControl(resultsView("words"), ui({ overlay }))]) {
+      assert.equal((outsideSettings(html).match(/disabled/g) ?? []).length, 0, "nothing greyed out");
+    }
+  }
+});
+
+test("Lock room becomes Unlock room when locked", () => {
+  for (const phase of ["lobby", "playing"]) {
+    const v = view({}, phase);
+    v.locked = true;
+    const html = renderControl(v, ui());
+    assert.ok(/<button[^>]*data-cmd="unlock"[^>]*>Unlock room</.test(html), phase);
+    assert.ok(!html.includes(`data-cmd="lock"`), phase);
+  }
+});
+
+test("End game arms: endArmed shows Really end?", () => {
+  for (const phase of ["playing", "paused"]) {
+    const armed = renderControl(view({}, phase), ui({ endArmed: true }));
+    const b = armed.match(/<button[^>]*data-cmd="end"[^>]*>([^<]*)</)!;
+    assert.equal(b[1], "Really end?");
+    assert.ok(b[0].includes("armed"));
+    assert.ok(!/<button[^>]*data-cmd="end"[^>]*armed/.test(renderControl(view({}, phase), ui())), "not armed by default");
+  }
+});
+
+test("two columns: settings before players in the markup", () => {
+  for (const phase of ["lobby", "playing"]) {
+    const html = renderControl(view({}, phase), ui());
+    const at = (s: string) => {
+      const i = html.indexOf(s);
+      assert.ok(i >= 0, `${phase}: ${s}`);
+      return i;
+    };
+    const order = [at(`<header class="ctl-top">`), at(`<div class="ctl-cols">`), at(`<div class="ctl-left">`), at(`<fieldset class="settings"`),
+      at(`<fieldset class="look">`), at(`<div class="ctl-right">`), at(`class="ctl-players"`)];
+    assert.deepEqual(order, [...order].sort((a, b) => a - b), phase);
+  }
+  const playing = renderControl({ ...view({}, "playing"), prompt: { text: "ri", type: "contains" } }, ui());
+  assert.ok(playing.indexOf(`class="ctl-status"`) > playing.indexOf(`<div class="ctl-right">`), "the prompt line is on the right");
+  assert.ok(playing.indexOf(`class="ctl-status"`) < playing.indexOf(`class="ctl-players"`), "above the players");
+});
+
+test("Rename and Kick buttons carry class row-action", () => {
+  const html = renderControl(view(), ui());
+  for (const action of ["rename", "kick"]) {
+    const tags = html.match(new RegExp(`<button[^>]*data-action="${action}"[^>]*>`, "g")) ?? [];
+    assert.equal(tags.length, 2, action);
+    for (const t of tags) assert.ok(/class="[^"]*\brow-action\b/.test(t), t);
+  }
 });
 
 test("theme picker sits outside the locked settings, in overlay mode too", () => {
@@ -172,7 +253,7 @@ test("each player row shows the player's emoji, in overlay mode too", () => {
 });
 
 /** The Settings fieldset's inner HTML. */
-const settingsSet = (html: string) => html.match(/<fieldset class="settings"[^>]*>([\s\S]*)<\/fieldset><\/form>/)![1];
+const settingsSet = (html: string) => html.match(/<fieldset class="settings"[^>]*>([\s\S]*?)<\/fieldset><\/form>/)![1];
 const presetBtn = (html: string, id: string) => html.match(new RegExp(`<button[^>]*data-preset="${id}"[^>]*>([^<]*)</button>`));
 
 test("settings: Mode, the setup buttons, Using, the warnings, then More settings holding the rest", () => {
@@ -232,7 +313,7 @@ test("More settings is folded unless the page says it is open, in overlay mode t
   }
 });
 
-test("the control panel shows Show words, disabled on the words step, and Copy words", () => {
+test("the control panel shows Show words, left out on the words step, and Copy words", () => {
   const btn = (html: string, cmd: string) => html.match(new RegExp(`<button[^>]*data-cmd="${cmd}"[^>]*>([^<]*)<`));
   const copy = (html: string) => html.match(/<button[^>]*data-copy-words[^>]*>([^<]*)</);
   const fallback = (html: string) => html.match(/<textarea[^>]*data-copy-fallback[^>]*>([^<]*)<\/textarea>/);
@@ -248,12 +329,12 @@ test("the control panel shows Show words, disabled on the words step, and Copy w
     assert.equal(box[1], "apple\nmilk");
   }
   const wall = renderControl(results("words"), ui());
-  assert.ok(btn(wall, "showWords")![0].includes("disabled"));
+  assert.ok(!btn(wall, "showWords"), "no Show words on the wall");
   assert.ok(!copy(wall)![0].includes("disabled"), "Copy words works on the wall too");
   assert.equal(copy(renderControl(results("words"), ui({ copied: true })))![1], "Copied");
   const shown = fallback(renderControl(results("words"), ui({ copyFallback: true })));
   assert.ok(shown && !shown[0].includes("hidden"), "the box shows when the clipboard refuses");
-  assert.ok(copy(renderControl(results("words", []), ui()))![0].includes("disabled"), "nothing to copy");
+  assert.ok(!copy(renderControl(results("words", []), ui())), "nothing to copy: no Copy words");
   for (const phase of ["lobby", "playing", "paused"]) {
     const html = renderControl(view({}, phase), ui());
     assert.ok(!btn(html, "showWords") && !copy(html) && !fallback(html), phase);

@@ -3,14 +3,46 @@
 import { createConnection } from "./net.js";
 import { reasonText } from "./render-player.js";
 import { mountPanel } from "./panel-page.js";
+import { BOMB_CSS } from "./bomb.js";
+import { renderLogo } from "./logo.js";
+import { cleanCode, codeSlots, joinExample } from "./join-form.js";
+import { safeStore, readHostKey, saveHostKey, forgetHostKey } from "./host-memory.js";
 
 const HOST_TOKEN = "bomb.hostToken";
 const HOST_CODE = "bomb.hostCode";
+/** The browser's storage, safe even when it is blocked. */
+const store = safeStore(() => localStorage);
 
 /** @param {string} id */
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const codeBox = /** @type {HTMLInputElement} */ ($("code"));
 const passBox = /** @type {HTMLInputElement} */ ($("passcode"));
+const rememberBox = /** @type {HTMLInputElement} */ ($("remember"));
+
+// The bomb's styles, once, before the sign-in card's example bomb is drawn.
+{
+  const style = document.createElement("style");
+  style.textContent = BOMB_CSS;
+  document.head.append(style);
+}
+
+// The sign-in card is the host page's: the join page's look, with the passcode or a remembered device.
+$("joinlogo").innerHTML = renderLogo("large");
+$("joinbomb").innerHTML = joinExample();
+
+/** Shows the card's state for this device: the passcode box, or "Welcome back" when it is remembered. */
+function showSignIn() {
+  const remembered = readHostKey(store) !== null;
+  $("signin-first").hidden = remembered;
+  $("signin-back").hidden = !remembered;
+  $("join-link").hidden = remembered;
+  $("forget-link").hidden = !remembered;
+}
+
+/** Draws the room code's four slots under the see-through code box. */
+function paintCode() {
+  $("code-slots").innerHTML = codeSlots(codeBox.value, document.activeElement === codeBox);
+}
 
 /** A token kept in sessionStorage for this tab. Never shown and never put in a URL. */
 function tabToken() {
@@ -21,9 +53,6 @@ function tabToken() {
   }
   return t;
 }
-
-/** @param {string} s */
-const cleanCode = (s) => s.replace(/[^A-Za-z]/g, "").slice(0, 4).toUpperCase();
 
 /** @type {ReturnType<typeof createConnection> | null} */ let conn = null;
 let inRoom = false;
@@ -37,10 +66,12 @@ function showStart(text) {
   $("start").hidden = false;
   $("panel").hidden = true;
   $("netstatus").hidden = true;
+  showSignIn();
   $("controlerror").textContent = text;
+  /** @type {HTMLButtonElement} */ ($("controlbtn")).disabled = false;
 }
 
-/** @param {string} code @param {{ passcode: string } | { hostToken: string }} secret */
+/** @param {string} code @param {{ passcode: string, remember: boolean } | { hostKey: string } | { hostToken: string }} secret */
 function connect(code, secret) {
   conn?.close();
   $("controlerror").textContent = "Connecting…";
@@ -60,6 +91,7 @@ function connect(code, secret) {
 /** @param {any} msg @param {string} code */
 function onMessage(msg, code) {
   if (msg.t === "welcome") {
+    if (typeof msg.hostKey === "string" && msg.hostKey) saveHostKey(store, msg.hostKey);
     if (msg.hostToken) {
       sessionStorage.setItem(HOST_TOKEN, msg.hostToken);
       sessionStorage.setItem(HOST_CODE, code);
@@ -81,6 +113,8 @@ function onMessage(msg, code) {
       sessionStorage.removeItem(HOST_TOKEN);
       sessionStorage.removeItem(HOST_CODE);
     }
+    // A key from another passcode, or older than a year: this device signs in again.
+    if (msg.reason === "bad-host-key") forgetHostKey(store);
     showStart(msg.reason === "not-host" ? "Type the host passcode" : reasonText(msg.reason));
   }
 }
@@ -98,15 +132,27 @@ function onStatus(s) {
 }
 
 codeBox.addEventListener("input", () => {
-  codeBox.value = cleanCode(codeBox.value);
+  const clean = cleanCode(codeBox.value);
+  if (clean !== codeBox.value) codeBox.value = clean;
+  paintCode();
 });
+for (const type of ["focus", "blur"]) codeBox.addEventListener(type, paintCode);
 
 $("controlform").addEventListener("submit", (ev) => {
   ev.preventDefault();
   const code = cleanCode(codeBox.value);
   if (code.length !== 4) return void ($("controlerror").textContent = "The room code has 4 letters");
-  if (!passBox.value) return;
-  connect(code, { passcode: passBox.value });
+  const hostKey = readHostKey(store);
+  if (!hostKey && !passBox.value) return void ($("controlerror").textContent = "Type the host passcode");
+  /** @type {HTMLButtonElement} */ ($("controlbtn")).disabled = true;
+  connect(code, hostKey ? { hostKey } : { passcode: passBox.value, remember: rememberBox.checked });
+});
+
+$("forget-link").addEventListener("click", (ev) => {
+  ev.preventDefault();
+  forgetHostKey(store);
+  showSignIn();
+  $("controlerror").textContent = "";
 });
 
 // Opened from the projector (or refreshed): use the host token when it belongs to this room.
@@ -118,3 +164,6 @@ $("controlform").addEventListener("submit", (ev) => {
   codeBox.value = code;
   if (code && hostToken && storedCode === code) connect(code, { hostToken });
 }
+
+showSignIn();
+paintCode();

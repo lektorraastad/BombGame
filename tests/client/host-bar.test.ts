@@ -1,0 +1,81 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { barShown, setupLine, renderHostBar, HIDE_MS, END_CONFIRM_MS } from "../../public/app/host-bar.js";
+
+const setup = (over: Record<string, unknown> = {}): any => ({ mode: "classic", preset: "gentle", band: "easy", startLives: 3, timerStyle: "hidden", fuseMin: 15, fuseMax: 40, turnTime: 0, roundTime: 0, ...over });
+const base = { now: 10000, movedAt: 10000, hovered: false, focused: false, paused: false };
+
+test("constants", () => {
+  assert.equal(HIDE_MS, 2000);
+  assert.equal(END_CONFIRM_MS, 3000);
+});
+
+test("barShown: shown for 1999 ms after a move, hidden at 2000 ms, always while hovered, focused or paused", () => {
+  assert.equal(barShown({ ...base, now: 11999 }), true);
+  assert.equal(barShown({ ...base, now: 12000 }), false);
+  assert.equal(barShown({ ...base, now: 99999, hovered: true }), true);
+  assert.equal(barShown({ ...base, now: 99999, focused: true }), true);
+  assert.equal(barShown({ ...base, now: 99999, paused: true }), true);
+});
+
+test("setupLine", () => {
+  assert.equal(setupLine(setup()), "Mostly easy letters · 3 lives · 15–40 s");
+  assert.equal(setupLine(setup({ preset: "normal", band: "normal", startLives: 2, timerStyle: "visible", turnTime: 12 })), "Mixed letters · 2 lives · 12 s turns");
+  assert.equal(setupLine(setup({ mode: "everyone", preset: "fast", band: "normal", startLives: 2, timerStyle: "visible", roundTime: 10 })), "Mixed letters · 2 lives · 10 s rounds");
+  assert.equal(setupLine(setup({ preset: "custom" })), "Custom settings");
+  assert.equal(setupLine(setup({ startLives: 1 })), "Mostly easy letters · 1 life · 15–40 s");
+  assert.equal(setupLine(setup({ band: "hard" })).startsWith("Hard letters"), true);
+  assert.equal(setupLine(setup({ band: "rising" })).startsWith("Letters that get harder"), true);
+  assert.equal(setupLine(undefined), "");
+});
+
+const view = (phase: string, extra: Record<string, unknown> = {}): any => ({
+  phase, paused: phase === "paused", players: [{ id: "a", nickname: "Mia", score: 987, ghostPoints: 987 }], ...extra,
+});
+const ui = { endArmed: false, soundText: "Sound: on" };
+const order = (html: string, labels: string[]) => labels.map((l) => html.indexOf(l));
+
+test("renderHostBar while playing", () => {
+  const html = renderHostBar(view("playing"), ui);
+  assert.match(html, /<div class="host-bar" role="toolbar" aria-label="Game controls">/);
+  const at = order(html, ["Pause", "Skip letters", "End game", "More settings", "Sound: on"]);
+  assert.ok(at.every((n, i) => n >= 0 && (i === 0 || n > at[i - 1])), String(at));
+  assert.match(html, /data-cmd="pause"/);
+  assert.match(html, /data-cmd="skip"/);
+  assert.match(html, /data-cmd="end"/);
+  assert.match(html, /data-more/);
+  assert.match(html, /data-sound/);
+  assert.doesNotMatch(html, /987/);
+});
+
+test("renderHostBar while paused shows Resume in Pause's place", () => {
+  const html = renderHostBar(view("paused"), ui);
+  assert.match(html, /data-cmd="resume"/);
+  assert.doesNotMatch(html, /data-cmd="pause"/);
+  assert.ok(html.indexOf("Resume") < html.indexOf("Skip letters"));
+});
+
+test("an armed End button reads Really end? and has class armed", () => {
+  const html = renderHostBar(view("playing"), { ...ui, endArmed: true });
+  assert.match(html, /class="[^"]*armed[^"]*"[^>]*data-cmd="end"|data-cmd="end"[^>]*class="[^"]*armed/);
+  assert.match(html, /Really end\?/);
+  assert.doesNotMatch(renderHostBar(view("playing"), ui), /armed/);
+});
+
+test("renderHostBar on the results", () => {
+  const html = renderHostBar(view("results", { results: { step: "awards" } }), ui);
+  assert.match(html, /class="host-bar top"/);
+  const at = order(html, ["Play again", "Show words", "More settings", "Sound: on"]);
+  assert.ok(at.every((n, i) => n >= 0 && (i === 0 || n > at[i - 1])), String(at));
+  assert.match(html, /data-cmd="playAgain"/);
+  assert.match(html, /data-cmd="showWords"/);
+  assert.doesNotMatch(html, /987/);
+  const words = renderHostBar(view("results", { results: { step: "words" } }), ui);
+  assert.doesNotMatch(words, /Show words/);
+  assert.match(words, /Play again/);
+});
+
+test("renderHostBar is empty in the lobby and escapes the sound text", () => {
+  assert.equal(renderHostBar(view("lobby"), ui), "");
+  assert.doesNotMatch(renderHostBar(view("playing"), { ...ui, soundText: "<b>x</b>" }), /<b>/);
+});

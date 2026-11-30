@@ -43,6 +43,19 @@ export type Results = {
   step: "awards" | "words";
 };
 
+/** The lobby's setup, for the corner controls on the projector. Settings only, no player data. */
+export type LobbySetup = {
+  mode: string;
+  preset: string;
+  band: string;
+  startLives: number;
+  timerStyle: string;
+  fuseMin: number;
+  fuseMax: number;
+  turnTime: number;
+  roundTime: number;
+};
+
 export type ProjectorView = {
   code: string;
   phase: Phase;
@@ -57,8 +70,12 @@ export type ProjectorView = {
   /** Milliseconds left on a visible bomb; frozen while paused. Absent for a hidden fuse. */
   bombRemainingMs?: number;
   examples?: string[];
+  /** The prompt the examples answer; present exactly when examples is. */
+  examplesPrompt?: { text: string; type: string };
   typing?: string;
   results?: Results;
+  /** Only in the lobby. */
+  setup?: LobbySetup;
 };
 
 export type PlayerView = ProjectorView & {
@@ -117,12 +134,26 @@ export function projectorView(room: Room): ProjectorView {
   };
 
   if (running(room) && room.bombVisible()) view.bombRemainingMs = room.bombRemaining();
-  if (room.phase !== "lobby" && room.examples.length > 0) view.examples = [...room.examples];
+  if (room.phase !== "lobby" && room.examples.length > 0) {
+    view.examples = [...room.examples];
+    if (room.examplesPrompt) view.examplesPrompt = { ...room.examplesPrompt };
+  }
 
   // Live typing: only the one player who is on (the mode's `current`), only while a game runs.
   if (room.settings.liveTyping === true && running(room) && typeof mode?.current === "string") {
     const text = room.typingOf(mode.current);
     if (text) view.typing = maskBlocked(text, (w) => room.checker.isBlocked(w));
+  }
+
+  if (room.phase === "lobby") {
+    const st = room.settings;
+    // A setting the current mode doesn't declare reads as 0, never NaN.
+    const num = (key: string) => (Number.isFinite(Number(st[key])) ? Number(st[key]) : 0);
+    view.setup = {
+      mode: String(st.mode), preset: String(st.preset), band: String(st.band), startLives: num("startLives"),
+      timerStyle: String(st.timerStyle), fuseMin: num("fuseMin"), fuseMax: num("fuseMax"),
+      turnTime: num("turnTime"), roundTime: num("roundTime"),
+    };
   }
 
   if (room.phase === "results") view.results = results(room);

@@ -1,5 +1,5 @@
-// DOM wiring for the host screen: create a room, then show the projector full screen, with the
-// control panel as an overlay on demand and a button to open it in its own window.
+// DOM wiring for the host screen: sign in and create a room, then show the projector full screen,
+// with the host bar during and after a game and the control panel as an overlay on demand.
 import { createConnection } from "./net.js";
 import { createCountdown, URGENT_MS } from "./countdown.js";
 import { createSound, createSoundDriver, nextLevel, readLevel } from "./sound.js";
@@ -11,9 +11,15 @@ import { themeOf } from "./theme.js";
 import { BOMB_CSS } from "./bomb.js";
 import { createMotion } from "./motion.js";
 import { finaleCues } from "./finale.js";
+import { renderLogo } from "./logo.js";
+import { cleanCode, codeSlots, joinExample } from "./join-form.js";
+import { safeStore, readHostKey, saveHostKey, forgetHostKey, readChoices, rememberChoices, choicesMessage } from "./host-memory.js";
+import { renderHostBar, barShown, END_CONFIRM_MS } from "./host-bar.js";
 
 const HOST_TOKEN = "bomb.hostToken";
 const HOST_CODE = "bomb.hostCode";
+/** The browser's storage, safe even when it is blocked. */
+const store = safeStore(() => localStorage);
 
 /** @param {string} id */
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -43,6 +49,14 @@ function createErrorText(reason) {
   return reasonText(reason);
 }
 
+// The bomb's styles, once, before anything draws a bomb (the sign-in page's example is the first).
+// They live in bomb.js so a new bomb design is one file.
+{
+  const style = document.createElement("style");
+  style.textContent = BOMB_CSS;
+  document.head.append(style);
+}
+
 /** @type {ReturnType<typeof createConnection> | null} */ let conn = null;
 /** @type {any} */ let view = null;
 let code = "";
@@ -52,17 +66,60 @@ const motion = createMotion(() => Date.now());
 const sound = createSound(() => new (window.AudioContext ?? /** @type {any} */ (window).webkitAudioContext)());
 const sounds = createSoundDriver(sound, () => Date.now());
 
+// ---- the sign-in card: the join page's look, with the passcode or a remembered computer ----
+
+$("joinlogo").innerHTML = renderLogo("large");
+$("joinbomb").innerHTML = joinExample();
+
+const passBox = /** @type {HTMLInputElement} */ ($("passcode"));
+const rememberBox = /** @type {HTMLInputElement} */ ($("remember"));
+const rejoinCode = /** @type {HTMLInputElement} */ ($("rejoincode"));
+const rejoinPass = /** @type {HTMLInputElement} */ ($("rejoinpass"));
+/** The reconnect form's own Remember me: Create a room's box is hidden while this form is open. */
+const rejoinRemember = /** @type {HTMLInputElement} */ ($("rejoinremember"));
+
 /** Which start-page form sent the last hello, so its error shows under it. @type {"create" | "rejoin"} */
 let startForm = "create";
+/** Whether the last welcome came from Create a room: then the first lobby view gets the remembered choices. */
+let fromCreate = false;
+
+/** Shows the card's state for this computer: the passcode box, or "Welcome back" when it is remembered. */
+function showSignIn() {
+  const remembered = readHostKey(store) !== null;
+  $("signin-first").hidden = remembered;
+  $("signin-back").hidden = !remembered;
+  $("rejoinpass-row").hidden = remembered;
+  $("join-link").hidden = remembered;
+  $("forget-link").hidden = !remembered;
+}
+
+/** Opens or closes the reconnect form in the card, in place of Create a room. @param {boolean} open */
+function showRejoin(open) {
+  $("createform").hidden = open;
+  $("rejoinform").hidden = !open;
+  $("reconnect-link").textContent = open ? "Back to Create a room" : "Reconnect to a running room";
+  if (open) rejoinCode.focus();
+  paintCode();
+}
+
+/** Draws the room code's four slots under the see-through code box. */
+function paintCode() {
+  $("rejoin-slots").innerHTML = codeSlots(rejoinCode.value, document.activeElement === rejoinCode);
+}
 
 /** @param {string} text */
 function showStart(text) {
   hosting = false;
+  view = null;
   closeOverlay();
+  document.documentElement.dataset.theme = "workshop";
+  document.body.classList.remove("bar-shown");
+  $("hostbar").innerHTML = "";
+  barHtml = "";
   $("start").hidden = false;
   $("projector").hidden = true;
-  $("toolbar").hidden = true;
   $("netstatus").hidden = true;
+  showSignIn();
   $("createerror").textContent = startForm === "create" ? text : "";
   $("rejoinerror").textContent = startForm === "rejoin" ? text : "";
   /** @type {HTMLButtonElement} */ ($("createbtn")).disabled = false;
@@ -84,62 +141,121 @@ function connect(hello) {
   conn.setHello(hello);
 }
 
+/**
+ * How this computer proves it may host: its remembered key, or the passcode typed (and whether to
+ * remember the computer, from the tick box beside it). Null when the passcode box is empty.
+ * @param {string} passcode
+ * @param {boolean} remember
+ */
+function credentials(passcode, remember) {
+  const hostKey = readHostKey(store);
+  if (hostKey) return { hostKey };
+  if (!passcode) return null;
+  return { passcode, remember };
+}
+
 $("createform").addEventListener("submit", (ev) => {
   ev.preventDefault();
-  const passcode = /** @type {HTMLInputElement} */ ($("passcode")).value;
-  if (!passcode) return;
   startForm = "create";
+  const cred = credentials(passBox.value, rememberBox.checked);
+  if (!cred) return void ($("createerror").textContent = "Type the host passcode");
   $("createerror").textContent = "Connecting…";
   /** @type {HTMLButtonElement} */ ($("createbtn")).disabled = true;
-  connect({ t: "create", passcode, token: tabToken("bomb.token") });
+  fromCreate = true;
+  connect({ t: "create", token: tabToken("bomb.token"), ...cred });
 });
 
-// A projector tab that was closed or crashed: reattach to the running room with its code and the passcode.
-const rejoinCode = /** @type {HTMLInputElement} */ ($("rejoincode"));
+// A projector tab that was closed or crashed: reattach to the running room with its code and the
+// passcode (or the remembered key).
 rejoinCode.addEventListener("input", () => {
-  rejoinCode.value = rejoinCode.value.replace(/[^A-Za-z]/g, "").toUpperCase();
+  const clean = cleanCode(rejoinCode.value);
+  if (clean !== rejoinCode.value) rejoinCode.value = clean;
+  paintCode();
 });
+for (const type of ["focus", "blur"]) rejoinCode.addEventListener(type, paintCode);
 $("rejoinform").addEventListener("submit", (ev) => {
   ev.preventDefault();
-  const roomCode = rejoinCode.value.trim().toUpperCase();
-  const passcode = /** @type {HTMLInputElement} */ ($("rejoinpass")).value;
   startForm = "rejoin";
+  const roomCode = cleanCode(rejoinCode.value);
   if (roomCode.length !== 4) return void ($("rejoinerror").textContent = "The room code has 4 letters");
-  if (!passcode) return;
+  const cred = credentials(rejoinPass.value, rejoinRemember.checked);
+  if (!cred) return void ($("rejoinerror").textContent = "Type the host passcode");
   $("rejoinerror").textContent = "Connecting…";
   /** @type {HTMLButtonElement} */ ($("rejoinbtn")).disabled = true;
-  connect({ t: "host", code: roomCode, token: tabToken("bomb.token"), passcode });
+  fromCreate = false;
+  connect({ t: "host", code: roomCode, token: tabToken("bomb.token"), ...cred });
+});
+
+$("reconnect-link").addEventListener("click", (ev) => {
+  ev.preventDefault();
+  showRejoin($("rejoinform").hidden);
+});
+$("forget-link").addEventListener("click", (ev) => {
+  ev.preventDefault();
+  forgetHostKey(store);
+  showSignIn();
+  $("createerror").textContent = "";
+  $("rejoinerror").textContent = "";
 });
 
 /** @param {any} msg */
 function onMessage(msg) {
   if (msg.t === "welcome") {
     code = msg.code;
+    if (typeof msg.hostKey === "string" && msg.hostKey) saveHostKey(store, msg.hostKey);
     if (msg.hostToken) {
       sessionStorage.setItem(HOST_TOKEN, msg.hostToken);
       sessionStorage.setItem(HOST_CODE, msg.code);
     }
     // From now on a reconnect rejoins this room; it never creates another one.
     conn?.setHello({ t: "host", code, token: tabToken("bomb.token"), hostToken: sessionStorage.getItem(HOST_TOKEN) ?? "" });
-    /** @type {HTMLInputElement} */ ($("passcode")).value = "";
-    /** @type {HTMLInputElement} */ ($("rejoinpass")).value = "";
+    passBox.value = "";
+    rejoinPass.value = "";
     hosting = true;
     $("start").hidden = true;
     $("projector").hidden = false;
-    $("toolbar").hidden = false;
   } else if (msg.t === "view") {
     view = msg.view;
-    document.documentElement.dataset.theme = themeOf(view);
+    // A new room's first lobby view still has today's default theme while the remembered choices are
+    // on their way: the page takes the remembered theme at once, rather than flash Workshop first.
+    const sent = view.phase === "lobby" ? lobbyChoices(view) : null;
+    document.documentElement.dataset.theme = sent?.theme ?? themeOf(view);
     countdown.update(view);
     motion.view(view);
     sounds.view(view);
+    if (view.phase !== "playing" && view.phase !== "paused") disarmEnd();
     draw();
   } else if (msg.t === "error") {
+    // While hosting, only a closed room ends the page; anything else (such as "already-running")
+    // changes nothing.
     if (hosting && msg.reason !== "no-room" && msg.reason !== "not-host") return;
     forgetRoom();
+    if (msg.reason === "bad-host-key") {
+      // A key from another passcode, or older than a year: this computer signs in again.
+      forgetHostKey(store);
+      return showStart(reasonText(msg.reason));
+    }
     if (!hosting && startForm === "rejoin" && msg.reason === "no-room") return showStart("No running room has that code. Check the code, or create a new room.");
     showStart(hosting || msg.reason === "no-room" ? "That room has closed. Create a new one." : createErrorText(msg.reason));
   }
+}
+
+/**
+ * The remembered mode, setup and theme: a new room gets them with its first lobby view (only after
+ * Create a room, never after a reconnect or refresh), and every lobby view keeps them up to date.
+ * Returns the choices it sent to the room, or null.
+ * @param {any} v
+ */
+function lobbyChoices(v) {
+  if (fromCreate) {
+    fromCreate = false;
+    const choices = readChoices(store);
+    const msg = choicesMessage(choices);
+    // The room still has today's defaults: they are not stored over the choices being sent.
+    if (msg && conn?.send(msg)) return choices;
+  }
+  if (v.setup) rememberChoices(store, v.setup, themeOf(v));
+  return null;
 }
 
 /** @param {string} s */
@@ -159,6 +275,29 @@ let ringAspect = 1;
 /** Whether the results were already on screen at the last draw: the finale's sound starts once as they appear. */
 let resultsDrawn = false;
 
+/** The mouse is over the lobby's bomb (the Start button), or it has the focus: its fuse lights. */
+let lobbyHover = false;
+let pointerOnBomb = false;
+let focusOnBomb = false;
+
+/** A draw is replacing the projector: the focus events that causes are not the host's. */
+let painting = false;
+
+/**
+ * Where the focus is among the projector's buttons (Start and the lobby corners), as a selector, so a
+ * draw can give it back to the new button: otherwise each redraw drops the keyboard focus to the page.
+ */
+function focusedButton() {
+  const act = document.activeElement;
+  if (!(act instanceof HTMLElement) || !$("projector").contains(act)) return null;
+  for (const attr of ["data-mode", "data-preset"]) {
+    const v = act.getAttribute(attr);
+    if (v !== null) return `[${attr}="${CSS.escape(v)}"]`;
+  }
+  for (const attr of ["data-start", "data-more", "data-sound"]) if (act.hasAttribute(attr)) return `[${attr}]`;
+  return null;
+}
+
 function draw(again = true) {
   if (!view || !hosting) return;
   // For a moment after the last explosion the circle stays up (motion.heldView), then the results show.
@@ -170,11 +309,27 @@ function draw(again = true) {
     word: motion.word(), refused: motion.refused(), hearts: motion.hearts(), sparks: motion.sparks(), win: motion.win(),
     finale: motion.finale(),
     examples: motion.examplesShown(shown) ? shown.examples : null,
+    examplesPrompt: motion.examplesShown(shown) ? shown.examplesPrompt ?? null : null,
+    lobbyHover, soundText: SOUND_TEXT[soundLevel],
   };
   /** @param {number | undefined} maxWords */
   const paint = (maxWords) => void ($("projector").innerHTML = renderProjector(shown, { ...ui, maxWords }));
-  paint(wallFit.maxWords);
-  if (shown.phase === "results" && shown.results?.step === "words") fitWall(paint, Array.isArray(shown.results.words) ? shown.results.words : []);
+  const keep = focusedButton();
+  // A keyboard focus is shown on the new button too (its ring); a clicked button's is not.
+  const keepRing = keep !== null && document.activeElement?.matches(":focus-visible") === true;
+  const wasPainting = painting;
+  painting = true;
+  try {
+    paint(wallFit.maxWords);
+    if (shown.phase === "results" && shown.results?.step === "words") fitWall(paint, Array.isArray(shown.results.words) ? shown.results.words : []);
+    if (keep) /** @type {HTMLElement | null} */ ($("projector").querySelector(keep))?.focus(/** @type {any} */ ({ focusVisible: keepRing }));
+  } finally {
+    painting = wasPainting;
+  }
+  // The Start button may be gone or greyed now (a student left): then the focus is not on it any more.
+  focusOnBomb = keep === "[data-start]" && onBomb(document.activeElement);
+  lobbyHover = pointerOnBomb || focusOnBomb;
+  drawBar(shown);
   // A new screen or window size can change the oval's shape: then draw once more with the real one.
   const box = document.querySelector("#projector .circle")?.getBoundingClientRect();
   if (box && box.width > 0 && box.height > 0 && Math.abs(box.width / box.height - ringAspect) > 0.005) {
@@ -191,6 +346,140 @@ function draw(again = true) {
   }
   resultsDrawn = onResults;
 }
+
+// ---- the lobby: Start is the bomb; Mode, Setup, More settings and Sound in the corners ----
+
+/** @param {object} msg */
+const send = (msg) => conn?.send(msg) ?? false;
+
+$("projector").addEventListener("click", (ev) => {
+  const el = /** @type {HTMLElement} */ (ev.target).closest("button");
+  if (!el || !view) return;
+  if (el.matches("[data-start]")) {
+    if (el.matches(":disabled")) return;
+    if (view.setup) rememberChoices(store, view.setup, themeOf(view));
+    return void send({ t: "cmd", cmd: "start" });
+  }
+  const mode = el.dataset.mode;
+  if (mode) return void send({ t: "cmd", cmd: "settings", settings: { mode } });
+  const preset = el.dataset.preset;
+  if (preset) return void send({ t: "cmd", cmd: "settings", settings: { preset } });
+  if (el.hasAttribute("data-more")) return openOverlay();
+  if (el.hasAttribute("data-sound")) return cycleSound();
+});
+
+/** Redraws when the mouse or the focus moves on or off the bomb. */
+function updateLobbyHover() {
+  const on = pointerOnBomb || focusOnBomb;
+  if (on === lobbyHover) return;
+  lobbyHover = on;
+  draw();
+}
+/** @param {EventTarget | null} t */
+function onBomb(t) {
+  return t instanceof Element && t.closest(".bomb-start") !== null;
+}
+$("projector").addEventListener("pointerover", (ev) => {
+  pointerOnBomb = onBomb(ev.target);
+  updateLobbyHover();
+});
+$("projector").addEventListener("pointerout", (ev) => {
+  if (onBomb(ev.relatedTarget)) return;
+  pointerOnBomb = false;
+  updateLobbyHover();
+});
+// A draw replaces the focused button and gives the focus to the new one: those events are skipped.
+$("projector").addEventListener("focusin", (ev) => {
+  if (painting) return;
+  focusOnBomb = onBomb(ev.target);
+  updateLobbyHover();
+});
+$("projector").addEventListener("focusout", (ev) => {
+  if (painting) return;
+  focusOnBomb = onBomb(ev.relatedTarget);
+  updateLobbyHover();
+});
+
+// ---- the host bar: at the bottom during a game, at the top after it; it hides when the mouse rests ----
+
+/** When the mouse last moved (or a key or button was pressed) on this page. */
+let movedAt = Date.now();
+/** End game was clicked once: the next click ends it. */
+let endArmed = false;
+/** @type {any} */ let endTimer = null;
+
+function disarmEnd() {
+  if (endTimer !== null) clearTimeout(endTimer);
+  endTimer = null;
+  endArmed = false;
+}
+
+/** The bar's HTML as last rendered (not read back from the page, which spells it differently). */
+let barHtml = "";
+
+/**
+ * Fills the bar for this screen. Only a change replaces it, so a button is never swapped under the
+ * mouse or loses the focus; showing and hiding is only its class. @param {any} shown
+ */
+function drawBar(shown) {
+  const html = renderHostBar(shown, { endArmed, soundText: SOUND_TEXT[soundLevel] });
+  if (html !== barHtml) {
+    // A changed bar (Pause becomes Resume, End game asks "Really end?") keeps the focus in its place.
+    const buttons = () => Array.from($("hostbar").querySelectorAll("button"));
+    const at = buttons().indexOf(/** @type {any} */ (document.activeElement));
+    barHtml = html;
+    $("hostbar").innerHTML = html;
+    if (at >= 0) buttons()[at]?.focus();
+  }
+  showBar();
+}
+
+/** Shows or hides the bar from the mouse, the focus and the pause. */
+function showBar() {
+  const bar = $("hostbar").querySelector(".host-bar");
+  const shown = bar !== null && barShown({
+    now: Date.now(),
+    movedAt,
+    hovered: bar.matches(":hover"),
+    // Only a keyboard focus keeps it: a clicked button keeps the focus too, and the bar would never hide.
+    focused: bar.querySelector(":focus-visible") !== null,
+    paused: view?.phase === "paused" || view?.paused === true,
+  });
+  bar?.classList.toggle("hidden", !shown);
+  document.body.classList.toggle("bar-shown", shown);
+}
+
+for (const type of ["pointermove", "pointerdown", "keydown"]) {
+  document.addEventListener(type, () => {
+    movedAt = Date.now();
+    showBar();
+  });
+}
+setInterval(showBar, 250);
+
+$("hostbar").addEventListener("click", (ev) => {
+  const el = /** @type {HTMLElement} */ (ev.target).closest("button");
+  if (!el) return;
+  const cmd = el.dataset.cmd;
+  if (cmd === "end") {
+    // One stray click never ends a game: the first arms it ("Really end?"), the second sends.
+    if (endArmed) {
+      disarmEnd();
+      send({ t: "cmd", cmd: "end" });
+    } else {
+      endArmed = true;
+      endTimer = setTimeout(() => {
+        disarmEnd();
+        draw();
+      }, END_CONFIRM_MS);
+    }
+    return draw();
+  }
+  if (cmd) return void send({ t: "cmd", cmd });
+  if (el.hasAttribute("data-more")) return openOverlay();
+  if (el.hasAttribute("data-sound")) return cycleSound();
+});
+
 // ---- the word wall: its tiles shrink to fit the screen, and never below MIN_TILE_PX tall ----
 
 /** The smallest a tile on the wall may be, in px: below it, the wall shows fewer words and "+ N more". */
@@ -260,6 +549,7 @@ function fitWall(paint, words) {
 // changes, and the arrow must turn with it.
 new ResizeObserver(() => draw()).observe($("projector"));
 
+
 // ---- the overlay: a control connection of its own, open only while the overlay shows ----
 
 /** @type {ReturnType<typeof createConnection> | null} */ let overlayConn = null;
@@ -289,44 +579,42 @@ function closeOverlay() {
   $("overlaybody").innerHTML = "<p>Connecting…</p>";
 }
 
-$("overlaybtn").addEventListener("click", () => (overlayConn ? closeOverlay() : openOverlay()));
 $("overlayclose").addEventListener("click", closeOverlay);
 document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape" && overlayConn) closeOverlay();
 });
 
-$("windowbtn").addEventListener("click", () => {
+$("overlay-window").addEventListener("click", (ev) => {
+  ev.preventDefault();
   // The new window gets a copy of this tab's sessionStorage, so it finds the host token there.
   if (code) window.open(`/control?code=${encodeURIComponent(code)}`);
 });
 
-// Browsers allow audio only after a click on this page. The overlay's Start game click counts, and
-// so does any other click here (Create room, the toolbar), for when Roy starts from another window.
+// Browsers allow audio only after a click on this page. Start on the bomb counts, and so does any
+// other click here (Create a room, the bar), for when Roy starts from another window.
 document.addEventListener("pointerdown", () => sound.unlock());
 document.addEventListener("keydown", () => sound.unlock());
 
-// Sound: Normal → Quiet → Off. A projector control, remembered in this browser; it stores only the level.
+// Sound: Normal → Quiet → Off, from the lobby's corner or the bar. Remembered in this browser; it
+// stores only the level.
 const SOUND_KEY = "bombgame.sound";
 /** @type {Record<string, string>} */
 const SOUND_TEXT = { normal: "Sound: Normal", quiet: "Sound: Quiet", off: "Sound: Off" };
-/** @param {import("./sound.js").SoundLevel} l */
-function showLevel(l) {
-  sound.setLevel(l);
-  $("soundbtn").textContent = SOUND_TEXT[l];
-  $("soundbtn").dataset.level = l;
-}
-showLevel(readLevel(() => localStorage.getItem(SOUND_KEY)));
-$("soundbtn").addEventListener("click", () => {
-  const l = nextLevel($("soundbtn").dataset.level ?? "normal");
-  showLevel(l);
-  try {
-    localStorage.setItem(SOUND_KEY, l);
-  } catch {
-    // Storage blocked: the level still applies until the page is closed.
-  }
-});
+/** @type {import("./sound.js").SoundLevel} */
+let soundLevel = readLevel(() => store.getItem(SOUND_KEY));
+sound.setLevel(soundLevel);
 
-// A refresh rejoins the room this tab is hosting.
+function cycleSound() {
+  soundLevel = nextLevel(soundLevel);
+  sound.setLevel(soundLevel);
+  // Storage blocked: the level still applies until the page is closed.
+  store.setItem(SOUND_KEY, soundLevel);
+  draw();
+}
+
+// The card's state for this computer, and a refresh rejoins the room this tab is hosting.
+showSignIn();
+paintCode();
 {
   const storedCode = sessionStorage.getItem(HOST_CODE);
   const storedToken = sessionStorage.getItem(HOST_TOKEN);
@@ -346,13 +634,6 @@ setInterval(() => {
   for (const el of document.querySelectorAll("#projector [data-countdown]")) el.textContent = String(Math.ceil(ms / 1000));
   for (const el of document.querySelectorAll("#projector [data-bomb]")) el.classList.toggle("urgent", ms <= URGENT_MS);
 }, 50);
-
-// The bomb's styles, once. They live in bomb.js so a new bomb design is one file.
-{
-  const style = document.createElement("style");
-  style.textContent = BOMB_CSS;
-  document.head.append(style);
-}
 
 // While the arrow swings, the bomb explodes or a player pops in, redraw about every 100 ms (each
 // draw picks the animation up where it is), and once more when it has finished.

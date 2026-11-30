@@ -3,11 +3,12 @@
 // render-results.js. The projector view has no scores, ghost points or tokens to show.
 import { esc } from "./escape.js";
 import { renderCircle, circleMoments } from "./render-circle.js";
-import { tiles } from "./tiles.js";
+import { tiles, matchedText, shortestFirst } from "./tiles.js";
 import { ONE_RING_MAX, seatedPlayers } from "./circle-geometry.js";
 import { renderLogo } from "./logo.js";
 import { EMOJI_CREDIT } from "./avatars.js";
 import { renderResults } from "./render-results.js";
+import { setupLine } from "./host-bar.js";
 
 /**
  * @typedef {{
@@ -22,9 +23,12 @@ import { renderResults } from "./render-results.js";
  *   hearts?: Map<string, number>,
  *   sparks?: import("./render-circle.js").CircleOptions["sparks"],  // motion.sparks(): silent and ghost answers
  *   examples?: string[] | null,                    // the example words to show now (motion.examplesShown), else null or left out
+ *   examplesPrompt?: import("./tiles.js").PromptInfo | null,  // the prompt those examples answer
  *   win?: WinMoment,                               // motion.win(): the winner's moment on the results
  *   finale?: { elapsedMs: number } | null,         // motion.finale(): the finale's clock on the results; null for its end picture
  *   maxWords?: number,                             // how many words fit on the results' word wall (host-page.js measures it)
+ *   lobbyHover?: boolean,                          // the mouse is over the lobby's bomb (the Start button): its fuse lights
+ *   soundText?: string,                            // the lobby's sound button, e.g. "Sound: Normal"
  * }} ProjectorUi
  */
 /** @typedef {ReturnType<ReturnType<import("./motion.js").createMotion>["win"]>} WinMoment */
@@ -33,6 +37,8 @@ import { renderResults } from "./render-results.js";
 
 /** @type {Record<string, string>} */
 const ASK = { contains: "CONTAINS", starts: "STARTS WITH", ends: "ENDS WITH" };
+/** The bottom line's prompt, in sentence case: For "GI", could have said: … @type {Record<string, string>} */
+const FOR = { contains: "For", starts: "Starts with", ends: "Ends with" };
 
 /** The lobby's bomb: the fuse not lit yet, no arrow, nothing counting. @type {BombState} */
 const UNLIT = { lit: false, arrow: null, countdownMs: null, fuse: null, explosion: null, tension: null };
@@ -62,14 +68,36 @@ function screen(view, ui) {
 /**
  * The circle in its own box. On the projector the stylesheet makes it an oval as tall as the space
  * and as wide as the screen allows; ui.ringAspect (its measured shape) turns the arrow to the seat.
+ * In the lobby, `start` makes the bomb the Start button.
  * @param {any} view @param {ProjectorUi} ui @param {BombState} bomb @param {string} centre
+ * @param {{ ready: boolean }} [start]
  */
-function ring(view, ui, bomb, centre) {
-  const opts = { compact: false, bomb, centre, popElapsed: ui.popElapsed, aspect: ui.ringAspect, ...circleMoments(ui) };
+function ring(view, ui, bomb, centre, start) {
+  // Past words are plain text here: tiles are for what is happening now.
+  const opts = { compact: false, bomb, centre, popElapsed: ui.popElapsed, aspect: ui.ringAspect, ...circleMoments(ui), start, pastWords: /** @type {const} */ ("text") };
   return `<div class="p-ring">${renderCircle(view, opts)}</div>`;
 }
 
-/** @param {any} view @param {ProjectorUi} ui */
+/** The lobby's Mode and Setup choices, in the order they show. */
+const MODES = [["classic", "Classic"], ["everyone", "Everyone at once"]];
+const PRESETS = [["gentle", "Gentle"], ["normal", "Normal"], ["fast", "Fast"]];
+
+/**
+ * One group of segmented buttons: the chosen one pressed (none for a value not in the list).
+ * @param {string} label @param {string} attr @param {string[][]} choices @param {unknown} chosen
+ */
+function segmented(label, attr, choices, chosen) {
+  const buttons = choices
+    .map(([value, text]) => `<button type="button" ${attr}="${value}" aria-pressed="${value === chosen}">${text}</button>`)
+    .join("");
+  return `<div class="p-group"><span class="p-group-label">${label}</span><div class="p-seg" role="group" aria-label="${label}">${buttons}</div></div>`;
+}
+
+/**
+ * The lobby: the logo, the address and the code, the circle with the bomb as the Start button, Mode
+ * and Setup bottom-left, the count, More settings and Sound bottom-right, and the credits top-left.
+ * @param {any} view @param {ProjectorUi} ui
+ */
 function lobby(view, ui) {
   const site = ui.site ? esc(ui.site) : "this website";
   const n = Array.isArray(view.players) ? view.players.length : 0;
@@ -77,13 +105,23 @@ function lobby(view, ui) {
   // Nobody has lives until the game starts (the engine has everyone "not alive" in the lobby), so
   // the lobby circle shows everyone as in, with no hearts.
   const players = (Array.isArray(view.players) ? view.players : []).map((/** @type {any} */ p) => ({ ...p, alive: true, lives: 0 }));
+  // A game needs two players (the engine's MIN_PLAYERS): until then Start is greyed and does nothing.
+  const ready = n >= 2;
+  const centre = ready
+    ? `<div class="p-ask">CLICK TO</div><div class="p-prompt">${tiles("START", "start-tiles")}</div>`
+    : `<div class="p-ask">WAITING FOR 2</div><div class="p-prompt">${tiles("START", "start-tiles waiting")}</div>`;
+  // The fuse lights while the mouse is over an enabled Start; otherwise it is unlit, with no arrow.
+  const bomb = { ...UNLIT, lit: ui.lobbyHover === true && ready };
+  const setup = view.setup ?? {};
+  const count = n ? `<strong>${n}</strong> joined` : "Waiting for players…";
   return `<main class="p-lobby">
 ${renderLogo("large")}
 <p class="p-goto">Go to <strong>${site}</strong> and enter the code</p>
 <div class="p-code">${tiles(String(view.code ?? ""))}</div>
-${ring({ ...view, players }, ui, UNLIT, "")}
-<div class="p-foot">${locked}<p class="p-count">${n ? `${n} joined` : "Waiting for players…"}</p></div>
-<p class="p-credits">${esc(`${ui.credits} · ${EMOJI_CREDIT}`)}</p>
+${ring({ ...view, players }, ui, bomb, centre, { ready })}
+<div class="p-corner left">${segmented("Mode", "data-mode", MODES, setup.mode)}<div class="p-setup">${segmented("Setup", "data-preset", PRESETS, setup.preset)}<p class="p-setup-line">${esc(setupLine(view.setup))}</p></div></div>
+<div class="p-corner right">${locked}<div class="p-corner-row"><p class="p-count">${count}</p><button type="button" data-more>⚙ More settings</button><button type="button" data-sound>${esc(ui.soundText ?? "Sound: Normal")}</button></div></div>
+<p class="p-credits top">${esc(`${ui.credits} · ${EMOJI_CREDIT}`)}</p>
 </main>`;
 }
 
@@ -118,7 +156,12 @@ function examples(view, ui) {
   // until the next explosion (the page's list is nulled once typing appears).
   const words = view.examples;
   if (!Array.isArray(words) || words.length === 0) return `<div class="p-examples big"></div>`;
-  return `<div class="p-examples big">Could have said: ${words.map(esc).join(", ")}</div>`;
+  // With the prompt they answer: named, shortest first, its letters bold. Without (an older server), as before.
+  const p = view.examplesPrompt;
+  const lead = p && typeof p.text === "string" && p.text !== "" && Object.hasOwn(FOR, p.type) ? FOR[p.type] : undefined;
+  if (!lead) return `<div class="p-examples big">Could have said: ${words.map(esc).join(", ")}</div>`;
+  const list = shortestFirst(words).map((w) => matchedText(w, p)).join(", ");
+  return `<div class="p-examples big">${lead} "${esc(p.text.toUpperCase())}", could have said: ${list}</div>`;
 }
 
 /** @param {any} view @param {ProjectorUi} ui */

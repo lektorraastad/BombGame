@@ -84,7 +84,8 @@ export function createSound(audioContextFactory, tickStyle = TICK_TOCK) {
   /** @type {any} */ let ctx = null;
   /** @type {any} */ let master = null;
   /** @type {SoundLevel} */ let level = "normal";
-  /** @type {any} */ let noise = null;
+  /** @type {any} the boom's 40 ms snap, made once */ let snap = null;
+  /** @type {any} the boom's 0.8 s crackle, made once */ let crackle = null;
   /** @type {any} the finale's sounds, scheduled ahead, go through this one gain: stopFinale() cuts it */
   let finaleGain = null;
 
@@ -121,43 +122,79 @@ export function createSound(audioContextFactory, tickStyle = TICK_TOCK) {
       if (!c) return;
       tickStyle.play(c, master, urgent);
     },
+    /**
+     * The boom, three layers into the master: a short snap, a triangle body falling in pitch,
+     * and a low-passed crackle blast that dies away with a few embers.
+     */
     explode() {
       const c = ready();
       if (!c) return;
       const t = c.currentTime;
-      const seconds = 1.2;
-      if (!noise) {
-        const length = Math.floor(c.sampleRate * seconds);
-        noise = c.createBuffer(1, length, c.sampleRate);
-        const data = noise.getChannelData(0);
+      // The snap: 40 ms of white noise through a band-pass.
+      if (!snap) {
+        const length = Math.floor(c.sampleRate * 0.04);
+        snap = c.createBuffer(1, length, c.sampleRate);
+        const data = snap.getChannelData(0);
         for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
       }
-      const src = c.createBufferSource();
-      src.buffer = noise;
-      const filter = c.createBiquadFilter();
-      filter.type = "lowpass";
-      filter.frequency.setValueAtTime(3200, t);
-      filter.frequency.exponentialRampToValueAtTime(120, t + seconds);
-      const gain = c.createGain();
-      gain.gain.setValueAtTime(0.9, t);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
-      src.connect(filter);
-      filter.connect(gain);
-      gain.connect(master);
-      src.start(t);
-      src.stop(t + seconds);
-      // A low thump under the noise.
-      const boom = c.createOscillator();
-      const bg = c.createGain();
-      boom.type = "sine";
-      boom.frequency.setValueAtTime(110, t);
-      boom.frequency.exponentialRampToValueAtTime(35, t + 0.5);
-      bg.gain.setValueAtTime(0.8, t);
-      bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
-      boom.connect(bg);
-      bg.connect(master);
-      boom.start(t);
-      boom.stop(t + 0.6);
+      const snapSrc = c.createBufferSource();
+      snapSrc.buffer = snap;
+      const band = c.createBiquadFilter();
+      band.type = "bandpass";
+      band.frequency.value = 950;
+      band.Q.value = 1.1;
+      const snapGain = c.createGain();
+      snapGain.gain.setValueAtTime(SILENT, t);
+      snapGain.gain.exponentialRampToValueAtTime(0.16, t + 0.003);
+      snapGain.gain.exponentialRampToValueAtTime(SILENT, t + 0.04);
+      snapSrc.connect(band);
+      band.connect(snapGain);
+      snapGain.connect(master);
+      snapSrc.start(t);
+      snapSrc.stop(t + 0.04);
+      // The body: a triangle wave falling from 150 Hz to 46 Hz.
+      const body = c.createOscillator();
+      body.type = "triangle";
+      body.frequency.setValueAtTime(150, t);
+      body.frequency.exponentialRampToValueAtTime(46, t + 0.22);
+      const bodyGain = c.createGain();
+      bodyGain.gain.setValueAtTime(SILENT, t);
+      bodyGain.gain.exponentialRampToValueAtTime(0.26, t + 0.006);
+      bodyGain.gain.exponentialRampToValueAtTime(SILENT, t + 0.32);
+      body.connect(bodyGain);
+      bodyGain.connect(master);
+      body.start(t);
+      body.stop(t + 0.33);
+      // The blast and embers: smoothed noise with now and then a louder crackle.
+      if (!crackle) {
+        const length = Math.floor(c.sampleRate * 0.8);
+        crackle = c.createBuffer(1, length, c.sampleRate);
+        const data = crackle.getChannelData(0);
+        let acc = 0;
+        let spark = 0;
+        for (let i = 0; i < length; i++) {
+          if (Math.random() < 0.001) spark = 1;
+          acc = 0.92 * acc + 0.28 * (Math.random() * 2 - 1);
+          data[i] = acc * (0.75 + 0.7 * spark);
+          spark *= 0.9985;
+        }
+      }
+      const blast = c.createBufferSource();
+      blast.buffer = crackle;
+      const low = c.createBiquadFilter();
+      low.type = "lowpass";
+      low.Q.value = 1.6;
+      low.frequency.setValueAtTime(1200, t);
+      low.frequency.exponentialRampToValueAtTime(120, t + 0.42);
+      const blastGain = c.createGain();
+      blastGain.gain.setValueAtTime(SILENT, t);
+      blastGain.gain.exponentialRampToValueAtTime(0.22, t + 0.008);
+      blastGain.gain.exponentialRampToValueAtTime(SILENT, t + 0.8);
+      blast.connect(low);
+      low.connect(blastGain);
+      blastGain.connect(master);
+      blast.start(t);
+      blast.stop(t + 0.8);
     },
     /**
      * A word was accepted: two rising notes. With a delay (the finale's places arriving) it is

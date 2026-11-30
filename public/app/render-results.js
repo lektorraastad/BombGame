@@ -4,7 +4,7 @@
 // No numbers per student anywhere on the projector: the cards carry names and words only, and the
 // wall's count is the number of different words on it.
 import { esc } from "./escape.js";
-import { tiles } from "./tiles.js";
+import { tiles, matchedTiles, promptLabel } from "./tiles.js";
 import { renderLogo } from "./logo.js";
 import { avatarImg, trophyImg } from "./avatars.js";
 import { renderFinale } from "./render-finale.js";
@@ -221,8 +221,13 @@ export function renderResults(view, ui) {
 
 /** @param {string} label @param {string} value */
 const row = (label, value) => `<div class="yg-row"><span class="yg-k">${label}</span><span class="yg-v">${value}</span></div>`;
-/** A word on the card as one row of tiles; --n (its letters) lets a long word shrink to fit. @param {string} w */
-const cardWord = (w) => `<span class="yg-word" style="--n:${Array.from(w).length}">${tiles(w)}</span>`;
+/** A word on the card as one row of tiles (the prompt's letters raised, when it has one); --n (its letters) lets a long word shrink to fit. @param {string} w @param {any} [prompt] */
+const cardWord = (w, prompt) => `<span class="yg-word" style="--n:${Array.from(w).length}">${prompt ? matchedTiles(w, prompt) : tiles(w)}</span>`;
+/** The heading with the prompt the word answered: Your longest · for "TIO". The caption stays out of the upper-casing, so only the quoted letters are capitals. @param {string} label @param {any} prompt */
+const headed = (label, prompt) => {
+  const full = promptLabel(prompt);
+  return full ? `${label}<span class="yg-for"> · ${full.replace(/^[^"]*/, (m) => m.toLowerCase())}</span>` : label;
+};
 /** @param {unknown} n */
 const num = (n) => (typeof n === "number" && Number.isInteger(n) && n >= 0 ? n : 0);
 
@@ -247,8 +252,8 @@ export function renderSummaryCard(view) {
   const stats = `<div class="yg-stats">${stat(total, "words played")}${stat(turn, "on your turns")}${stat(silent, "silently")}${ghost > 0 ? stat(ghost, "as a ghost") : ""}</div>`;
   const awards = (Array.isArray(s.awards) ? s.awards : []).filter((/** @type {any} */ k) => typeof k === "string" && AWARD_LABEL[k]);
   return `<section class="r-two your-game">${head}${stats}`
-    + `${typeof s.longest === "string" ? row("Your longest", cardWord(s.longest)) : ""}`
-    + `${typeof s.rarest === "string" ? row("Your rarest", cardWord(s.rarest)) : ""}`
+    + `${typeof s.longest === "string" ? row(headed("Your longest", s.longestPrompt), cardWord(s.longest, s.longestPrompt)) : ""}`
+    + `${typeof s.rarest === "string" ? row(headed("Your rarest", s.rarestPrompt), cardWord(s.rarest, s.rarestPrompt)) : ""}`
     + `${awards.length ? row("Your awards", awards.map((/** @type {string} */ k) => `<span class="yg-award"><span class="star">★</span>${AWARD_LABEL[k]}</span>`).join("")) : ""}`
     + `</section>`;
 }

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="workshop">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,16 +8,34 @@
   <link rel="stylesheet" href="/app/style.css">
 </head>
 <body class="controlbody">
-  <div id="start" class="joinpage">
-    <h1>Control panel</h1>
-    <form id="controlform" autocomplete="off">
-      <label for="code">Room code</label>
-      <input id="code" name="code" type="text" maxlength="4" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="ABCD" required>
-      <label for="passcode">Host passcode</label>
-      <input id="passcode" name="passcode" type="password" autocomplete="current-password" required>
-      <button id="controlbtn" type="submit">Open control panel</button>
-      <p id="controlerror" class="error" role="alert"></p>
-    </form>
+  <div id="start" class="joinpage hostpage">
+    <div class="join-show">
+      <h1 id="joinlogo" class="joinlogo"></h1>
+      <div id="joinbomb" class="joinbomb"></div>
+      <p class="join-line">Control the game from this phone or window.</p>
+    </div>
+    <div class="join-card host-card">
+      <p class="host-tag">For teachers</p>
+      <form id="controlform" autocomplete="off" novalidate>
+        <div class="join-label"><label for="code">Room code</label><span class="join-hint">It's on the big screen</span></div>
+        <div class="codebox"><div id="code-slots" class="code-slots" aria-hidden="true"></div><input id="code" name="code" type="text" maxlength="4" autocapitalize="characters" autocorrect="off" spellcheck="false"></div>
+        <div id="signin-first">
+          <div class="join-label"><label for="passcode">Host passcode</label></div>
+          <input id="passcode" name="passcode" type="password" autocomplete="current-password">
+          <label class="remember"><input id="remember" type="checkbox"> Remember me on this device</label>
+        </div>
+        <div id="signin-back" hidden>
+          <h2 class="host-welcome">Welcome back</h2>
+          <p class="host-note">This device is remembered, so you don't need the passcode.</p>
+        </div>
+        <button id="controlbtn" class="spark-button" type="submit">Open control panel</button>
+        <p id="controlerror" class="error" role="alert"></p>
+      </form>
+      <p class="host-links">
+        <a id="join-link" class="quiet" href="/">Join as a player</a>
+        <a id="forget-link" class="quiet" href="#" hidden>Forget this device</a>
+      </p>
+    </div>
   </div>
   <div id="netstatus" class="banner" hidden></div>
   <div id="panel" class="panelpage" hidden></div>

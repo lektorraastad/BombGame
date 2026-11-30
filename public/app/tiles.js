@@ -65,3 +65,48 @@ export function matchRange(word, prompt) {
 export function matchedTiles(word, prompt) {
   return row(Array.from(String(word)), matchRange(word, prompt), "");
 }
+
+/**
+ * A word as plain text, with the letters that answered the prompt in a bold "hit".
+ * Every character is escaped.
+ * @param {string} word
+ * @param {PromptInfo | null | undefined} prompt
+ * @returns {string}
+ */
+export function matchedText(word, prompt) {
+  const chars = Array.from(String(word));
+  const range = matchRange(word, prompt);
+  if (!range) return `<span class="ptext">${esc(chars.join(""))}</span>`;
+  const [from, to] = range;
+  const before = esc(chars.slice(0, from).join(""));
+  const hit = esc(chars.slice(from, to).join(""));
+  const after = esc(chars.slice(to).join(""));
+  return `<span class="ptext">${before}<b class="hit">${hit}</b>${after}</span>`;
+}
+
+/**
+ * The prompt as a short label: FOR "APP", STARTS WITH "APP" or ENDS WITH "APP".
+ * Escaped; empty for anything that isn't a real prompt.
+ * @param {PromptInfo | null | undefined} prompt
+ * @returns {string}
+ */
+export function promptLabel(prompt) {
+  if (!prompt || typeof prompt.text !== "string" || prompt.text === "") return "";
+  const lead = prompt.type === "contains" ? "FOR" : prompt.type === "starts" ? "STARTS WITH" : prompt.type === "ends" ? "ENDS WITH" : "";
+  if (!lead) return "";
+  return `${lead} "${esc(prompt.text.toUpperCase())}"`;
+}
+
+/**
+ * The words that are real (non-empty strings), shortest first. Equal lengths keep their order.
+ * @param {unknown[]} words
+ * @returns {string[]}
+ */
+export function shortestFirst(words) {
+  const list = Array.isArray(words) ? words : [];
+  return list
+    .filter((w) => typeof w === "string" && w !== "")
+    .map((w, i) => ({ w: /** @type {string} */ (w), i }))
+    .sort((a, b) => Array.from(a.w).length - Array.from(b.w).length || a.i - b.i)
+    .map((x) => x.w);
+}

@@ -11,6 +11,7 @@ import { esc } from "./escape.js";
 import { renderBomb } from "./bomb.js";
 import { avatarImg } from "./avatars.js";
 import { tiles } from "./tiles.js";
+import { nameClass, seatRooms, roomStyle } from "./render-circle.js";
 import { seatPosition, seatedPlayers, ONE_RING_MAX } from "./circle-geometry.js";
 import { FINALE, lapPlan, fusePath, seatPlacesOf } from "./finale.js";
 
@@ -188,6 +189,8 @@ export function renderFinale(view, opts) {
   /** When a top-three seat walks to the middle: 2 and 3 after the flame passes, 1 at the lap's end. @param {number} i */
   const walkAt = (i) => (seatPlaces[i] === 1 ? FINALE.WINNER_WALK : passMs[i] + FINALE.WALK_AFTER);
 
+  // The same room as in the game, so two long names side by side stay clear here too.
+  const rooms = seatRooms(seated.map((p) => p.nickname));
   const seatsHtml = seated
     .map((p, i) => {
       const pos = seatPosition(i, n);
@@ -201,7 +204,7 @@ export function renderFinale(view, opts) {
         place ? "hi" : "dim",
         typeof opts.meId === "string" && p.id === opts.meId ? "me" : "",
       ].filter(Boolean).join(" ");
-      let style = `left:${pos.left.toFixed(1)}%;top:${pos.top.toFixed(1)}%;--p:${at(passMs[i])};--d:${at(passMs[i])}`;
+      let style = `left:${pos.left.toFixed(1)}%;top:${pos.top.toFixed(1)}%;--p:${at(passMs[i])};--d:${at(passMs[i])}${roomStyle(rooms[i])}`;
       let tile = "";
       // Two rings: the dim seats fade further as the winner walks in, so the middle reads cleanly.
       if (!place && small) style += `;--x:${at(FINALE.WINNER_WALK)}`;
@@ -213,7 +216,7 @@ export function renderFinale(view, opts) {
       }
       const data = place ? ` data-place="${place}"` : "";
       const lives = `<span class="lives">${p.alive ? hearts(p.lives) : "out"}</span>`;
-      return `<div class="${cls}"${data} style="${style}">${avatarImg(p.avatar)}<span class="name">${esc(p.nickname)}</span>${lives}${tile}</div>`;
+      return `<div class="${cls}"${data} style="${style}">${avatarImg(p.avatar)}<span class="${nameClass(p.nickname)}">${esc(p.nickname)}</span>${lives}${tile}</div>`;
     })
     .join("");
 

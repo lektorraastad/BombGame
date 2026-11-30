@@ -8,7 +8,7 @@ import { AVATARS } from "./avatars.js";
 import { seatOf } from "./emoji-ring.js";
 import { isMe } from "./render-lobby.js";
 import { createMotion } from "./motion.js";
-import { initialJoin, saveJoin, clearJoin, terminalError, joinStatusText, submitOutcome, rememberKick, wasKicked, KICKED_TEXT } from "./session.js";
+import { initialJoin, saveJoin, clearJoin, terminalError, joinStatusText, submitOutcome, rememberKick, wasKicked, KICKED_TEXT, promptKey, putBack } from "./session.js";
 import { renderLogo } from "./logo.js";
 import { cleanCode, codeSlots, joinExample } from "./join-form.js";
 
@@ -77,7 +77,12 @@ codeBox.addEventListener("beforeinput", (ev) => {
 
 /** @type {any} */ let view = null;
 /** @type {any} */ let lastResult;
-let lastPromptText = "";
+/** The letters on the bomb in the last view (promptKey): when they change, the box empties. */
+let lastKey = "";
+/** The last word sent with Enter and the letters it was sent for, until its result comes. @type {{ word: string, key: string } | null} */
+let sent = null;
+/** A refused word is back in the box on the student's own turn: "Esc to clear" shows beside the message. */
+let escHint = false;
 let status = "connecting";
 let joined = false;
 /** @type {ReturnType<typeof createConnection> | null} */ let conn = null;
@@ -185,12 +190,33 @@ function onMessage(msg) {
     countdown.update(view);
     motion.view(view);
     noteAvatar(view);
-    const text = view.prompt ? view.prompt.text : "";
-    if (text !== lastPromptText) lastResult = undefined;
-    lastPromptText = text;
+    // New letters on the bomb: last word's message goes, and so does anything half typed for the old letters.
+    const key = promptKey(view);
+    if (key !== lastKey) {
+      lastResult = undefined;
+      escHint = false;
+      sent = null;
+      const box = document.getElementById("word");
+      if (box instanceof HTMLInputElement && box.value !== "") {
+        box.value = "";
+        paintWord();
+      }
+    }
+    lastKey = key;
     draw();
   } else if (msg.t === "result") {
     lastResult = msg;
+    escHint = false;
+    // A refused word comes back to be fixed, with the cursor at its end, if nothing new has been typed.
+    const box = document.getElementById("word");
+    const word = box instanceof HTMLInputElement ? putBack(sent, msg, box.value, promptKey(view)) : null;
+    if (box instanceof HTMLInputElement && word !== null) {
+      box.value = word;
+      box.setSelectionRange(word.length, word.length);
+      paintWord();
+      escHint = view?.me?.isOn === true;
+    }
+    sent = null;
     draw();
   } else if (msg.t === "error") {
     const end = terminalError(msg.reason);
@@ -269,8 +295,12 @@ function replaceAround(root, html, oldBox) {
   const at = kids.indexOf(newWrap);
   oldWrap.before(...kids.slice(0, at));
   oldWrap.after(...kids.slice(at + 1));
+  // The new screen's class (main.turn-on starts the turn's pulse as it appears), its turn marker, and
+  // the box's class and placeholder (calm and "Answer silently..." while waiting, glowing on the turn).
   oldMain.className = newMain.className;
+  oldMain.toggleAttribute("data-turn-start", newMain.hasAttribute("data-turn-start"));
   oldBox.className = /** @type {HTMLInputElement} */ (newBox).className;
+  oldBox.placeholder = /** @type {HTMLInputElement} */ (newBox).placeholder;
   // Outside <main> (the banner, the top bar): replaced.
   for (const n of [...root.childNodes]) if (n !== oldMain) n.remove();
   const outside = [...tpl.content.childNodes];
@@ -301,9 +331,10 @@ function draw(again = true) {
   const pick = currentPick();
   const bomb = motion.bombState(countdownMs, shown.phase === "playing" && !shown.paused);
   const html = renderPlayer(shown, {
-    countdownMs, lastResult, status, bomb, ringAspect,
+    countdownMs, lastResult, escHint, status, bomb, ringAspect,
     word: motion.word(), refused: motion.refused(), hearts: motion.hearts(), sparks: motion.sparks(), win: motion.win(), finale: motion.finale(),
     examples: motion.examplesShown(shown) ? shown.examples : null,
+    examplesPrompt: motion.examplesShown(shown) ? shown.examplesPrompt ?? null : null,
     pick,
   });
   // Kept as it is when it can be, the text box keeps its text, cursor, focus and any half-typed accent.
@@ -379,14 +410,52 @@ $("game").addEventListener("input", (ev) => {
   if (wait <= 0) send();
   else if (typingTimer === null) typingTimer = setTimeout(send, wait);
 });
+/**
+ * Esc: the box empties, and the server is told, so the projector's spotlight empties too.
+ * @param {HTMLInputElement} box
+ */
+function clearBox(box) {
+  box.value = "";
+  paintWord();
+  lastTypingAt = Date.now();
+  conn?.send({ t: "typing", text: "" });
+  if (escHint) {
+    escHint = false;
+    draw();
+  }
+}
+// Esc in the middle of a dead key (é on a Norwegian keyboard): leaving the box and coming straight
+// back ends the composition, and whatever it leaves is emptied just after, so the box is ready for normal typing.
+let clearAfterComposition = false;
+$("game").addEventListener("compositionend", (ev) => {
+  const box = ev.target;
+  if (!clearAfterComposition || !(box instanceof HTMLInputElement) || box.id !== "word") return;
+  setTimeout(() => {
+    box.value = "";
+    paintWord();
+  }, 0);
+});
 $("game").addEventListener("keydown", (ev) => {
   const box = /** @type {HTMLInputElement} */ (ev.target);
-  if (box.id !== "word" || ev.key !== "Enter") return;
+  if (box.id !== "word") return;
+  if (ev.key === "Escape") {
+    ev.preventDefault();
+    if (ev.isComposing) {
+      clearAfterComposition = true;
+      box.blur();
+      box.focus();
+      clearAfterComposition = false;
+    }
+    if (!ev.repeat) clearBox(box);
+    return;
+  }
+  if (ev.key !== "Enter") return;
   ev.preventDefault();
   const word = box.value.trim();
   if (!word) return;
   const out = submitOutcome(conn ? conn.send({ t: "submit", word }) : false);
   if (out.clear) {
+    sent = { word, key: promptKey(view) };
     box.value = "";
     paintWord();
   } else {

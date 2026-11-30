@@ -29,8 +29,9 @@ function wordFor(p: Prompt): string {
   const t = p.text.toLowerCase();
   const fits = (w: string) =>
     p.type === "contains" ? w.includes(t) : p.type === "starts" ? w.startsWith(t) : w.endsWith(t);
-  const found = KNOWN.find((w) => w.length >= 4 && w.length <= 9 && fits(w)) ?? KNOWN.find(fits);
-  assert.ok(found, `no known word for ${p.type} ${p.text}`);
+  // Every prompt the game deals has one (data/generated/prompts.json, checked on 30 November 2026).
+  const found = KNOWN.find((w) => w.length >= 4 && w.length <= 9 && fits(w));
+  assert.ok(found, `no known word of 4 to 9 letters for ${p.type} ${p.text}`);
   return found;
 }
 
@@ -49,6 +50,61 @@ async function tileRows(page: any, sel: string): Promise<number[]> {
   return page.evaluate((s: string) =>
     [...document.querySelectorAll(s)].map((el) => new Set([...el.querySelectorAll(".tile")].map((t) => Math.round((t as HTMLElement).offsetTop / 4))).size),
   sel);
+}
+
+/**
+ * How many lines each matching element's word sits on, measured in one step: rows of tiles for a
+ * word drawn as tiles, the lines of its text for a word drawn as plain text (.ptext). Either way a
+ * past word must be one line, whichever way the screen draws it.
+ */
+async function wordLines(page: any, sel: string): Promise<number[]> {
+  return page.evaluate((s: string) =>
+    [...document.querySelectorAll(s)].map((el) => {
+      const tiles = [...el.querySelectorAll(".tile")];
+      if (tiles.length) return new Set(tiles.map((t) => Math.round((t as HTMLElement).offsetTop / 4))).size;
+      const text = el.querySelector(".ptext") ?? el;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      return new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top / 4))).size;
+    }),
+  sel);
+}
+
+/** Names with more than 10 characters: they step down in size to stay on one line (render-circle.js nameClass). */
+const isLongName = (name: string) => Array.from(name).length > 10;
+
+/**
+ * Every seat's name on a circle with its font size, whether it is on one line, and whether it was
+ * cut with "…" (wider than its pill), measured in one step.
+ */
+async function nameFacts(page: any, circleSel: string): Promise<{ name: string; size: number; lines: number; cut: boolean }[]> {
+  return page.evaluate((sel: string) =>
+    [...document.querySelectorAll(`${sel} > .seat .name`)].map((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const lines = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top / 4))).size;
+      return { name: el.textContent ?? "", size: parseFloat(getComputedStyle(el).fontSize), lines, cut: el.scrollWidth > el.clientWidth + 0.5 };
+    }),
+  circleSel);
+}
+
+/**
+ * Names cut with "…" where they shouldn't be: only a long name with another long name as a near
+ * neighbour round the circle (the next seat or the one after, which is the next seat on the same
+ * ring with two rings) may be cut, to stay clear of it. `facts` are in seat order. This is a
+ * looser test than the page's own rule (seatRooms in public/app/render-circle.js pairs long names
+ * at a similar height, on either ring): if that rule changes, check this one still agrees.
+ */
+function badCuts(facts: { name: string; cut: boolean }[]): string[] {
+  const n = facts.length;
+  const longAt = (i: number) => isLongName(facts[((i % n) + n) % n].name);
+  return facts.filter((f, i) => f.cut && !(isLongName(f.name) && [-2, -1, 1, 2].some((d) => longAt(i + d)))).map((f) => f.name);
+}
+
+/** The smallest font size among the short names (10 characters or fewer) and among the long ones. */
+function minNameSizes(facts: { name: string; size: number }[]): { short: number; long: number } {
+  const of = (long: boolean) => Math.min(...facts.filter((f) => isLongName(f.name) === long).map((f) => f.size));
+  return { short: of(false), long: of(true) };
 }
 
 let pw: any;
@@ -71,6 +127,17 @@ async function newPage(path: string, viewport = { width: 1280, height: 800 }): P
   });
   await page.goto(server.url + path);
   return page;
+}
+
+/** Another tab in the same browser as `page` (the same localStorage, a fresh sessionStorage). */
+async function newTab(page: any, path: string): Promise<any> {
+  const tab = await page.context().newPage();
+  tab.on("pageerror", (e: Error) => pageErrors.push(`${path}: ${e.message}`));
+  tab.on("console", (m: any) => {
+    if (m.type() === "error") pageErrors.push(`${path}: ${m.text()}`);
+  });
+  await tab.goto(server.url + path);
+  return tab;
 }
 
 /** Closes every page of the test, then checks no page had a script or console error. */
@@ -124,25 +191,91 @@ async function settings(host: any, code: string, values: Record<string, unknown>
   assert.deepEqual(res, { t: "result", ok: true });
 }
 
-/** Opens the ⚙ overlay on the projector and returns its locator. */
+/** Sends a host command over a control connection, as settings() does. */
+async function command(host: any, code: string, cmd: string): Promise<void> {
+  const res = await host.evaluate(
+    ({ code, cmd }: { code: string; cmd: string }) =>
+      new Promise((resolve) => {
+        const ws = new WebSocket(location.origin.replace(/^http/, "ws") + "/api/ws");
+        const hostToken = sessionStorage.getItem("bomb.hostToken");
+        ws.onopen = () => ws.send(JSON.stringify({ t: "control", code, token: crypto.randomUUID(), hostToken }));
+        ws.onmessage = (ev) => {
+          const m = JSON.parse(String(ev.data));
+          if (m.t === "welcome") ws.send(JSON.stringify({ t: "cmd", cmd }));
+          else if (m.t === "result" || m.t === "error") {
+            ws.close();
+            resolve(m);
+          }
+        };
+      }),
+    { code, cmd },
+  );
+  assert.deepEqual(res, { t: "result", ok: true }, cmd);
+}
+
+/**
+ * Skips prompts, as the control panel's Skip does, until `choose` finds what the test needs for one,
+ * so no test depends on the random prompt having it. `current` reads the prompt being answered (the
+ * projector's, or a player's view). Recent prompts are never dealt again, so each skip brings new
+ * letters. Returns that prompt and what `choose` found for it; fails naming every prompt tried.
+ */
+async function promptWith<T>(
+  host: any, code: string, current: () => Promise<Prompt> | Prompt, choose: (p: Prompt) => T | undefined, what: string,
+): Promise<{ prompt: Prompt; found: T }> {
+  const tried: string[] = [];
+  for (let k = 0; k < 20; k++) {
+    const prompt = await current();
+    const found = choose(prompt);
+    if (found !== undefined) return { prompt, found };
+    tried.push(`${prompt.type} "${prompt.text}"`);
+    await command(host, code, "skip");
+    const deadline = Date.now() + WAIT;
+    for (;;) {
+      const now = await current();
+      if (now.text !== prompt.text || now.type !== prompt.type) break;
+      assert.ok(Date.now() < deadline, `no new prompt after skipping ${prompt.type} "${prompt.text}"`);
+      await host.waitForTimeout(25);
+    }
+  }
+  assert.fail(`${what}: none of 20 prompts had one (${tried.join(", ")})`);
+}
+
+/**
+ * Shows the host bar, as a teacher's mouse does: it hides 2 s after the mouse stops and ignores
+ * clicks while hidden. Moves the mouse a little in the top-left corner (over no button).
+ */
+async function showBar(host: any): Promise<any> {
+  await host.mouse.move(8 + Math.random() * 4, 8 + Math.random() * 4);
+  const bar = host.locator("#hostbar .host-bar:not(.hidden)");
+  await bar.waitFor({ timeout: WAIT });
+  return bar;
+}
+
+/**
+ * Opens the ⚙ overlay on the projector and returns its locator: from the lobby's corner, or from the
+ * host bar during and after a game.
+ */
 async function openOverlay(host: any): Promise<any> {
-  await host.click("#overlaybtn");
+  if ((await host.locator("#projector [data-more]").count()) > 0) await host.click("#projector [data-more]");
+  else {
+    const bar = await showBar(host);
+    await bar.locator("button[data-more]").click();
+  }
   const overlay = host.locator("#overlay");
   await overlay.locator(".ctl").waitFor({ timeout: WAIT });
   return overlay;
 }
 
-async function startFromOverlay(host: any): Promise<void> {
-  const overlay = await openOverlay(host);
-  await overlay.locator('button[data-cmd="start"]').click();
+/** Starts the game from the lobby's bomb, the Start button (a click: the sound is unlocked too). */
+async function startGame(host: any): Promise<void> {
+  await host.locator("#projector [data-start]:not([disabled])").click();
   await host.locator(".p-classic, .p-everyone").waitFor({ timeout: WAIT });
-  await overlay.locator("#overlayclose").click();
 }
 
 /** The prompt the projector shows. */
 async function projectorPrompt(host: any): Promise<Prompt> {
-  const ask = (await host.locator(".p-ask").textContent({ timeout: WAIT })).trim();
-  const text = (await host.locator(".p-prompt").textContent()).trim();
+  const ask = (await host.locator("#projector .p-ask").textContent({ timeout: WAIT })).trim();
+  const text = (await host.locator("#projector .p-prompt").textContent()).trim();
   return { text, type: TYPE_OF[ask] };
 }
 
@@ -389,7 +522,7 @@ const LAPTOP_VIEWPORT = { width: 1366, height: 768 };
  * others 7 to 9 letters. Then a player over the API (so the laptop student is waiting) is on and has
  * typed `typed`. `extra` changes more settings (a shorter turn, say).
  */
-async function spotlightRoom(typed: string, names = SPOT_NAMES, extra: Record<string, unknown> = {}): Promise<{ host: any; student: any }> {
+async function spotlightRoom(typed: string, names = SPOT_NAMES, extra: Record<string, unknown> = {}): Promise<{ host: any; student: any; words: string }> {
   const { host, code } = await hostRoom();
   const bots: Awaited<ReturnType<typeof wsPlayer>>[] = [];
   for (const name of names.slice(0, -1)) bots.push(await wsPlayer(code, name));
@@ -398,22 +531,27 @@ async function spotlightRoom(typed: string, names = SPOT_NAMES, extra: Record<st
   await host.locator(".seat").nth(names.length - 1).waitFor({ timeout: WAIT });
   await host.setViewportSize({ width: 1920, height: 1080 });
   await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60, promptTypes: ["contains"], liveTyping: true, ...extra });
-  await startFromOverlay(host);
+  await startGame(host);
   const order = await host.locator("#projector .seat .name").allTextContents();
   const long = new Set(order.filter((_: string, i: number) => i % 3 === 1));
 
   const used = new Set<string>();
-  const pick = (p: Prompt, wantLong: boolean) => {
+  /** Each seat's word and its letters, for failure messages. */
+  const words: string[] = [];
+  /** A new word for the prompt, or undefined (then Skip deals another). */
+  const choose = (p: Prompt, wantLong: boolean) => {
     const t = p.text.toLowerCase();
     const fits = (w: string) => w.includes(t) && !used.has(w);
     const longWord = wantLong ? KNOWN.filter((x) => x.length >= 10 && x.length <= 12 && fits(x)).sort((a, b) => b.length - a.length)[0] : undefined;
-    const w = longWord ?? KNOWN.find((x) => x.length >= 7 && x.length <= 9 && fits(x)) ?? KNOWN.find((x) => x.length >= 4 && x.length <= 10 && fits(x)) ?? KNOWN.find(fits);
-    assert.ok(w, `no word for ${t}`);
-    used.add(w);
-    return w;
+    // Never longer than 12 letters: the longest these layouts promise (a longer word once came in
+    // through an uncapped last resort and reached past the circle).
+    return longWord ?? KNOWN.find((x) => x.length >= 7 && x.length <= 9 && fits(x)) ?? KNOWN.find((x) => x.length >= 4 && x.length <= 10 && fits(x))
+      ?? KNOWN.find((x) => x.length <= 12 && fits(x));
   };
   const play = async (bot: Awaited<ReturnType<typeof wsPlayer>> | null, name: string) => {
-    const word = pick(await projectorPrompt(host), long.has(name));
+    const { prompt, found: word } = await promptWith(host, code, () => projectorPrompt(host), (p) => choose(p, long.has(name)), `a new word of 12 letters or fewer for ${name}`);
+    used.add(word);
+    words.push(`${name}: ${word} (${prompt.text})`);
     if (bot) bot.send({ t: "submit", word });
     else {
       await student.fill("#word", word);
@@ -445,18 +583,27 @@ async function spotlightRoom(typed: string, names = SPOT_NAMES, extra: Record<st
     on = await whoIsOn(false);
   }
   on.bot!.send({ t: "typing", text: typed });
-  for (const page of [host, student]) await page.locator(".circle > .spotlight", { hasText: typed }).waitFor({ timeout: WAIT });
+  // With more than 20 seats (two rings) the typing shows under the seat, not in the spotlight.
+  const typing = names.length > 20 ? ".circle > .seat.on .typing" : ".circle > .spotlight";
+  for (const page of [host, student]) await page.locator(typing, { hasText: typed }).waitFor({ timeout: WAIT });
   await host.waitForTimeout(800); // the arrow's swing and any redraws settle
-  return { host, student };
+  return { host, student, words: words.join(", ") };
 }
 
-/** The checks every spotlight layout must pass. */
+/**
+ * The checks every spotlight layout must pass. With `within` "circle", a seat with a long name (more
+ * than 10 characters, now on one line) may reach a little past the oval at a side seat, but never off
+ * the screen; every other seat stays inside the circle.
+ */
 async function checkSpotlight(
   page: any, root: string, typed: string, where: string, { seats = 15, within = "circle" as "circle" | "screen" } = {},
 ): Promise<SpotLayout> {
   const l = await spotlightLayout(page, root);
   assert.equal(l.seats, seats, where);
-  assert.deepEqual(seatPartProblems(l, within), [], where);
+  const longOutside = (p: string) => / is [\d.]+ px outside the circle$/.test(p) && isLongName(p.replace(/ is [\d.]+ px outside the circle$/, ""));
+  const problems = within === "screen" ? seatPartProblems(l, "screen")
+    : [...new Set([...seatPartProblems(l, "circle").filter((p) => !longOutside(p)), ...seatPartProblems(l, "screen")])];
+  assert.deepEqual(problems, [], where);
   assert.deepEqual(spotlightProblems(l), [], where);
   assert.equal(l.spotText, typed, `${where}: the spotlight shows the typing`);
   assert.equal(await page.locator(`${root} .seat.on .last-word, ${root} .seat.on .typing`).count(), 0, `${where}: nothing under the name on its turn`);
@@ -600,7 +747,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const { host, code } = await hostRoom();
     const players = [await joinPlayer(code, "Ann"), await joinPlayer(code, "Ben")];
     await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60, promptTypes: ["contains"] });
-    await startFromOverlay(host);
+    await startGame(host);
 
     const on = await playerOnTurn(players);
     const other = players.find((p) => p !== on);
@@ -619,7 +766,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const { host, code } = await hostRoom();
     const players = [await joinPlayer(code, "Ann"), await joinPlayer(code, "Ben")];
     await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 5, startLives: 2, exampleAnswers: true });
-    await startFromOverlay(host);
+    await startGame(host);
 
     const on = await playerOnTurn(players);
     // Their own hearts, in the corner (the seats on the circle have hearts too).
@@ -642,20 +789,20 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       knockout: "ghost",
       promptTypes: ["contains"],
     });
-    await startFromOverlay(host);
+    await startGame(host);
 
     const out = await playerOnTurn(players);
     const ghost = out.locator("main.ghost");
     await ghost.waitFor({ timeout: WAIT });
     assert.match(await ghost.locator(".ghost-say").textContent(), /keep answering for ghost points/);
-    assert.match(await ghost.locator(".ghostscore").textContent(), /Ghost points 0/);
+    assert.match(await ghost.locator(".corner").textContent(), /Ghost points 0/);
 
     // A ghost's word scores a private ghost point.
     const word = wordFor(await projectorPrompt(host));
     await out.fill("#word", word);
     await out.press("#word", "Enter");
     await out.locator(".result.good", { hasText: "+1 ghost point" }).waitFor({ timeout: WAIT });
-    await out.locator(".ghostscore", { hasText: "Ghost points 1" }).waitFor({ timeout: WAIT });
+    await out.locator(".corner", { hasText: "Ghost points 1" }).waitFor({ timeout: WAIT });
   });
 
   test("student laptop (1366×768 and 1366×620): the emoji page in view in the lobby; the circle and the text box without scrolling", async () => {
@@ -683,10 +830,10 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       }
     }
     for (const p of players) await p.setViewportSize(LAPTOP);
-    // Easy "contains" prompts only: each has a known word of 11 letters or more, for the long-word
-    // check below. (Some harder prompts, or "starts"/"ends" ones, have none longer than 9 or 10.)
+    // Easy "contains" prompts only: most have a known word of 11 letters or more, for the long-word
+    // check below, and Skip deals another when one hasn't.
     await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60, liveTyping: true, band: "easy", promptTypes: ["contains"] });
-    await startFromOverlay(host);
+    await startGame(host);
 
     const on = await playerOnTurn(players);
     for (const p of players) {
@@ -724,15 +871,22 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
 
     // A long last word stays one row of tiles on every student's circle.
     await on.fill("#word", "");
-    const word = longWordFor(await projectorPrompt(host));
-    assert.ok(word.length >= 11, word);
+    const { prompt: longPrompt, found: word } = await promptWith(host, code, () => projectorPrompt(host), (p) => {
+      const w = longWordFor(p);
+      return w.length >= 11 ? w : undefined;
+    }, "a known word of 11 letters or more");
+    assert.ok(word.length >= 11, `${word} for ${longPrompt.text}`);
     await on.fill("#word", word);
     await on.press("#word", "Enter");
     for (const p of players) {
       await p.locator(".seat .last-word", { hasText: word }).waitFor({ timeout: WAIT });
-      const rows = await tileRows(p, ".circle.compact .seat .last-word");
+      const rows = await wordLines(p, ".circle.compact .seat .last-word");
       assert.ok(rows.length > 0 && rows.every((r) => r === 1), `${word}: ${rows}`);
     }
+    // And on one line on the projector, where it is plain text.
+    await host.locator(".seat .last-word .ptext", { hasText: word }).waitFor({ timeout: WAIT });
+    const lines = await wordLines(host, "#projector .circle .seat .last-word");
+    assert.ok(lines.length > 0 && lines.every((r) => r === 1), `projector ${word}: ${lines}`);
   });
 
   test("kick: kicked player sees the removed message and cannot rejoin", async () => {
@@ -815,7 +969,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const { host, code } = await hostRoom();
     const players = [await joinPlayer(code, "Ann"), await joinPlayer(code, "Ben")];
     await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60 });
-    await startFromOverlay(host);
+    await startGame(host);
     const before = await projectorPrompt(host);
 
     await host.reload();
@@ -836,11 +990,17 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const { host, code } = await hostRoom();
     const players = [await joinPlayer(code, "Ann"), await joinPlayer(code, "Ben")];
     await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60 });
-    await startFromOverlay(host);
+    await startGame(host);
     const before = await projectorPrompt(host);
     await host.context().close(); // the projector tab crashed: its host token is gone
 
     const again = await newPage("/host");
+    // A tick in Create a room's box, which hides once the reconnect form opens, is not the reconnect's
+    // choice: the reconnect form has its own Remember me, off until ticked.
+    await again.check("#remember");
+    await again.click("#reconnect-link");
+    assert.equal(await again.locator("#rejoinremember").isVisible(), true, "the reconnect form has its own Remember me");
+    assert.equal(await again.locator("#rejoinremember").isChecked(), false, "Remember me is off by default");
     // A wrong passcode is refused and leaves the form usable.
     await again.fill("#rejoincode", code.toLowerCase());
     await again.fill("#rejoinpass", "wrong");
@@ -853,6 +1013,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     assert.equal((await again.locator(".seat .name").allTextContents()).sort().join(), "Ann,Ben");
     assert.equal(await again.locator("#start").isHidden(), true);
     assert.equal(await again.locator("#rejoinpass").inputValue(), "");
+    assert.equal(await again.evaluate(() => localStorage.getItem("wordfire.hostKey")), null, "an unticked reconnect remembers nothing");
 
     // The game still plays, and the new tab can open the overlay with the host token it was given.
     const on = await playerOnTurn(players);
@@ -865,8 +1026,12 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
 
   test("no passcode set: the host page says where to set it in Netlify", async () => {
     process.env.HOST_PASSCODE = "";
-    const bare = await startDevServer(0);
-    delete process.env.HOST_PASSCODE;
+    let bare: Awaited<ReturnType<typeof startDevServer>>;
+    try {
+      bare = await startDevServer(0);
+    } finally {
+      delete process.env.HOST_PASSCODE; // the rest of the suite uses "test"
+    }
     try {
       const ctx = await browser.newContext();
       contexts.push(ctx);
@@ -925,8 +1090,12 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     for (const p of players) await p.locator(".corner .lives", { hasText: /^❤❤❤$/ }).waitFor({ timeout: WAIT });
     assert.ok(await ctl.locator('button[data-preset="fast"]').isDisabled(), "locked while the game runs");
 
+    // End game needs a second click ("Really end?"), so one stray click can't end a game.
     await ctl.click('button[data-cmd="end"]');
-    await ctl.locator('button[data-cmd="playAgain"]:not([disabled])').waitFor({ timeout: WAIT });
+    await ctl.locator('button[data-cmd="end"]', { hasText: "Really end?" }).waitFor({ timeout: WAIT });
+    assert.equal(await host.locator(".p-classic").count(), 1, "still playing after one click");
+    await ctl.click('button[data-cmd="end"]');
+    await ctl.locator('button[data-cmd="playAgain"]').waitFor({ timeout: WAIT });
     const more = ctl.locator("details.more");
     assert.equal(await more.getAttribute("open"), null, "folded at first");
     await ctl.click("details.more > summary");
@@ -953,25 +1122,46 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const student = await joinPlayer(code, NAMES[23], LAPTOP);
     await host.locator(".seat").nth(23).waitFor({ timeout: WAIT });
     await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60, promptTypes: ["contains"], liveTyping: true });
-    await startFromOverlay(host);
+    await startGame(host);
 
     // One lap: everyone plays a word, so every seat carries one. Most are 4 to 10 letters; the first
-    // two players whose prompt allows it play a long word of 12 letters, the longest the layout
-    // promises room for (the batch 2 design). At 13, a word's tiles can reach a pixel or two onto the
-    // next seat's emoji at 1920×1080. A long word makes its seat's box wider than the emoji and name
-    // above it, so two seats' boxes can meet at their empty corners: the checks below compare the
-    // drawn parts (seatPartProblems), as the spotlight tests do.
+    // four players whose prompt allows it, and the first whose prompt allows 15 or 16 letters, play
+    // the longest word they can of 13 to 16 letters (16 is
+    // the longest a past word may be and still stay clear: long words shrink to fit). These come one
+    // after another, so long words sit side by side. A long word makes its seat's box wider than the
+    // emoji and name above it, so two seats' boxes can meet at their empty corners: the checks below
+    // compare the drawn parts (seatPartProblems), as the spotlight tests do.
     const used = new Set<string>();
-    let longLeft = 2;
-    const pick = (p: Prompt) => {
+    const longPlayed: string[] = [];
+    const fitsFor = (p: Prompt) => {
       const t = p.text.toLowerCase();
-      const fits = (w: string) => w.includes(t) && !used.has(w);
-      const long = longLeft > 0 ? KNOWN.find((x) => x.length === 12 && fits(x)) : undefined;
-      if (long) longLeft--;
-      const w = long ?? KNOWN.find((x) => x.length >= 4 && x.length <= 10 && fits(x)) ?? KNOWN.find(fits);
-      assert.ok(w, `no word for ${t}`);
+      return (w: string) => /^[a-z]+$/.test(w) && w.includes(t) && !used.has(w);
+    };
+    const longestFor = (p: Prompt) => KNOWN.filter((x) => x.length >= 13 && x.length <= 16 && fitsFor(p)(x)).sort((a, b) => b.length - a.length)[0];
+    const has15 = () => longPlayed.some((w) => w.indexOf(" ") >= 15);
+    const pick = (p: Prompt) => {
+      const fits = fitsFor(p);
+      const longest = longestFor(p);
+      // Four long words, and one of 15 or 16 letters as soon as a prompt allows it (even after the four).
+      const want = longPlayed.length < 4 || (longest?.length >= 15 && !has15());
+      const long = want ? longest : undefined;
+      if (long) longPlayed.push(`${long} (${p.text})`);
+      const w = long ?? KNOWN.find((x) => x.length >= 4 && x.length <= 10 && fits(x));
+      assert.ok(w, `no word of 4 to 10 letters for ${p.text}`);
       used.add(w);
       return w;
+    };
+    /**
+     * The prompt for turn k, one with a new word of 4 to 10 letters; and when the long words still
+     * missing need this turn (four of them, and one of 15 or 16 letters by the last turn), one with
+     * such a word. Skip deals prompts until one has.
+     */
+    const promptFor = async (k: number) => {
+      const left = NAMES.length - k;
+      const need = longPlayed.length + left <= 4 ? 13 : left === 1 && !has15() ? 15 : 0;
+      const suits = (p: Prompt) => need ? longestFor(p)?.length >= need : KNOWN.some((x) => x.length >= 4 && x.length <= 10 && fitsFor(p)(x));
+      const what = need ? `a word of ${need} to 16 letters` : "a new word of 4 to 10 letters";
+      return (await promptWith(host, code, () => projectorPrompt(host), (p) => (suits(p) ? p : undefined), what)).prompt;
     };
     const played = new Set<string>();
     /** Who is on: a bot that hasn't played yet (bots' views can lag a moment behind), or the student. */
@@ -987,7 +1177,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     };
     for (let k = 0; k < NAMES.length; k++) {
       const { bot, name } = await whoIsOn();
-      const word = pick(await projectorPrompt(host));
+      const word = pick(await promptFor(k));
       played.add(name);
       if (bot) bot.send({ t: "submit", word });
       else {
@@ -997,7 +1187,8 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       // The whole word: an earlier word may start with this one ("actually", then "actual").
       await host.locator(".seat .last-word", { hasText: new RegExp(`^${word}$`) }).waitFor({ timeout: WAIT });
     }
-    assert.equal(longLeft, 0, "two long words were played");
+    assert.ok(longPlayed.length >= 4, `four long words were played: ${longPlayed}`);
+    assert.ok(longPlayed.some((w) => w.indexOf(" ") >= 15), `one has 15 or 16 letters: ${longPlayed}`);
     // The next player, the first again, is typing an ordinary word.
     const first = [...played][0];
     const typer = bots.find((b) => b.view()?.me?.nickname === first);
@@ -1013,8 +1204,8 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       assert.equal(l.seats, 24);
       assert.equal(l.ring1, 12);
       assert.equal(await host.locator("#projector .seat .last-word").count(), 23, "every seat but the typing one shows a word");
-      assert.deepEqual(seatPartProblems(l), [], `projector ${viewport.width}×${viewport.height}`);
-      assert.deepEqual(await splitNameWords(host, "#projector"), [], "a long name wraps at its space");
+      assert.deepEqual(seatPartProblems(l), [], `projector ${viewport.width}×${viewport.height} (long words: ${longPlayed})`);
+      assert.deepEqual(await splitNameWords(host, "#projector"), [], "no word of a name is split across lines");
       const c = await countdownClearance(host, "#projector");
       assert.ok(c.clear >= 1, `projector ${viewport.width}: "${c.text}" is ${(-c.clear).toFixed(1)} px over the rim`);
     }
@@ -1023,89 +1214,106 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const l = await spotlightLayout(student, "main");
     assert.equal(l.seats, 24);
     assert.equal(l.ring1, 12);
-    assert.deepEqual(seatPartProblems(l), [], "student 1366×768");
-    assert.deepEqual(await splitNameWords(student, "main .circle"), [], "a long name wraps at its space");
+    assert.deepEqual(seatPartProblems(l), [], `student 1366×768 (long words: ${longPlayed})`);
+    assert.deepEqual(await splitNameWords(student, "main .circle"), [], "no word of a name is split across lines");
     const c = await countdownClearance(student, "main .circle");
     assert.ok(c.clear >= 1, `student: "${c.text}" is ${(-c.clear).toFixed(1)} px over the rim`);
   });
-  test("spotlight layout, projector 1920×1080: names ≥ 40px, prompt letters ≥ 60px, no seat overlaps a seat, the spotlight overlaps no seat and sits below the arrow's reach, and the countdown is on the bomb", async () => {
+  // Names stay on one line: a long name (more than 10 characters) steps down in size, to a floor of
+  // 32 px on the projector with up to 16 seats, and about 0.7 times the short names on a laptop.
+  test("spotlight layout, projector 1920×1080: names ≥ 40px (long names ≥ 32px), prompt letters ≥ 60px, no seat overlaps a seat, the spotlight overlaps no seat and sits below the arrow's reach, and the countdown is on the bomb", async () => {
     const typed = "championship";
-    const { host } = await spotlightRoom(typed);
+    const { host, words } = await spotlightRoom(typed);
     assert.equal(await host.locator("#projector .seat .last-word").count(), 14, "every seat but the typing one shows a word");
-    const l = await checkSpotlight(host, "#projector", typed, "projector 1920×1080");
-    assert.ok(l.minName >= 40, `names are ${l.minName.toFixed(1)} px`);
+    const l = await checkSpotlight(host, "#projector", typed, `projector 1920×1080 (${words})`);
+    const sizes = minNameSizes(await nameFacts(host, "#projector .circle"));
+    assert.ok(sizes.short >= 40, `short names are ${sizes.short.toFixed(1)} px`);
+    assert.ok(sizes.long >= 32, `long names are ${sizes.long.toFixed(1)} px`);
     assert.ok(l.prompt >= 60, `prompt letters are ${l.prompt.toFixed(1)} px`);
   });
 
-  test("spotlight layout, laptop 1366×768: names ≥ 17px, no seat overlaps a seat, the spotlight overlaps no seat and sits below the arrow's reach, and the countdown is on the bomb", async () => {
+  test("spotlight layout, laptop 1366×768: names ≥ 17px (long names ≥ 0.7 × 17px), no seat overlaps a seat, the spotlight overlaps no seat and sits below the arrow's reach, and the countdown is on the bomb", async () => {
     const typed = "championship";
-    const { student } = await spotlightRoom(typed);
+    const { student, words } = await spotlightRoom(typed);
     assert.equal(await student.locator("main .seat .last-word").count(), 14, "every seat but the typing one shows a word");
-    const l = await checkSpotlight(student, "main", typed, "laptop 1366×768");
-    assert.ok(l.minName >= 17, `names are ${l.minName.toFixed(1)} px`);
+    await checkSpotlight(student, "main", typed, `laptop 1366×768 (${words})`);
+    const sizes = minNameSizes(await nameFacts(student, "main .circle"));
+    assert.ok(sizes.short >= 17, `short names are ${sizes.short.toFixed(1)} px`);
+    assert.ok(sizes.long >= 0.7 * 17, `long names are ${sizes.long.toFixed(1)} px`);
   });
 
   // With the overlay open the oval is about 1320 px wide instead of 1800, so the names follow its
-  // width (32 px, as big as before the spotlight layout) and a long name at a side seat may reach a
-  // little past the oval, but stays on the screen, clear of the overlay.
-  test("spotlight layout, projector 1920×1080 with the ⚙ overlay open: names ≥ 32px, prompt letters ≥ 60px, nothing overlaps, the spotlight is centred, and the countdown is on the bomb", async () => {
+  // width (32 px, as big as before the spotlight layout; a 16-letter name about 25.6 px, so it fits
+  // on one line) and a long name at a side seat may reach a little past the oval, but stays on the
+  // screen, clear of the overlay.
+  test("spotlight layout, projector 1920×1080 with the ⚙ overlay open: names ≥ 32px (long names ≥ 25.6px), prompt letters ≥ 60px, nothing overlaps, the spotlight is centred, and the countdown is on the bomb", async () => {
     const typed = "championship";
-    const { host } = await spotlightRoom(typed);
+    const { host, words } = await spotlightRoom(typed);
     await openOverlay(host);
     await host.waitForTimeout(300);
-    const l = await checkSpotlight(host, "#projector", typed, "projector with the overlay", { within: "screen" });
-    assert.ok(l.minName >= 32, `names are ${l.minName.toFixed(1)} px`);
+    const l = await checkSpotlight(host, "#projector", typed, `projector with the overlay (${words})`, { within: "screen" });
+    const sizes = minNameSizes(await nameFacts(host, "#projector .circle"));
+    assert.ok(sizes.short >= 32, `short names are ${sizes.short.toFixed(1)} px`);
+    assert.ok(sizes.long >= 25.6 - 0.05, `long names are ${sizes.long.toFixed(1)} px`);
     assert.ok(l.prompt >= 60, `prompt letters are ${l.prompt.toFixed(1)} px`);
     assert.ok(Math.abs((l.spot!.left + l.spot!.right) / 2 - (l.circle.left + l.circle.right) / 2) < 1, "the spotlight is centred");
   });
 
   // Before the spotlight layout the projector's names were 4.2% of the circle's height up to 10 seats
   // and 3.4% at 11 to 16: 39.8 px and 32.2 px at 1920×1080, whether or not the ⚙ overlay was open
-  // (it narrows the oval, not its height). They may never be smaller there. With 6 players the
-  // two-line name sits at the bottom seat, just above the example answers.
-  test("projector 1920×1080: names are never smaller than before (6 seats ≥ 39.8px, 15 seats ≥ 32.2px), with and without the ⚙ overlay, and nothing overlaps", async () => {
+  // (it narrows the oval, not its height). Short names (10 characters or fewer) may never be smaller
+  // there. A long name now stays on one line by stepping down: to 32 px at the least with the overlay
+  // closed, and about 25.6 px for a 16-letter name with it open (the oval is narrower then).
+  test("projector 1920×1080: names are never smaller than before (6 seats ≥ 39.8px, 15 seats ≥ 32.2px; long names ≥ 32px, 25.6px with the ⚙ overlay), with and without the ⚙ overlay, and nothing overlaps", async () => {
     const typed = "championship";
     for (const [names, before] of [[SPOT_NAMES.slice(0, 6), 39.8], [SPOT_NAMES, 32.2]] as const) {
-      const { host } = await spotlightRoom(typed, [...names]);
+      const { host, words } = await spotlightRoom(typed, [...names]);
       for (const overlay of [false, true]) {
         if (overlay) await openOverlay(host);
         await host.waitForTimeout(300);
-        const where = `${names.length} seats${overlay ? ", overlay open" : ""}`;
-        // 6 seats with the overlay closed: a two-line name at the bottom seat ("Kristian Johnsen") pokes about 17 px out of the circle box but stays on screen, so this run checks against the screen.
-        const l = await checkSpotlight(host, "#projector", typed, where, { seats: names.length, within: overlay || names.length === 6 ? "screen" : "circle" });
-        assert.ok(l.minName >= before, `${where}: names are ${l.minName.toFixed(1)} px, before ${before} px`);
+        const where = `${names.length} seats${overlay ? ", overlay open" : ""} (${words})`;
+        await checkSpotlight(host, "#projector", typed, where, { seats: names.length, within: overlay ? "screen" : "circle" });
+        const sizes = minNameSizes(await nameFacts(host, "#projector .circle"));
+        assert.ok(sizes.short >= before, `${where}: short names are ${sizes.short.toFixed(1)} px, before ${before} px`);
+        const floor = overlay ? 25.6 - 0.05 : 32;
+        assert.ok(sizes.long >= floor, `${where}: long names are ${sizes.long.toFixed(1)} px, floor ${floor} px`);
       }
       await closeContexts();
     }
   });
 
-  test("30 players: a name wraps only between words, never in the middle of one", async () => {
-    const names = ["Aleksandra Berg", "Kristian Johnsen", "Ingrid", "Ola", "Jonas", "Emil", "Aisha", "Mats", "Nora", "Filip", "Ella", "Oskar", "Maja", "Henrik", "Leah",
-      "Sander", "Emma", "Sofie", "Lukas", "Kari", "Tuva", "Mohammed", "Christoffer", "Ada", "Iben", "Jakob", "Selma", "Vetle", "Hanna", "Theo"];
-    assert.equal(names.length, 30);
-    const { host, code } = await hostRoom();
-    for (const name of names) await wsPlayer(code, name);
-    await host.locator(".seat").nth(names.length - 1).waitFor({ timeout: WAIT });
-    await host.setViewportSize({ width: 1920, height: 1080 });
-    await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60, promptTypes: ["contains"] });
-    await startFromOverlay(host);
-    await host.waitForTimeout(300);
-    // Every word of every name is on one line: a Range round it has one client rect.
-    const split: string[] = await host.evaluate(() => {
-      const bad: string[] = [];
-      for (const el of document.querySelectorAll("#projector .seat .name")) {
-        const text = el.firstChild as Text;
-        for (const m of text.data.matchAll(/\S+/g)) {
-          const r = document.createRange();
-          r.setStart(text, m.index!);
-          r.setEnd(text, m.index! + m[0].length);
-          if (r.getClientRects().length > 1) bad.push(`${text.data}: ${m[0]}`);
-        }
-      }
-      return bad;
-    });
-    assert.deepEqual(split, [], "words split across lines");
-    await closeContexts();
+  test("names never wrap; a 16-letter name is on one line and clear of its neighbours at 15, 20, 24 and 30 seats", async (t) => {
+    // CLASS_30 has "Aleksandra Berg" (15) and "Kristian Johnsen" (16) at the top; a 16-letter name with
+    // no space sits further round, where the seats are closest.
+    const LONG = "Christoffersenno";
+    assert.equal(Array.from(LONG).length, 16);
+    /** Every seat count is checked before the test fails, so one run reports them all. */
+    const problems: string[] = [];
+    for (const n of [15, 20, 24, 30]) {
+      const names = CLASS_30.slice(0, n).map((x, i) => (i === Math.floor(n / 2) ? LONG : x));
+      const { host, code } = await hostRoom();
+      for (const name of names) await wsPlayer(code, name);
+      await host.locator(".seat").nth(n - 1).waitFor({ timeout: WAIT });
+      await host.setViewportSize({ width: 1920, height: 1080 });
+      await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60, promptTypes: ["contains"] });
+      await startGame(host);
+      await host.waitForTimeout(800); // the arrow's swing and any redraws settle
+      const where = `${n} seats`;
+      const facts = await nameFacts(host, "#projector .circle");
+      assert.equal(facts.length, n, where);
+      for (const f of facts) if (f.lines !== 1) problems.push(`${where}: ${f.name} is on ${f.lines} lines`);
+      const l = await spotlightLayout(host, "#projector");
+      for (const p of seatPartProblems(l, "screen")) problems.push(`${where}: ${p}`);
+      const sizes = minNameSizes(facts);
+      const floor = n <= 16 ? 32 : 20;
+      if (sizes.long < floor) problems.push(`${where}: long names are ${sizes.long.toFixed(1)} px, floor ${floor} px`);
+      // For Roy: which names were cut with "…" (only a long name beside another may be).
+      const cut = facts.filter((f) => f.cut).map((f) => f.name);
+      for (const name of badCuts(facts)) problems.push(`${where}: ${name} is cut, with no long name beside it`);
+      t.diagnostic(`${where}: ${cut.length ? `cut: ${cut.join(", ")}` : "no name cut"}; long names ${sizes.long.toFixed(1)} px, short ${sizes.short.toFixed(1)} px`);
+      await closeContexts();
+    }
+    assert.deepEqual(problems, []);
   });
   test("spotlight: a 30-character typed word stays on one row, inside the circle, clear of every seat", async () => {
     const typed = "abcdefghijklmnopqrstuvwxyzabcd";
@@ -1125,7 +1333,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const { host, code } = await hostRoom();
     const players = [await joinPlayer(code, "Ann", LAPTOP), await joinPlayer(code, "Ben", LAPTOP), await joinPlayer(code, "Cat", LAPTOP)];
     await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60, promptTypes: ["contains"] });
-    await startFromOverlay(host);
+    await startGame(host);
     await host.locator("#projector [data-countdown]", { hasText: /^\d\d$/ }).waitFor({ timeout: WAIT });
     for (const viewport of [{ width: 1920, height: 1080 }, { width: 1280, height: 720 }]) {
       await host.setViewportSize(viewport);
@@ -1141,7 +1349,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const { host, code } = await hostRoom();
     const players = [await joinPlayer(code, "Ann"), await joinPlayer(code, "Ben"), await joinPlayer(code, "Cat")];
     await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60, promptTypes: ["contains"] });
-    await startFromOverlay(host);
+    await startGame(host);
     // The seats at the top and the bottom don't move when the oval changes shape: make it a side seat's turn.
     let on = await playerOnTurn(players);
     if (await host.locator("#projector .seat").first().evaluate((el: Element) => el.classList.contains("on"))) {
@@ -1154,8 +1362,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     await host.waitForTimeout(800); // the arrow's swing is over
     assert.ok((await arrowError(host)) < 3, `before: ${await arrowError(host)}`);
     // Opening the overlay makes the projector narrower, so the oval changes shape. No new view comes.
-    await host.click("#overlaybtn");
-    await host.locator("#overlay .ctl").waitFor({ timeout: WAIT });
+    await openOverlay(host);
     await host.waitForTimeout(300);
     assert.ok((await arrowError(host)) < 3, `with the overlay open: ${await arrowError(host)}`);
     await host.click("#overlayclose");
@@ -1168,7 +1375,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const { host, code } = await hostRoom();
     const players = [await joinPlayer(code, "Ann", LAPTOP), await joinPlayer(code, "Ben", LAPTOP), await joinPlayer(code, "Cat", LAPTOP)];
     await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60, promptTypes: ["contains"] });
-    await startFromOverlay(host);
+    await startGame(host);
     // The seats at the top and the bottom don't move when the circle is an oval: make it a side seat's turn.
     let on = await playerOnTurn(players);
     if (await host.locator("#projector .seat").first().evaluate((el: Element) => el.classList.contains("on"))) {
@@ -1196,30 +1403,31 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
 
   // ---- Batch 4: the logo and the moments ----
 
-  test("logo and round label clear of seats with 30 players (and 15), and of the ⚙ buttons", async () => {
+  test("logo and round label clear of seats with 30 players (and 15), and of the host bar", async () => {
     for (const n of [15, 30]) {
       const { host, code } = await hostRoom();
       const bots: Awaited<ReturnType<typeof wsPlayer>>[] = [];
       for (const name of CLASS_30.slice(0, n)) bots.push(await wsPlayer(code, name));
       await host.locator(".seat").nth(n - 1).waitFor({ timeout: WAIT });
       await settings(host, code, { mode: "everyone", roundTime: 60, promptTypes: ["contains"] });
-      await startFromOverlay(host);
+      await startGame(host);
       await host.locator("#projector .p-round").waitFor({ timeout: WAIT });
-      // Half the class answers, so seats carry their ✓ and word.
-      const prompt = await projectorPrompt(host);
-      const used = new Set<string>();
-      for (const b of bots.slice(0, Math.floor(n / 2))) {
-        const t = prompt.text.toLowerCase();
-        const w = KNOWN.find((x) => x.length >= 4 && x.length <= 9 && x.includes(t) && !used.has(x));
-        assert.ok(w, `no word for ${t}`);
-        used.add(w);
-        b.send({ t: "submit", word: w });
-      }
+      // Half the class answers, so seats carry their ✓ and word: a different word of 4 to 9 letters
+      // each, for a prompt that has enough of them.
+      const half = Math.floor(n / 2);
+      const { found: words } = await promptWith(host, code, () => projectorPrompt(host), (p) => {
+        const t = p.text.toLowerCase();
+        const fit = KNOWN.filter((x) => x.length >= 4 && x.length <= 9 && x.includes(t)).slice(0, half);
+        return fit.length === half ? fit : undefined;
+      }, `${half} words of 4 to 9 letters`);
+      for (const [i, b] of bots.slice(0, half).entries()) b.send({ t: "submit", word: words[i] });
       await host.locator("#projector .seat .answered").nth(Math.floor(n / 2) - 1).waitFor({ timeout: WAIT });
       for (const viewport of [{ width: 1920, height: 1080 }, { width: 1280, height: 720 }]) {
         await host.setViewportSize(viewport);
         await host.waitForTimeout(600); // the pops and redraws settle
-        const g = await drawnBoxes(host, { logo: "=#projector .logo-small", round: "#projector .p-round", seat: "#projector .circle > .seat", button: "#toolbar button" });
+        await showBar(host);
+        await host.waitForTimeout(300); // the bar has slid in
+        const g = await drawnBoxes(host, { logo: "=#projector .logo-small", round: "#projector .p-round", seat: "#projector .circle > .seat", button: "#hostbar .host-bar" });
         assert.equal(g.logo.length, 1, "the small logo shows");
         assert.equal(g.round.length, 1, "the round label shows");
         assert.equal(g.seat.length, n);
@@ -1232,7 +1440,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     }
   });
 
-  test("the lobby logo overlaps nothing, with 15 and 30 players", async () => {
+  test("the lobby logo and corners overlap nothing, with 15 and 30 players", async () => {
     for (const n of [15, 30]) {
       const { host, code } = await hostRoom();
       for (const name of CLASS_30.slice(0, n)) await wsPlayer(code, name);
@@ -1242,7 +1450,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
         await host.waitForTimeout(600);
         const g = await drawnBoxes(host, {
           logo: "=#projector .logo-large", goto: "#projector .p-goto", code: "#projector .p-code", seat: "#projector .circle > .seat",
-          bomb: "#projector [data-bomb]", count: "#projector .p-count", button: "#toolbar button",
+          bomb: "#projector [data-bomb]", count: "#projector .p-count", corner: "#projector .p-corner", credits: "#projector .p-credits",
         });
         assert.equal(g.logo.length, 1, "the large logo shows");
         const where = `lobby with ${n} at ${viewport.width}×${viewport.height}`;
@@ -1250,8 +1458,9 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
         const height = await host.evaluate(() => document.querySelector("#projector .logo-large")!.getBoundingClientRect().height);
         if (viewport.height === 1080) assert.ok(height >= 90 && height <= 110, `${where}: the logo is ${height.toFixed(1)} px tall`);
         assert.deepEqual(boxProblems(g, [
-          ["logo", "goto"], ["logo", "code"], ["logo", "seat"], ["logo", "bomb"], ["logo", "count"], ["logo", "button"],
+          ["logo", "goto"], ["logo", "code"], ["logo", "seat"], ["logo", "bomb"], ["logo", "count"], ["logo", "corner"], ["logo", "credits"],
           ["goto", "code"], ["goto", "seat"], ["code", "seat"], ["code", "bomb"],
+          ["corner", "seat"], ["corner", "bomb"], ["corner", "code"], ["credits", "seat"],
         ]), [], where);
       }
       await closeContexts();
@@ -1267,7 +1476,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     await host.locator(".seat").nth(2).waitFor({ timeout: WAIT });
     await host.setViewportSize({ width: 1920, height: 1080 });
     await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60, promptTypes: ["contains"], liveTyping: true, ...extra });
-    await startFromOverlay(host);
+    await startGame(host);
     /** The player over the API who is on now, after the laptop student plays if it's theirs. */
     const botOn = async () => {
       const deadline = Date.now() + WAIT;
@@ -1371,10 +1580,8 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const { host, student, botOn } = await classicTrio();
     const bot = await botOn();
     await host.waitForTimeout(800);
-    // The laptop student starts typing (a silent answer, say) and marks the box.
     const box = student.locator("#word");
     await box.click();
-    await box.pressSequentially("hel");
     await student.evaluate(() => ((document.getElementById("word") as any).__mark = 1));
     // Another player's word is accepted: the flight and the arrow's swing redraw the screen many times.
     const word = wordFor(await projectorPrompt(host));
@@ -1382,7 +1589,10 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     await student.locator(".circle > .spotlight", { hasText: word }).waitFor({ timeout: WAIT });
     bot.send({ t: "submit", word });
     await student.locator(".circle > .fly-word").waitFor({ timeout: WAIT });
-    // Typing during the moment, and a dead-key accent (an IME composition, as a Norwegian keyboard's é).
+    // The laptop student types during the moment (a silent answer to the new letters, say: the box
+    // empties when new letters come, so the typing starts after they came), and a dead-key accent
+    // (an IME composition, as a Norwegian keyboard's é).
+    await box.pressSequentially("hel");
     await box.pressSequentially("lo", { delay: 60 });
     const cdp = await student.context().newCDPSession(student);
     await cdp.send("Input.imeSetComposition", { text: "´", selectionStart: 1, selectionEnd: 1 });
@@ -1422,31 +1632,43 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const used = new Set<string>();
     const usedBy = new Map<number, Set<string>>();
     const view = () => bots[0].view();
-    const pick = (p: Prompt, i: number) => {
+    /**
+     * A word for each player at `who`, in order, for this prompt, or undefined when one has none
+     * (then Skip deals another prompt). Changes nothing. A spread of lengths, as a class plays:
+     * mostly 4 to 8 letters, now and then a long one, never more than 13; a word another student
+     * already played when the prompt has no new one left.
+     */
+    const wordsFor = (p: Prompt, who: number[]) => {
       const t = p.text.toLowerCase();
-      const mine = usedBy.get(i) ?? usedBy.set(i, new Set()).get(i)!;
-      const fits = (w: string) => /^[a-z]+$/.test(w) && w.includes(t) && !mine.has(w);
-      const ok = (w: string) => fits(w) && !used.has(w);
-      // A spread of lengths, as a class plays: mostly 4 to 8 letters, now and then a long one.
-      // A word another student already played, when the prompt has no new one left.
-      const want = i % 9 === 4 ? [10, 13] : [4, 8];
-      const w = KNOWN.find((x) => ok(x) && x.length >= want[0] && x.length <= want[1]) ?? KNOWN.find(ok) ?? KNOWN.find(fits);
-      assert.ok(w, `no word for ${t}`);
-      used.add(w);
-      mine.add(w);
-      return w;
+      const taken = new Set(used);
+      const out: string[] = [];
+      for (const i of who) {
+        const mine = usedBy.get(i);
+        const fits = (w: string) => /^[a-z]+$/.test(w) && w.length >= 4 && w.length <= 13 && w.includes(t) && !mine?.has(w);
+        const ok = (w: string) => fits(w) && !taken.has(w);
+        const want = i % 9 === 4 ? [10, 13] : [4, 8];
+        const w = KNOWN.find((x) => ok(x) && x.length >= want[0] && x.length <= want[1]) ?? KNOWN.find(ok) ?? KNOWN.find(fits);
+        if (!w) return undefined;
+        taken.add(w);
+        out.push(w);
+      }
+      return out;
     };
     /** One round: the players at `who` answer (and the ghost at `ghost`); the round ends with a skip or the bomb. */
     const round = async (who: number[], end: "skip" | "explode" | "none", ghost?: number) => {
-      const prompt = view().prompt as Prompt;
-      for (const i of who) {
-        const w = pick(prompt, i);
-        seen.push(w);
-        bots[i].send({ t: "submit", word: w });
+      const answering = ghost === undefined ? who : [...who, ghost];
+      const { found: words } = await promptWith(host, code, () => view().prompt as Prompt, (p) => wordsFor(p, answering), `words for ${answering.length} players`);
+      for (const [k, i] of answering.entries()) {
+        used.add(words[k]);
+        (usedBy.get(i) ?? usedBy.set(i, new Set()).get(i)!).add(words[k]);
+      }
+      for (const [k, i] of who.entries()) {
+        seen.push(words[k]);
+        bots[i].send({ t: "submit", word: words[k] });
       }
       await host.waitForFunction((k: number) => document.querySelectorAll("#projector .seat .answered").length >= k, who.length, { timeout: WAIT });
       if (ghost !== undefined) {
-        bots[ghost].send({ t: "submit", word: pick(prompt, ghost) });
+        bots[ghost].send({ t: "submit", word: words[who.length] });
         const deadline = Date.now() + WAIT;
         while (!(Number(bots[ghost].view()?.me?.activity?.ghostPoints) > 0) && Date.now() < deadline) await host.waitForTimeout(25);
       }
@@ -1488,28 +1710,6 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
 
   /** Each word once, in the wall's alphabetical order. */
   const alphabetical = (words: string[]) => [...new Set(words)].sort((a, b) => a.localeCompare(b, "en"));
-
-  /** Sends a host command over a control connection, as settings() does. */
-  async function command(host: any, code: string, cmd: string): Promise<void> {
-    const res = await host.evaluate(
-      ({ code, cmd }: { code: string; cmd: string }) =>
-        new Promise((resolve) => {
-          const ws = new WebSocket(location.origin.replace(/^http/, "ws") + "/api/ws");
-          const hostToken = sessionStorage.getItem("bomb.hostToken");
-          ws.onopen = () => ws.send(JSON.stringify({ t: "control", code, token: crypto.randomUUID(), hostToken }));
-          ws.onmessage = (ev) => {
-            const m = JSON.parse(String(ev.data));
-            if (m.t === "welcome") ws.send(JSON.stringify({ t: "cmd", cmd }));
-            else if (m.t === "result" || m.t === "error") {
-              ws.close();
-              resolve(m);
-            }
-          };
-        }),
-      { code, cmd },
-    );
-    assert.deepEqual(res, { t: "result", ok: true }, cmd);
-  }
 
   /** A control window (/control) on its own laptop, signed in with the passcode. */
   async function controlWindow(code: string, viewport = { width: 1366, height: 768 }, perms: string[] = []): Promise<any> {
@@ -1553,9 +1753,11 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       const most = host.locator('#projector .r-card[data-kind="mostWords"]');
       if (n === 15) assert.deepEqual(await most.locator(".r-plate").allTextContents(), CLASS_30.slice(0, 8), where);
       else assert.equal((await most.locator(".r-tied").textContent()).trim(), "29 students tied", where);
+      await showBar(host);
+      await host.waitForTimeout(300); // the bar has slid in
       const g = await drawnBoxes(host, {
         logo: "=#projector .logo-small", name: "#projector .p-finale .gname", top: "#projector .p-finale .seat.hi", card: "#projector .r-card",
-        button: "#toolbar button", screen: "=#projector",
+        button: "#hostbar .host-bar", screen: "=#projector",
       });
       assert.equal(g.logo.length, 1, `${where}: the logo shows`);
       assert.equal(await host.locator("#projector .p-results > h1, #projector .p-podium").count(), 0, `${where}: no "Game over" and no podium`);
@@ -1585,9 +1787,11 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       await command(host, code, "showWords");
       await host.locator("#projector .step-words .r-word").first().waitFor({ timeout: WAIT });
       await host.waitForTimeout(400);
+      await showBar(host);
+      await host.waitForTimeout(300); // the bar has slid in
       const unique = new Set(seen).size; // with 30, a word can come up twice (a prompt with few words)
       const where = `${n} players, ${unique} words`;
-      const g = await drawnBoxes(host, { word: "#projector .r-word", head: "#projector .r-wallhead", logo: "=#projector .logo-small", screen: "=#projector", button: "#toolbar button" });
+      const g = await drawnBoxes(host, { word: "#projector .r-word", head: "#projector .r-wallhead", logo: "=#projector .logo-small", screen: "=#projector", button: "#hostbar .host-bar" });
       assert.equal(g.word.length, unique, `${where}: every word shows (no "+ more" needed)`);
       assert.equal(await host.locator("#projector .r-more").count(), 0, where);
       assert.deepEqual(await host.locator("#projector .r-word > .tiles").allTextContents(), alphabetical(seen), `${where}: alphabetical, once each`);
@@ -1602,7 +1806,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     }
   });
 
-  test("Show words moves the projector, the overlay and a second control window together", async () => {
+  test("Show words moves the projector, the overlay, the host bar and a second control window together", async () => {
     // The second window and the overlay open during the game, so Show words is clicked
     // well inside the 10 s before the wall comes by itself.
     let ctl: any, overlay: any;
@@ -1610,10 +1814,13 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       duringGame: async (host, code) => { ctl = await controlWindow(code); overlay = await openOverlay(host); },
     });
     await host.locator("#projector .step-awards").waitFor({ timeout: 3000 });
-    for (const panel of [ctl, overlay]) await panel.locator('button[data-cmd="showWords"]:not([disabled])').waitFor({ timeout: WAIT });
+    const bar = host.locator("#hostbar");
+    for (const panel of [ctl, overlay, bar]) await panel.locator('button[data-cmd="showWords"]').waitFor({ state: "attached", timeout: WAIT });
     await ctl.click('button[data-cmd="showWords"]');
     await host.locator("#projector .step-words").waitFor({ timeout: 3000 });
-    for (const panel of [ctl, overlay]) await panel.locator('button[data-cmd="showWords"][disabled]').waitFor({ timeout: 3000 });
+    // Nothing is ever greyed out: Show words is left out once the wall shows.
+    for (const panel of [ctl, overlay, bar]) await panel.locator('button[data-cmd="showWords"]').waitFor({ state: "detached", timeout: 3000 });
+    assert.equal(await ctl.locator("#panel button[disabled]").count(), 0, "no greyed-out button in the control window");
     assert.equal(await host.locator("#projector .step-awards").count(), 0);
   });
 
@@ -1705,7 +1912,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     await host.setViewportSize({ width: 1920, height: 1080 });
     await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 5, startLives: 1, maxLives: 1, promptTypes: ["contains"], band: "easy" });
     await host.evaluate(WATCH_PAGE);
-    await startFromOverlay(host); // a click: the sound is unlocked
+    await startGame(host); // a click: the sound is unlocked
     // Everyone answers their first turn (so there are words, and award cards); after that only Ann.
     const ann = bots[0];
     const used = new Set<string>();
@@ -1718,9 +1925,10 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
         const v = b.view();
         const on = Boolean(v?.phase === "playing" && v.me?.isOn === true && v.prompt);
         if (on && !wasOn[i] && (i === 0 || turns[i] === 0)) {
-          const t = String(v.prompt.text).toLowerCase();
-          const w = KNOWN.find((x) => /^[a-z]+$/.test(x) && x.length >= 4 && x.length <= 9 && x.includes(t) && !used.has(x));
-          assert.ok(w, `no word for ${t}`);
+          const { found: w } = await promptWith(host, code, () => b.view().prompt as Prompt, (p) => {
+            const t = p.text.toLowerCase();
+            return KNOWN.find((x) => /^[a-z]+$/.test(x) && x.length >= 4 && x.length <= 9 && x.includes(t) && !used.has(x));
+          }, "a new word of 4 to 9 letters");
           used.add(w);
           b.send({ t: "submit", word: w });
         }
@@ -1843,19 +2051,23 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const laptops = new Map([["Cat", cat], ["Dan", dan]]);
     await host.locator(".seat").nth(2).waitFor({ timeout: WAIT });
     await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60, promptTypes: ["contains"], band: "easy", silentAnswers: true });
-    await startFromOverlay(host);
+    await startGame(host);
     const used = new Set<string>();
     const mine = new Map<string, { turn: string[]; silent: string[] }>([["Cat", { turn: [], silent: [] }], ["Dan", { turn: [], silent: [] }]]);
-    const pick = (p: Prompt, min: number, max: number) => {
+    /**
+     * New words for the prompt: one of 11 to 16 letters for each silent answer (the silent words are
+     * the longest), then one of 4 to 7 for the turn; undefined when it hasn't them all (then Skip
+     * deals another prompt). Changes nothing.
+     */
+    const wordsFor = (p: Prompt, silentCount: number) => {
       const t = p.text.toLowerCase();
-      const w = KNOWN.find((x) => x.includes(t) && !used.has(x) && x.length >= min && x.length <= max) ?? KNOWN.find((x) => x.includes(t) && !used.has(x));
-      assert.ok(w, `no word for ${t}`);
-      used.add(w);
-      return w;
+      const fresh = (min: number, max: number) => KNOWN.filter((x) => x.includes(t) && !used.has(x) && x.length >= min && x.length <= max);
+      const silent = fresh(11, 16).slice(0, silentCount);
+      const turn = fresh(4, 7)[0];
+      return silent.length === silentCount && turn ? { silent, turn } : undefined;
     };
     // Six turns. Before each, a waiting laptop student answers silently: Cat on every turn, Dan once.
     for (let k = 0; k < 6; k++) {
-      const prompt = await projectorPrompt(host);
       // Who is on, from the projector (it drew the last word and the new turn in one view).
       const onName = ((await host.locator("#projector .seat.on .name").allTextContents())[0] ?? "").trim();
       const ready = onName === "Ann" || (onName && (await laptops.get(onName)!.locator("main.turn-on").count()) > 0);
@@ -1864,9 +2076,12 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
         k--;
         continue;
       }
-      for (const [name, page] of laptops) {
-        if (name === onName || (name === "Dan" && mine.get("Dan")!.silent.length > 0)) continue;
-        const w = pick(prompt, 11, 16); // the silent words are the longest
+      const silentNames = [...laptops.keys()].filter((name) => name !== onName && !(name === "Dan" && mine.get("Dan")!.silent.length > 0));
+      const { found: words } = await promptWith(host, code, () => projectorPrompt(host), (p) => wordsFor(p, silentNames.length), `${silentNames.length} words of 11 to 16 letters and one of 4 to 7`);
+      for (const w of [...words.silent, words.turn]) used.add(w);
+      for (const [j, name] of silentNames.entries()) {
+        const page = laptops.get(name)!;
+        const w = words.silent[j];
         const score = (await page.locator(".corner .score").textContent()).trim();
         await page.fill("#word", w);
         await page.press("#word", "Enter");
@@ -1874,7 +2089,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
         await page.locator(".corner .score", { hasNotText: new RegExp(`^${score}$`) }).waitFor({ timeout: WAIT });
         mine.get(name)!.silent.push(w);
       }
-      const word = pick(prompt, 4, 7);
+      const word = words.turn;
       if (onName === "Ann") bot.send({ t: "submit", word });
       else {
         const page = laptops.get(onName)!;
@@ -1965,7 +2180,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     await host.locator(".seat").nth(SPOT_NAMES.length - 1).waitFor({ timeout: WAIT });
     await host.setViewportSize({ width: 1920, height: 1080 });
     await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60, promptTypes: ["contains"], silentAnswers: true });
-    await startFromOverlay(host);
+    await startGame(host);
     await host.waitForTimeout(800); // every laptop has had its first view: a spark never starts from that
     const prompt = await projectorPrompt(host);
     const t = prompt.text.toLowerCase();
@@ -1992,5 +2207,404 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     for (const page of [host, student]) {
       await page.waitForFunction(() => { const r = document.querySelector(".circle .seat > .spark .ring"); return !r || getComputedStyle(r).opacity === "0"; }, null, { timeout: WAIT });
     }
+  });
+
+  // ---- Batch 9: the host screen ----
+
+  test("Remember me: a second visit needs no passcode; Forget this computer asks again; a key from another passcode is refused", async () => {
+    // The first visit: the passcode, and Remember me (off until ticked).
+    const first = await newPage("/host");
+    assert.equal(await first.locator("#signin-first").isVisible(), true);
+    assert.equal(await first.locator("#signin-back").isHidden(), true);
+    assert.equal(await first.locator("#remember").isChecked(), false, "Remember me is off by default");
+    await first.fill("#passcode", PASSCODE);
+    await first.check("#remember");
+    await first.click("#createbtn");
+    await first.locator(".p-code").waitFor({ timeout: WAIT });
+    const stored: Record<string, string> = await first.evaluate(() => ({ ...localStorage }));
+    const key = stored["wordfire.hostKey"];
+    assert.ok(typeof key === "string" && key.length > 0, "the host key is kept");
+    assert.ok(!Object.values(stored).some((v) => v.includes(PASSCODE)), "the passcode is never stored");
+    assert.ok(!(await first.content()).includes(key), "the key is never on the page");
+
+    // A second visit in the same browser: Welcome back, and Create a room needs no passcode.
+    const back = await newTab(first, "/host");
+    await back.locator("#signin-back").waitFor({ timeout: WAIT });
+    assert.equal(await back.locator("#signin-first").isHidden(), true);
+    assert.equal(await back.locator("#forget-link").isVisible(), true);
+    assert.equal(await back.locator("#join-link").isHidden(), true);
+    // A remembered computer's reconnect form asks for neither the passcode nor Remember me.
+    await back.click("#reconnect-link");
+    await back.locator("#rejoincode").waitFor({ timeout: WAIT });
+    assert.equal(await back.locator("#rejoinpass").isHidden(), true);
+    assert.equal(await back.locator("#rejoinremember").isHidden(), true);
+    await back.click("#reconnect-link");
+    await back.click("#createbtn");
+    const code = (await back.locator(".p-code").textContent({ timeout: WAIT })).trim();
+    // The control window on the same computer needs only the room code.
+    const ctl = await newTab(first, "/control");
+    await ctl.locator("#signin-back").waitFor({ timeout: WAIT });
+    assert.equal(await ctl.locator("#passcode").isHidden(), true);
+    await ctl.fill("#code", code);
+    await ctl.click("#controlbtn");
+    await ctl.locator("#panel .ctl").waitFor({ timeout: WAIT });
+
+    // Forget this computer: the key is gone and the passcode is asked for again.
+    const forget = await newTab(first, "/host");
+    await forget.click("#forget-link");
+    await forget.locator("#signin-first").waitFor({ timeout: WAIT });
+    assert.equal(await forget.locator("#signin-back").isHidden(), true);
+    assert.equal(await forget.evaluate(() => localStorage.getItem("wordfire.hostKey")), null);
+    await forget.click("#createbtn");
+    await forget.locator("#createerror", { hasText: "Type the host passcode" }).waitFor({ timeout: WAIT });
+    // Reconnect's own Remember me, ticked: the computer is remembered again.
+    await forget.click("#reconnect-link");
+    await forget.fill("#rejoincode", code);
+    await forget.fill("#rejoinpass", PASSCODE);
+    await forget.check("#rejoinremember");
+    await forget.click("#rejoinbtn");
+    await forget.locator(".p-code").waitFor({ timeout: WAIT });
+    const again = await forget.evaluate(() => localStorage.getItem("wordfire.hostKey"));
+    assert.ok(typeof again === "string" && again.length > 0, "a ticked reconnect remembers the computer");
+
+    // HOST_PASSCODE changed in Netlify: a key made with the old one is refused, and the computer
+    // signs in again with the new passcode.
+    process.env.HOST_PASSCODE = "another";
+    let other: Awaited<ReturnType<typeof startDevServer>>;
+    try {
+      other = await startDevServer(0);
+    } finally {
+      delete process.env.HOST_PASSCODE; // the rest of the suite uses "test"
+    }
+    const ctx = await browser.newContext();
+    try {
+      const page = await ctx.newPage();
+      page.on("pageerror", (e: Error) => pageErrors.push(`other /host: ${e.message}`));
+      page.on("console", (m: any) => {
+        if (m.type() === "error") pageErrors.push(`other /host: ${m.text()}`);
+      });
+      await page.goto(other.url + "/host");
+      await page.evaluate((k: string) => localStorage.setItem("wordfire.hostKey", k), key);
+      await page.reload();
+      await page.locator("#signin-back").waitFor({ timeout: WAIT });
+      await page.click("#createbtn");
+      await page.locator("#createerror", { hasText: "isn't remembered any more" }).waitFor({ timeout: WAIT });
+      assert.equal(await page.locator("#signin-first").isVisible(), true, "the passcode box is back");
+      assert.equal(await page.evaluate(() => localStorage.getItem("wordfire.hostKey")), null, "the old key is forgotten");
+      await page.fill("#passcode", "another");
+      await page.click("#createbtn");
+      await page.locator(".p-code").waitFor({ timeout: WAIT });
+    } finally {
+      await ctx.close();
+      await other.close();
+    }
+  });
+
+  test("Start is the bomb: disabled at 1 player, Enter on the focused bomb starts a game with 2", async () => {
+    const { host, code } = await hostRoom();
+    const start = host.locator("#projector [data-start]");
+    await wsPlayer(code, "Ann");
+    await host.locator("#projector .seat").first().waitFor({ timeout: WAIT });
+    assert.equal(await start.getAttribute("aria-label"), "Start game");
+    assert.equal(await start.isDisabled(), true, "one player: Start is greyed");
+    assert.equal((await host.locator("#projector .p-ask").textContent()).trim(), "WAITING FOR 2");
+    await start.click({ force: true });
+    await host.waitForTimeout(500);
+    assert.equal(await host.locator("#projector .p-lobby").count(), 1, "a click does nothing");
+
+    await wsPlayer(code, "Ben");
+    await host.locator("#projector [data-start]:not([disabled])").waitFor({ timeout: WAIT });
+    assert.equal((await host.locator("#projector .p-ask").textContent()).trim(), "CLICK TO");
+    await start.focus();
+    await host.keyboard.press("Enter");
+    await host.locator("#projector .p-classic").waitFor({ timeout: WAIT });
+  });
+
+  test("the corner's Setup and Mode change the settings, and a new room on the same browser starts with them", async () => {
+    const { host, code } = await hostRoom();
+    const pressed = (page: any, sel: string) => page.locator(`#projector ${sel}[aria-pressed="true"]`).waitFor({ timeout: WAIT });
+    const line = () => host.locator("#projector .p-setup-line").textContent();
+    // A computer that has never hosted starts on Classic, Normal and Workshop.
+    await pressed(host, '[data-mode="classic"]');
+    await pressed(host, '[data-preset="normal"]');
+    assert.match(await line(), /^Mixed letters · 2 lives · /);
+    assert.equal(await host.evaluate(() => document.documentElement.dataset.theme), "workshop");
+
+    await host.click('#projector [data-preset="gentle"]');
+    await pressed(host, '[data-preset="gentle"]');
+    assert.match(await line(), /^Mostly easy letters · 3 lives · /);
+    await host.click('#projector [data-mode="everyone"]');
+    await pressed(host, '[data-mode="everyone"]');
+    await pressed(host, '[data-preset="gentle"]');
+    assert.equal(await line(), "Mostly easy letters · 3 lives · 25 s rounds");
+    await settings(host, code, { theme: "enamel" });
+    await host.waitForFunction(() => document.documentElement.dataset.theme === "enamel", null, { timeout: WAIT });
+
+    // A new room in the same browser starts with the same choices.
+    const next = await newTab(host, "/host");
+    // The theme the page has at each draw of the projector: the remembered one from the first draw,
+    // never a moment of Workshop first.
+    await next.evaluate(() => {
+      const w = window as any;
+      w.drawnThemes = [];
+      new MutationObserver(() => w.drawnThemes.push(document.documentElement.dataset.theme))
+        .observe(document.getElementById("projector")!, { childList: true });
+    });
+    await next.fill("#passcode", PASSCODE);
+    await next.click("#createbtn");
+    await next.locator(".p-code").waitFor({ timeout: WAIT });
+    await pressed(next, '[data-mode="everyone"]');
+    await pressed(next, '[data-preset="gentle"]');
+    await next.waitForFunction(() => document.documentElement.dataset.theme === "enamel", null, { timeout: WAIT });
+    const drawn: string[] = await next.evaluate(() => (window as any).drawnThemes);
+    assert.ok(drawn.length > 0 && drawn.every((t) => t === "enamel"), `the lobby drew in ${drawn}`);
+    // And another browser starts on the defaults.
+    const { host: fresh } = await hostRoom();
+    await pressed(fresh, '[data-mode="classic"]');
+    await pressed(fresh, '[data-preset="normal"]');
+  });
+
+  test("the host bar hides 2 s after the mouse stops, sits at the bottom in a game and at the top on the results, and End game needs two clicks", async () => {
+    const { host, code } = await hostRoom();
+    for (const name of ["Ann", "Ben"]) await wsPlayer(code, name);
+    await host.locator("#projector .seat").nth(1).waitFor({ timeout: WAIT });
+    await host.setViewportSize({ width: 1920, height: 1080 });
+    await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60, promptTypes: ["contains"] });
+    assert.equal(await host.locator("#hostbar .host-bar").count(), 0, "no bar in the lobby");
+    await startGame(host);
+    const barBox = () => host.evaluate(() => {
+      const r = document.querySelector("#hostbar .host-bar")!.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, height: innerHeight };
+    });
+    const labels = () => host.locator("#hostbar .host-bar button").allTextContents();
+    /** The mouse moves once and rests: the bar shows, and hides about 2 s later. */
+    const hidesAfterRest = async (where: string) => {
+      const moved = Date.now();
+      await showBar(host);
+      await host.waitForTimeout(1200);
+      assert.equal(await host.locator("#hostbar .host-bar.hidden").count(), 0, `${where}: still shown after 1.2 s`);
+      await host.locator("#hostbar .host-bar.hidden").waitFor({ state: "attached", timeout: 3000 });
+      const after = Date.now() - moved;
+      assert.ok(after >= 1900 && after <= 3200, `${where}: hidden after ${after} ms`);
+      await host.waitForTimeout(400); // it has faded out
+      const style = await host.locator("#hostbar .host-bar").evaluate((el: Element) => ({ opacity: getComputedStyle(el).opacity, events: getComputedStyle(el).pointerEvents }));
+      assert.deepEqual(style, { opacity: "0", events: "none" }, `${where}: hidden bars ignore the mouse`);
+    };
+
+    // During a game: at the bottom, with the game's buttons.
+    await hidesAfterRest("playing");
+    await showBar(host);
+    let b = await barBox();
+    assert.ok(b.height - b.bottom < 0.05 * b.height, `at the bottom: ends ${b.bottom} of ${b.height}`);
+    assert.deepEqual(await labels(), ["❚❚ Pause", "Skip letters", "End game", "⚙ More settings", "Sound: Normal"]);
+
+    // Paused, it stays without the mouse.
+    await host.locator('#hostbar button[data-cmd="pause"]').click();
+    await host.locator("#projector .p-paused").waitFor({ timeout: WAIT });
+    await host.mouse.move(10, 10);
+    await host.waitForTimeout(2600);
+    assert.equal(await host.locator("#hostbar .host-bar:not(.hidden)").count(), 1, "shown while paused");
+    await host.locator('#hostbar button[data-cmd="resume"]').click();
+    await host.locator("#projector .p-paused").waitFor({ state: "detached", timeout: WAIT });
+
+    // End game: the first click only asks "Really end?", and that disarms again after 3 s.
+    await (await showBar(host)).locator('button[data-cmd="end"]').click();
+    await host.locator('#hostbar button[data-cmd="end"].armed', { hasText: "Really end?" }).waitFor({ timeout: WAIT });
+    await host.waitForTimeout(500);
+    assert.equal(await host.locator("#projector .p-classic").count(), 1, "one click doesn't end the game");
+    await host.locator('#hostbar button[data-cmd="end"]:not(.armed)', { hasText: "End game" }).waitFor({ timeout: 4000 });
+    assert.equal(await host.locator("#projector .p-classic").count(), 1, "still playing after it disarms");
+    await (await showBar(host)).locator('button[data-cmd="end"]').click();
+    await (await showBar(host)).locator('button[data-cmd="end"]', { hasText: "Really end?" }).click();
+    await host.locator("#projector .p-results").waitFor({ timeout: WAIT });
+
+    // On the results: at the top, with Play again and Show words, and it hides the same way.
+    await showBar(host);
+    b = await barBox();
+    assert.ok(b.top < 0.05 * b.height, `at the top: starts at ${b.top}`);
+    assert.deepEqual(await labels(), ["Play again", "Show words", "⚙ More settings", "Sound: Normal"]);
+    await hidesAfterRest("results");
+  });
+
+  test("with the bar showing at 1920×1080, nothing private is on the projector and the bar covers no seat with 15 and 30 players", async () => {
+    for (const n of [15, 30]) {
+      const typed = "champion";
+      const { host } = await spotlightRoom(typed, CLASS_30.slice(0, n));
+      await showBar(host);
+      await host.waitForTimeout(300); // the bar has slid in
+      const where = `${n} players`;
+      const l = await spotlightLayout(host, "#projector");
+      assert.equal(l.seats, n, where);
+      const bar = (await drawnBoxes(host, { bar: "#hostbar .host-bar" })).bar[0];
+      const out: string[] = [];
+      for (const seat of l.parts) for (const p of seat.boxes) if (overlaps(bar, p)) out.push(`the bar covers ${seat.name} ${by(bar, p)}`);
+      for (const [what, box] of [["the bomb", l.bomb], ["the spotlight", l.spot], ["the example words", l.examples]] as const) {
+        if (box && overlaps(bar, box)) out.push(`the bar covers ${what} ${by(bar, box)}`);
+      }
+      assert.deepEqual(out, [], where);
+      // Nothing private: no score, ghost point, passcode or token, on the projector or in the bar.
+      const shown = await host.evaluate(() => `${document.getElementById("projector")!.textContent} ${document.getElementById("hostbar")!.textContent}`);
+      assert.doesNotMatch(shown, /score|points|passcode|token/i, where);
+      const secrets: string[] = await host.evaluate(() => [sessionStorage.getItem("bomb.hostToken"), sessionStorage.getItem("bomb.token")].filter((x): x is string => !!x));
+      assert.equal(secrets.length, 2, "the tab has its tokens");
+      const page = await host.content();
+      for (const s of secrets) assert.ok(!page.includes(s), `${where}: a token is on the page`);
+      await closeContexts();
+    }
+  });
+
+  // Before batch 9 the lobby's names were 35.76 px with 6 players, 27.96 px with 15 and 21.84 px with
+  // 30 at 1920×1080. The corners took the bottom of the screen, but short names (10 characters or
+  // fewer) may never be smaller. A long name steps down to stay on one line, to a floor of 32 px up to
+  // 10 seats, 25.2 px at 11 to 16 (the short names there are only 28.3 px) and 20 px beyond.
+  test("lobby at 1920×1080: names never smaller than before (6 ≥ 35.76px, 15 ≥ 27.96px, 30 ≥ 21.84px; long names ≥ 32, 25.2 and 20px), clear of each other, the bomb and the corners", async (t) => {
+    /** Every class size is checked before the test fails, so one run reports them all. */
+    const problems: string[] = [];
+    for (const [n, before, longFloor] of [[6, 35.76, 32], [15, 27.96, 25.2], [30, 21.84, 20]] as const) {
+      const { host, code } = await hostRoom();
+      await host.setViewportSize({ width: 1920, height: 1080 });
+      for (const name of CLASS_30.slice(0, n)) await wsPlayer(code, name);
+      await host.locator("#projector .seat").nth(n - 1).waitFor({ timeout: WAIT });
+      await host.waitForTimeout(800); // the join pops are over
+      const where = `lobby with ${n}`;
+      const facts = await nameFacts(host, "#projector .circle");
+      const sizes = minNameSizes(facts);
+      if (sizes.short < before - 0.01) problems.push(`${where}: short names are ${sizes.short.toFixed(2)} px, before ${before} px`);
+      if (sizes.long < longFloor - 0.01) problems.push(`${where}: long names are ${sizes.long.toFixed(2)} px, floor ${longFloor} px`);
+      for (const f of facts) if (f.lines !== 1) problems.push(`${where}: ${f.name} is on ${f.lines} lines`);
+      for (const name of badCuts(facts)) problems.push(`${where}: ${name} is cut, with no long name beside it`);
+      const cut = facts.filter((f) => f.cut).map((f) => f.name);
+      t.diagnostic(`${where}: ${cut.length ? `cut: ${cut.join(", ")}` : "no name cut"}; long names ${sizes.long.toFixed(1)} px, short ${sizes.short.toFixed(1)} px`);
+      const l = await circleLayout(host, "#projector .circle");
+      const g = { ...(await drawnBoxes(host, { corner: "#projector .p-corner" })), seat: l.seatBoxes, bomb: [l.bomb] };
+      assert.equal(g.seat.length, n, where);
+      const named = (p: string) => p.replace(/seat (\d+)/g, (_, i) => `seat ${i} (${l.seatBoxes[Number(i)]?.name})`);
+      for (const p of [...withinProblems("seat", g.seat), ...boxProblems(g, [["seat", "bomb"], ["seat", "corner"], ["bomb", "corner"]])]) problems.push(`${where}: ${named(p)}`);
+      await closeContexts();
+    }
+    assert.deepEqual(problems, []);
+  });
+
+  // ---- Batch 10: polish ----
+
+  /**
+   * In a classicTrio game: the players over the API answer on their turns until it is the laptop
+   * student's turn. Returns the prompt the student is to answer.
+   */
+  async function untilStudentTurn(host: any, bots: Awaited<ReturnType<typeof wsPlayer>>[], student: any): Promise<Prompt> {
+    const deadline = Date.now() + WAIT;
+    while (Date.now() < deadline) {
+      if ((await student.locator("main.turn-on").count()) > 0) return projectorPrompt(host);
+      const b = bots.find((x) => x.view()?.phase === "playing" && x.view()?.me?.isOn);
+      if (b) {
+        const word = wordFor(b.view().prompt as Prompt);
+        b.send({ t: "submit", word });
+        await host.locator(".seat .last-word", { hasText: new RegExp(`^${word}$`) }).waitFor({ timeout: WAIT });
+      }
+      await host.waitForTimeout(50);
+    }
+    throw new Error("never the student's turn");
+  }
+
+  test("a misspelt word on your turn comes back with the cursor at the end, the spotlight keeps it, Esc clears both", async () => {
+    const { host, bots, student } = await classicTrio();
+    await untilStudentTurn(host, bots, student);
+    const box = student.locator("#word");
+    await box.pressSequentially("qzqzx");
+    await host.locator(".circle > .spotlight", { hasText: "qzqzx" }).waitFor({ timeout: WAIT });
+    await box.press("Enter");
+    await student.locator(".result.bad").waitFor({ timeout: WAIT });
+    // The word comes back into the box, with the cursor at its end and the focus kept, and a hint.
+    await student.waitForFunction(() => (document.getElementById("word") as HTMLInputElement).value === "qzqzx", null, { timeout: WAIT });
+    const state = await student.evaluate(() => {
+      const el = document.getElementById("word") as HTMLInputElement;
+      return { at: [el.selectionStart, el.selectionEnd], focused: document.activeElement === el };
+    });
+    assert.deepEqual(state, { at: [5, 5], focused: true });
+    await student.locator(".result.bad .esc-hint", { hasText: "Esc to clear" }).waitFor({ timeout: WAIT });
+    assert.equal(await student.locator("main.turn-on").count(), 1, "still the student's turn");
+    // The projector's spotlight still shows it once the shake is over.
+    await host.waitForTimeout(600);
+    assert.equal((await host.locator("#projector .circle > .spotlight").textContent()).trim(), "qzqzx");
+    // Esc empties the box, the hint and the spotlight.
+    await box.press("Escape");
+    assert.equal(await box.inputValue(), "");
+    await student.locator(".esc-hint").waitFor({ state: "detached", timeout: WAIT });
+    await host.waitForFunction(() => !(document.querySelector("#projector .circle > .spotlight")?.textContent ?? "").includes("qzqzx"), null, { timeout: WAIT });
+    assert.equal(await student.evaluate(() => document.activeElement?.id), "word", "the box keeps the focus");
+  });
+
+  test("a new prompt empties a half-typed silent answer", async () => {
+    const { host, student, botOn } = await classicTrio({ silentAnswers: true });
+    const bot = await botOn();
+    await host.waitForTimeout(300);
+    const box = student.locator("#word");
+    await box.click();
+    await box.pressSequentially("hel");
+    assert.equal(await box.inputValue(), "hel");
+    // The player on answers: new letters, and the half-typed answer is gone.
+    const prompt = await projectorPrompt(host);
+    const word = wordFor(prompt);
+    bot.send({ t: "submit", word });
+    await host.locator(".seat .last-word", { hasText: new RegExp(`^${word}$`) }).waitFor({ timeout: WAIT });
+    await student.waitForFunction(() => (document.getElementById("word") as HTMLInputElement).value === "", null, { timeout: WAIT });
+    assert.equal(await student.evaluate(() => document.activeElement?.id), "word", "the box keeps the focus");
+    assert.equal(await student.locator("#word-tiles .tile").count(), 0, "no letters left in the box");
+  });
+
+  test("the ghost screen has ghost points in the corner and no comeback pill with comebacks off", async () => {
+    const { host, code } = await hostRoom();
+    const players = [await joinPlayer(code, "Ann"), await joinPlayer(code, "Ben"), await joinPlayer(code, "Cat")];
+    await settings(host, code, {
+      mode: "classic", timerStyle: "visible", turnTime: 5, startLives: 1, knockout: "ghost", comeback: false, promptTypes: ["contains"],
+    });
+    await startGame(host);
+    const out = await playerOnTurn(players);
+    const ghost = out.locator("main.ghost");
+    await ghost.waitFor({ timeout: WAIT });
+    assert.match(await ghost.locator(".corner").textContent(), /Ghost points 0/);
+    assert.equal(await ghost.locator(".comeback, .pill").count(), 0, "no comeback pill");
+    assert.doesNotMatch(await ghost.textContent(), /Comeback/i);
+    // A ghost's word still scores, in the corner.
+    const word = wordFor(await projectorPrompt(host));
+    await out.fill("#word", word);
+    await out.press("#word", "Enter");
+    await out.locator(".corner", { hasText: "Ghost points 1" }).waitFor({ timeout: WAIT });
+    assert.equal(await out.locator("main.ghost .comeback, main.ghost .pill").count(), 0, "still no comeback pill");
+  });
+
+  test("Could have said is labelled with the missed letters and shortest first, on the projector and a laptop", async () => {
+    const { host, student } = await classicTrio({ turnTime: 5, startLives: 2, exampleAnswers: true });
+    // Nobody answers: the 5 s bomb goes off on the letters showing now.
+    const prompt = await projectorPrompt(host);
+    for (const [p, root] of [[host, "#projector"], [student, "main"]] as const) {
+      const ex = p.locator(`${root} .circle > .spot-examples`);
+      await ex.waitFor({ timeout: WAIT });
+      assert.equal((await ex.locator(".spot-examples-label").textContent()).trim(), `FOR "${prompt.text.toUpperCase()}" · COULD HAVE SAID`, root);
+      const words: string[] = await ex.locator(".spot-examples-row > .tiles").allTextContents();
+      assert.ok(words.length >= 1, `${root}: example words`);
+      const lengths = words.map((w) => Array.from(w).length);
+      assert.deepEqual(lengths, [...lengths].sort((a, b) => a - b), `${root}: shortest first: ${words}`);
+      // Each word's matched letters are the prompt, raised.
+      const matched: string[] = await ex.locator(".spot-examples-row > .tiles").evaluateAll((els: Element[]) =>
+        els.map((e) => [...e.querySelectorAll(".tile.matched")].map((t) => t.textContent).join("")));
+      assert.deepEqual(matched.map((m) => m.toLowerCase()), words.map(() => prompt.text.toLowerCase()), `${root}: ${words}`);
+    }
+  });
+
+  test("Your game names the prompt for the longest word", async () => {
+    const { host, code, bots, student } = await classicTrio({ band: "easy" });
+    const prompt = await untilStudentTurn(host, bots, student);
+    const word = wordFor(prompt); // the student's only word, so their longest
+    await student.fill("#word", word);
+    await student.press("#word", "Enter");
+    await host.locator(".seat .last-word", { hasText: new RegExp(`^${word}$`) }).waitFor({ timeout: WAIT });
+    await command(host, code, "end");
+    const row = student.locator("main.results .your-game .yg-row", { hasText: "Your longest" });
+    await row.waitFor({ timeout: WAIT });
+    assert.equal((await row.locator(".yg-for").textContent()).trim(), `· for "${prompt.text.toUpperCase()}"`);
+    assert.equal(await row.locator(".tiles").textContent(), word);
+    const matched = await row.locator(".tile.matched").allTextContents();
+    assert.equal(matched.join("").toLowerCase(), prompt.text.toLowerCase());
   });
 });

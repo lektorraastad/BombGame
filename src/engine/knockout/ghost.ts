@@ -80,6 +80,7 @@ export const ghostActivity: KnockoutActivity = {
       ghostPoints: pl?.ghostPoints ?? 0,
       streak: pl?.ghostStreak ?? 0,
       comebackStreak: Number(ctx.settings.comebackStreak),
+      comebackOn: ctx.settings.comeback === true,
       comebackAvailable: ctx.settings.comeback === true && !!pl && !pl.comebackUsed && ctx.alive().length >= MIN_ALIVE_FOR_COMEBACK,
     };
   },

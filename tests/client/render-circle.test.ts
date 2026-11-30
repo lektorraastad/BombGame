@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { renderCircle, spotlightText, circleMoments } from "../../public/app/render-circle.js";
+import { renderCircle, spotlightText, circleMoments, nameClass, seatRooms } from "../../public/app/render-circle.js";
 import { seatPosition, screenAngle } from "../../public/app/circle-geometry.js";
 import { renderBomb, type BombState } from "../../public/app/bomb.js";
 import { avatarImg } from "../../public/app/avatars.js";
-import { matchedTiles, tiles } from "../../public/app/tiles.js";
+import { matchedTiles, matchedText, tiles } from "../../public/app/tiles.js";
 import { esc } from "../../public/app/escape.js";
 import { POP_MS } from "../../public/app/motion.js";
 
@@ -47,7 +47,7 @@ test("seat shows avatar, escaped 16-char name, hearts, matched last word", () =>
   assert.ok(!html.includes("<script>"));
   const [a] = seats(html);
   assert.ok(a.inner.includes(avatarImg(7)));
-  assert.ok(a.inner.includes(`<span class="name">${esc(name)}</span>`), "the whole name, escaped");
+  assert.ok(a.inner.includes(`<span class="name long-3">${esc(name)}</span>`), "the whole name, escaped");
   assert.ok(a.inner.includes(`<span class="lives">❤❤</span>`));
   assert.ok(a.inner.includes(`<span class="last-word">${matchedTiles("station", lastWord.prompt)}</span>`));
   assert.equal((a.inner.match(/tile matched/g) ?? []).length, 2);
@@ -161,17 +161,61 @@ test("style.css: the caret is steady; outside the bomb only the pops and the mom
   assert.deepEqual([...CSS.slice(0, moments).matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]).sort(), ["seat-pop", "you-pop"]);
 });
 
-test("style.css: seat names are never cut short", () => {
-  const rules = [...CSS.matchAll(/([^{}]*\.seat[^{}]*\.name[^{}]*)\{([^}]*)\}/g)].filter((m) => m[1].includes(".circle"));
-  assert.ok(rules.length > 0, "a .circle .seat .name rule");
-  for (const [, sel, body] of rules) {
-    assert.ok(!/text-overflow|overflow:\s*hidden|white-space:\s*nowrap/.test(body), sel);
-  }
-  const name = rules.find((m) => /\.circle \.seat \.name\s*$/.test(m[1].trim()) || m[1].trim() === ".circle .seat .name")!;
-  // break-word, not anywhere: a name wraps at its spaces, and only a single word too long for the
-  // label breaks. ("anywhere" lets the seat's grid squeeze a name and split words that would fit.)
-  assert.match(name[2], /overflow-wrap:\s*break-word/, "long single words break instead of spilling out");
-  assert.doesNotMatch(name[2], /anywhere|word-break:\s*break-all/);
+test("nameClass steps by length: 10 → name, 11 → long-1, 14 → long-2, 16 → long-3, and emoji count as one character", () => {
+  assert.equal(nameClass("Kristian J"), "name");
+  assert.equal(nameClass("Kristian Jo"), "name long-1");
+  assert.equal(nameClass("Kristian Joh"), "name long-1");
+  assert.equal(nameClass("Kristian Johns"), "name long-2");
+  assert.equal(nameClass("Kristian Johnse"), "name long-3");
+  assert.equal(nameClass("Kristian Johnsen"), "name long-3");
+  // An emoji is one character, not two UTF-16 units: 10 characters stay "name".
+  assert.equal(nameClass("Kristian 🙂"), "name");
+  assert.equal(nameClass("Ann"), "name");
+  assert.equal(nameClass(""), "name");
+});
+
+test("a seat's name carries its length class", () => {
+  const html = draw(classic([player("a", { nickname: "Kristian Johnsen" }), player("b", { nickname: "Ola" })], "b"));
+  assert.ok(html.includes('<span class="name long-3">Kristian Johnsen</span>'), html);
+  assert.ok(html.includes('<span class="name">Ola</span>'));
+  // The refused shake keeps it too.
+  const shaken = draw(classic([player("a", { nickname: "Kristian Johnsen" }), player("b")], "a"), { refused: { pid: "a", elapsedMs: 10 } });
+  assert.ok(shaken.includes('<span class="name long-3 shake" style="animation-delay:-10ms">Kristian Johnsen</span>'), shaken);
+});
+
+test("style.css: seat names stay on one line, shrink by length and are cut with … last", () => {
+  const rule = (sel: string) => CSS.match(new RegExp(`\\n${sel.replace(/[.()*:>-]/g, "\\$&")} \\{([^}]*)\\}`))?.[1] ?? "";
+  const name = rule(".circle .seat .name");
+  for (const v of [/white-space:\s*nowrap/, /overflow:\s*hidden/, /text-overflow:\s*ellipsis/, /max-width:\s*min\(9em, /]) assert.match(name, v);
+  assert.doesNotMatch(name, /overflow-wrap/);
+  // The size is the step (--nm), so the finale can start its shrink from it and hide it.
+  assert.match(name, /font-size:\s*var\(--nm, 1em\)/);
+  assert.match(rule(".circle .seat .name.long-1"), /--nm:\s*0\.9em/);
+  assert.match(rule(".circle .seat .name.long-2"), /--nm:\s*0\.8em/);
+  assert.match(rule(".circle .seat .name.long-3"), /--nm:\s*0\.7em/);
+  assert.ok(!/A long name wraps/.test(CSS), "the old wrap rule's comment is gone");
+  // The finale's top three shrink their plate from the name's own step.
+  assert.match(rule(".finale .seat > .name"), /--fs:\s*var\(--nm, 1em\)/);
+});
+
+/** The floor rules for long names whose selector starts with `start`: selector and body. */
+const floors = (start: string) =>
+  [...CSS.matchAll(/\n(main[^{\n]*\.name\.long-[123]) \{([^}]*)\}/g)].map((m) => ({ sel: m[1], body: m[2] })).filter((r) => r.sel.startsWith(start));
+
+test("style.css: on the projector's game and finale a long name keeps 32px up to 16 seats and 20px beyond", () => {
+  const game = floors("main:not(.p-lobby) :is(.p-ring, .p-finale) .circle:not(.compact)");
+  const upTo16 = game.filter((r) => r.sel.includes(":not(:has(> .seat:nth-child(17)))"));
+  const beyond = game.filter((r) => !r.sel.includes("nth-child(17)"));
+  assert.ok(upTo16.length > 0 && upTo16.every((r) => /^\s*--nm: max\(0\.[78]em, min\(32px, [\d.]+em\)\); $/.test(r.body)), JSON.stringify(upTo16));
+  assert.ok(beyond.length > 0 && beyond.every((r) => /^\s*--nm: max\(0\.[789]em, min\(20px, [\d.]+em\)\); $/.test(r.body)), JSON.stringify(beyond));
+});
+
+test("style.css: in the projector's lobby a long name keeps the game's floors, 32px up to 16 seats and 20px beyond", () => {
+  const lobby = floors("main.p-lobby ");
+  const upTo16 = lobby.filter((r) => r.sel.includes(":not(:has(> .seat:nth-child(17)))"));
+  const beyond = lobby.filter((r) => !r.sel.includes("nth-child(17)"));
+  assert.ok(upTo16.length > 0 && upTo16.every((r) => /^\s*--nm: max\(0\.[78]em, min\(32px, [\d.]+em\)\); $/.test(r.body)), JSON.stringify(upTo16));
+  assert.ok(beyond.length > 0 && beyond.every((r) => /^\s*--nm: max\(0\.[789]em, min\(20px, [\d.]+em\)\); $/.test(r.body)), JSON.stringify(beyond));
 });
 
 test("style.css: tiles use the tile colours and Rubik 800; matched tiles are raised and spark", () => {
@@ -449,6 +493,73 @@ test("circleMoments passes the sparks on", () => {
   assert.equal(circleMoments({}).sparks, undefined);
 });
 
+// ---- past words as plain text (the projector) and the labelled examples ----
+
+test("pastWords text: a seat's last word is .last-word .ptext with the prompt letters in b.hit, and no .tile inside it", () => {
+  const view = classic([player("a", { lastWord: { word: "station", prompt: ST_PROMPT } }), player("b")], "b");
+  const [a] = seats(draw(view, { pastWords: "text" }));
+  assert.ok(a.inner.includes(`<span class="last-word" style="--n:7">${matchedText("station", ST_PROMPT)}</span>`), a.inner);
+  assert.ok(a.inner.includes(`<b class="hit">st</b>`));
+  const word = a.inner.slice(a.inner.indexOf('class="last-word"'));
+  assert.ok(!word.includes("tile"), word);
+  // --n counts the letters (code points), so a long word gets smaller text; escaped like the rest.
+  const long = classic([player("a", { lastWord: { word: "<æøå>stationsxyz", prompt: ST_PROMPT } }), player("b")], "b");
+  const html = draw(long, { pastWords: "text" });
+  assert.ok(html.includes(`<span class="last-word" style="--n:16">${matchedText("<æøå>stationsxyz", ST_PROMPT)}</span>`));
+  assert.ok(!html.includes("<æøå>"));
+  // The moments keep their classes: landing from the spotlight, or popping in.
+  const landing = seats(draw(afterWord(), { pastWords: "text", word: flying() }))[0];
+  assert.ok(landing.inner.includes(`<span class="last-word landing" style="animation-delay:-120ms;--n:7">${matchedText("station", ST_PROMPT)}</span>`), landing.inner);
+  const pop = seats(draw(afterWord(), { pastWords: "text", word: flying({ fromSpotlight: false, elapsedMs: 50 }) }))[0];
+  assert.ok(pop.inner.includes(`<span class="last-word pop-in" style="animation-delay:-50ms;--n:7">${matchedText("station", ST_PROMPT)}</span>`), pop.inner);
+});
+
+test("pastWords tiles: unchanged, and tiles is the default", () => {
+  for (const over of [{ pastWords: "tiles" }, {}, { pastWords: "junk" }]) {
+    const [a] = seats(draw(afterWord(), over));
+    assert.ok(a.inner.includes(`<span class="last-word">${matchedTiles("station", ST_PROMPT)}</span>`), JSON.stringify(over));
+    assert.ok(!a.inner.includes("ptext"));
+  }
+});
+
+test("the flying word stays tiles with pastWords text", () => {
+  const html = draw(afterWord(), { pastWords: "text", word: flying() });
+  const fly = html.match(/<div class="fly-word" style="[^"]*" aria-hidden="true">(.*?)<\/div>/s);
+  assert.ok(fly);
+  assert.equal(fly[1], matchedTiles("station", ST_PROMPT));
+  // Typing is live, so it stays tiles too.
+  const typing = draw(classic(fifteen(), "p3", { typing: "ro" }), { pastWords: "text" });
+  assert.ok(typing.includes(`<div class="spotlight">${tiles("ro")}<span class="caret"></span></div>`));
+  const many = Array.from({ length: 24 }, (_, i) => player(`x${i}`));
+  const under = seats(draw(classic(many, "x0", { typing: "ro" }), { pastWords: "text" }))[0];
+  assert.ok(under.inner.includes(`<span class="typing">${tiles("ro")}<span class="caret"></span></span>`));
+});
+
+test('examples under the bomb: the label is FOR "APP" · COULD HAVE SAID, the words are shortest first, and the matched tiles are raised', () => {
+  const prompt = { text: "app", type: "contains" };
+  const words = ["happiness", "apple", "<app>", "happy"];
+  const html = draw(afterWord(), { examples: words, examplesPrompt: prompt });
+  const sorted = ["apple", "<app>", "happy", "happiness"];
+  const row = sorted.map((w) => matchedTiles(w, prompt)).join("");
+  assert.ok(html.includes(`<span class="spot-examples-label">FOR "APP" · COULD HAVE SAID</span><div class="spot-examples-row">${row}</div>`), html);
+  // Each word has its three prompt letters raised.
+  const r = html.slice(html.indexOf('class="spot-examples-row"'));
+  assert.equal((r.match(/tile matched/g) ?? []).length, 12);
+  // The other prompt types name theirs.
+  assert.ok(draw(afterWord(), { examples: ["stone"], examplesPrompt: { text: "st", type: "starts" } }).includes(`STARTS WITH "ST" · COULD HAVE SAID`));
+  assert.ok(draw(afterWord(), { examples: ["best"], examplesPrompt: { text: "st", type: "ends" } }).includes(`ENDS WITH "ST" · COULD HAVE SAID`));
+  // circleMoments passes the prompt on with the examples.
+  assert.deepEqual(circleMoments({ examples: ["apple"], examplesPrompt: prompt }).examplesPrompt, prompt);
+  assert.equal(circleMoments({}).examplesPrompt, null);
+});
+
+test("no examplesPrompt (an older server): the old label 'Could have said', unsorted words still shown", () => {
+  for (const examplesPrompt of [undefined, null, { text: "", type: "contains" }, { text: "st", type: "junk" }]) {
+    const html = draw(afterWord(), { examples: ["happiness", "apple"], examplesPrompt });
+    assert.ok(html.includes(`<span class="spot-examples-label">Could have said</span><div class="spot-examples-row">${tiles("happiness")}${tiles("apple")}</div>`), JSON.stringify(examplesPrompt));
+  }
+});
+
 test("with more than 20 seats the examples are not drawn under the bomb", () => {
   const many = Array.from({ length: 24 }, (_, i) => player(`x${i}`));
   assert.ok(!draw(classic(many, "x0"), { examples: ["stone"] }).includes("spot-examples"));
@@ -520,4 +631,61 @@ test("reduced-motion CSS: spark keyframes only under no-preference", () => {
   // The colours come from the theme: the spark colour, and muted for a ghost.
   assert.match(CSS, /\.spark \.ring \{[^}]*var\(--spark\)/);
   assert.match(CSS, /\.spark\.ghost \.ring \{[^}]*var\(--muted\)/);
+});
+
+test("start renders the centre as a button and escapes nothing new", () => {
+  const centre = `<div class="p-ask">CLICK TO</div>`;
+  const view = classic([player("a"), player("b")], null);
+  const ready = draw(view, { centre, start: { ready: true } });
+  assert.ok(ready.includes(`<button type="button" class="circle-centre bomb-start" data-start aria-label="Start game">${renderBomb(BOMB, centre)}</button>`), "the caller's centre as it is");
+  assert.ok(!ready.includes('<div class="circle-centre">'));
+  const waiting = draw(view, { centre, start: { ready: false } });
+  assert.ok(waiting.includes(`<button type="button" class="circle-centre bomb-start" data-start aria-label="Start game" disabled>${renderBomb(BOMB, centre)}</button>`));
+  // Without start: the plain div, as before.
+  const plain = draw(view, { centre });
+  assert.ok(plain.includes(`<div class="circle-centre">${renderBomb(BOMB, centre)}</div>`));
+  assert.ok(!plain.includes("data-start"));
+});
+
+test("style.css: a plain-text past word is the names' colour with no box, its hit bold in the spark colour, 0.8 x the name at most", () => {
+  const rule = (sel: string) => CSS.match(new RegExp(`\\n${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`))?.[1] ?? "";
+  assert.match(rule(".ptext"), /color:\s*var\(--names\)/);
+  assert.match(rule(".ptext"), /background:\s*none/);
+  assert.match(rule(".ptext .hit"), /color:\s*var\(--spark\)/);
+  assert.match(rule(".ptext .hit"), /font-weight:\s*800/);
+  assert.match(rule(".circle .seat .last-word:has(> .ptext)"), /font-size:\s*min\(0\.8em, calc\(var\(--text-cap\) \/ \(0\.6 \* var\(--n\)\)\)\)/);
+  // The landing fades the text in over the last 150 ms of the 650 ms moment, only with motion allowed.
+  assert.match(CSS, /@media \(prefers-reduced-motion: no-preference\) \{[^]*\.last-word\.landing:has\(> \.ptext\) \{ animation-name: word-land-text; \}[^]*@keyframes word-land-text \{ 0%, 77% \{ opacity: 0; \} 100% \{ opacity: 1; \} \}/);
+});
+
+test("seatRooms: a long name beside another long name at a similar height gets the room between them; other seats get none", () => {
+  const names = ["Aleksandra Berg", "Kristian Johnsen", "Ingrid", "Ola", "Jonas", "Emil", "Aisha", "Christoffersenno", "Maximilian Olsen", "Filip", "Ella", "Oskar", "Maja", "Henrik", "Leah"];
+  const rooms = seatRooms(names);
+  const n = names.length;
+  // Seats 0 and 1 at the top: the horizontal distance between them, less a small gap.
+  const gap = (i: number, j: number) => Math.abs(seatPosition(i, n).left - seatPosition(j, n).left);
+  assert.ok(Math.abs(rooms[0]! - (gap(0, 1) - 0.5)) < 1e-9, `seat 0: ${rooms[0]}`);
+  assert.ok(Math.abs(rooms[1]! - (gap(0, 1) - 0.5)) < 1e-9, `seat 1: ${rooms[1]}`);
+  // Seats 7 and 8 at the bottom, side by side.
+  assert.ok(Math.abs(rooms[7]! - (gap(7, 8) - 0.5)) < 1e-9, `seat 7: ${rooms[7]}`);
+  assert.ok(Math.abs(rooms[8]! - (gap(7, 8) - 0.5)) < 1e-9, `seat 8: ${rooms[8]}`);
+  // A short name, and a long name with only short names (or far-off long names) beside it: no limit.
+  for (const i of [2, 3, 4, 5, 6, 9, 14]) assert.equal(rooms[i], null, `seat ${i}`);
+  // Long names far apart in height (one at the top, one down the side): no limit.
+  assert.deepEqual(seatRooms(["Aleksandra Berg", "Ola", "Kristian Johnsen", "Ingrid", "Jonas", "Emil"]), [null, null, null, null, null, null]);
+  // Non-strings count as short.
+  assert.deepEqual(seatRooms([null, 5, "Kristian Johnsen"] as any), [null, null, null]);
+});
+
+test("a seat with a tight long name carries its room as --room in % of the circle's width", () => {
+  const ps = ["Aleksandra Berg", "Kristian Johnsen", "Ingrid", "Ola", "Jonas", "Emil", "Aisha", "Mats", "Nora", "Filip", "Ella", "Oskar", "Maja", "Henrik", "Leah"]
+    .map((nick, i) => player(`p${i}`, { nickname: nick }));
+  const s = seats(draw(classic(ps, "p3")));
+  const room = seatRooms(ps.map((p) => p.nickname as string))[0]!;
+  assert.match(s[0].style, new RegExp(`--room:${room.toFixed(2)}cqw`));
+  assert.match(s[1].style, /--room:/);
+  assert.doesNotMatch(s[2].style, /--room/);
+  // The name's width follows it: the room less the emoji and gaps beside the name, and its padding.
+  assert.match(CSS, /\.circle \.seat \.name \{[^}]*max-width: min\(9em, calc\(var\(--room, 100cqw\) - var\(--seat-rest\) \* var\(--seat-em\) - 0\.9em\)\)/);
+  assert.match(CSS, /@property --seat-em \{ syntax: "<length>"; inherits: true; initial-value: 0px; \}/);
 });

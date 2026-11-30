@@ -155,8 +155,8 @@ test("the explosion connects to the master gain, not the destination", () => {
     return realPush(...gs);
   };
   s.explode();
-  assert.equal(targets.length, 2, "the noise and the thump each have a gain");
-  assert.ok(targets.every((t) => t === master), "both go to the master gain");
+  assert.equal(targets.length, 3, "the snap, the body and the blast each have a gain");
+  assert.ok(targets.every((t) => t === master), "all go to the master gain");
 });
 
 /** A fake sound that counts calls. */
@@ -607,4 +607,22 @@ test("results that arrive on the words step (Show words during the hold) never s
   calls.order.length = 0;
   d.finaleShown(CUES, false);
   assert.deepEqual(calls.order, ["fizz", "chime", "chime", "winTune"]);
+});
+
+test("explode: three layers, a snap, a triangle body and a crackle blast, peaking at 0.16, 0.26 and 0.22", () => {
+  const a = fakeAudio();
+  const s = createSound(a.factory);
+  s.unlock();
+  const gainsBefore = a.gains.length;
+  const startsBefore = a.starts.length;
+  s.explode();
+  const starts = a.starts.slice(startsBefore);
+  assert.equal(starts.filter((x) => x.kind === "noise").length, 2, "the snap and the crackle");
+  const osc = starts.filter((x) => x.kind === "osc");
+  assert.equal(osc.length, 1, "one body");
+  assert.ok(a.oscTypes.includes("triangle"));
+  assert.equal(osc[0].hz, 150);
+  const peaks = a.gains.slice(gainsBefore).map((g) => g.gain.peak).sort((x, y) => x - y);
+  assert.deepEqual(peaks, [0.16, 0.22, 0.26]);
+  assert.ok(peaks.every((p) => p <= 0.26), "nothing above 0.26");
 });

@@ -3,12 +3,13 @@
 // projector, which the class may see) there are no score or ghost-point columns.
 import { esc } from "./escape.js";
 import { avatarImg } from "./avatars.js";
+import { renderLogo } from "./logo.js";
 
 /** Fewer prompts than this for a band and type, and the panel warns that they will repeat. */
 export const FEW_PROMPTS = 15;
 
 /**
- * @typedef {{ overlay: boolean, confirmKick?: string | null, renaming?: string | null, message?: string, moreOpen?: boolean, copied?: boolean, copyFallback?: boolean }} ControlUi
+ * @typedef {{ overlay: boolean, confirmKick?: string | null, renaming?: string | null, message?: string, moreOpen?: boolean, copied?: boolean, copyFallback?: boolean, endArmed?: boolean }} ControlUi
  * @typedef {Record<string, Record<string, number>>} PromptCounts
  */
 
@@ -23,7 +24,7 @@ const TOP_KEYS = ["mode"];
 /** The setting drawn as the setup buttons. Its "custom" option is never a button. */
 const PRESET_KEY = "preset";
 /** @type {Record<string, string>} */
-const PHASE_LABEL = { lobby: "Lobby", playing: "Playing", paused: "Paused", results: "Game over" };
+const PHASE_LABEL = { lobby: "Waiting to start", playing: "Playing", paused: "Paused", results: "Game over" };
 
 /**
  * What a click on a player's Kick button does: the first click arms it, a second click on the
@@ -55,12 +56,12 @@ export function promptWarnings(counts, band, types) {
 /** @param {any} view */
 const running = (view) => view.phase === "playing" || view.phase === "paused";
 
-/**
- * @param {string} cmd @param {string} label @param {boolean} enabled
- */
-const cmdButton = (cmd, label, enabled) => `<button type="button" data-cmd="${cmd}"${enabled ? "" : " disabled"}>${label}</button>`;
+/** @param {string} cmd @param {string} label @param {string} [cls] */
+const cmdButton = (cmd, label, cls = "") => `<button type="button"${cls ? ` class="${cls}"` : ""} data-cmd="${cmd}">${label}</button>`;
 
 /**
+ * The top bar, then two columns: settings on the left, the prompt line and the players on the
+ * right. On a narrow window (and in the overlay) the columns stack. style.css decides.
  * @param {any} view a controlView from the server, with the hub's promptCounts
  * @param {ControlUi} ui
  * @returns {string}
@@ -68,33 +69,48 @@ const cmdButton = (cmd, label, enabled) => `<button type="button" data-cmd="${cm
 export function renderControl(view, ui) {
   const msg = ui.message ? `<p class="ctl-msg" role="alert">${esc(ui.message)}</p>` : "";
   return `<div class="ctl${ui.overlay ? " ctl-overlay" : ""}">
-<header class="ctl-head"><span>Room <strong>${esc(view.code)}</strong></span><span>${PHASE_LABEL[view.phase] ?? ""}${view.locked ? " · Locked" : ""}</span></header>
-${msg}${buttons(view)}${endButtons(view, ui)}${status(view)}${players(view, ui)}${settings(view, ui)}
+${top(view, ui)}${msg}${copyBox(view, ui)}
+<div class="ctl-cols"><div class="ctl-left">${settings(view, ui)}</div><div class="ctl-right">${status(view)}${players(view, ui)}</div></div>
 </div>`;
 }
 
-/** @param {any} view */
-function buttons(view) {
-  const playing = view.phase === "playing";
-  const pause = view.paused ? cmdButton("resume", "Resume", true) : cmdButton("pause", "Pause", playing);
-  return `<section class="ctl-buttons">
-${cmdButton("start", "Start", view.phase === "lobby")}${pause}${cmdButton("skip", "Skip", playing)}${cmdButton("end", "End", running(view))}${cmdButton("playAgain", "Play again", view.phase === "results")}${view.locked ? cmdButton("unlock", "Unlock", true) : cmdButton("lock", "Lock", true)}
-</section>`;
-}
-
 /**
- * On the results: Show words (moves the projector to the wall; off once it shows) and Copy words
- * (the wall's words, one per line). The box holds the same words for copying by hand, hidden until
- * the clipboard refuses. The words are already public on the projector, so the overlay has them too.
+ * The logo (not in the overlay), the room, the phase tag and only the buttons that do something right now: nothing
+ * is ever greyed out here.
  * @param {any} view @param {ControlUi} ui
  */
-function endButtons(view, ui) {
+function top(view, ui) {
+  /** @type {string[]} */
+  const btns = [];
+  const lock = view.locked ? cmdButton("unlock", "Unlock room") : cmdButton("lock", "Lock room");
+  if (view.phase === "lobby") btns.push(cmdButton("start", "▶ Start game", "spark-button"), lock);
+  else if (running(view)) {
+    btns.push(view.paused ? cmdButton("resume", "▶ Resume") : cmdButton("pause", "❚❚ Pause"));
+    btns.push(cmdButton("skip", "Skip letters"));
+    btns.push(ui.endArmed ? cmdButton("end", "Really end?", "armed") : cmdButton("end", "End game"));
+    btns.push(lock);
+  } else if (view.phase === "results") {
+    btns.push(cmdButton("playAgain", "Play again"));
+    if (view.results?.step !== "words") btns.push(cmdButton("showWords", "Show words"));
+    if (wallWords(view).length) btns.push(`<button type="button" data-copy-words>${ui.copied ? "Copied" : "Copy words"}</button>`);
+  }
+  const tag = `<span class="ctl-phase">${PHASE_LABEL[view.phase] ?? ""}</span>`;
+  // The overlay sits on the projector, which shows its own logo, under its own "Control" header.
+  const logo = ui.overlay ? "" : renderLogo("small");
+  return `<header class="ctl-top">${logo}<span class="ctl-room">Room <strong>${esc(view.code)}</strong></span>${tag}<div class="ctl-buttons">${btns.join("")}</div></header>`;
+}
+
+/** The wall's words: only strings. @param {any} view @returns {string[]} */
+const wallWords = (view) => (Array.isArray(view.words) ? view.words : []).filter((/** @type {unknown} */ w) => typeof w === "string");
+
+/**
+ * On the results, the wall's words in a box for copying by hand, hidden until the clipboard
+ * refuses. The words are already public on the projector, so the overlay has them too.
+ * @param {any} view @param {ControlUi} ui
+ */
+function copyBox(view, ui) {
   if (view.phase !== "results") return "";
-  const words = (Array.isArray(view.words) ? view.words : []).filter((/** @type {unknown} */ w) => typeof w === "string");
-  const onWall = view.results?.step === "words";
-  const copy = `<button type="button" data-copy-words${words.length ? "" : " disabled"}>${ui.copied ? "Copied" : "Copy words"}</button>`;
-  const box = `<textarea class="ctl-copybox" data-copy-fallback readonly rows="6" aria-label="The words, to copy by hand"${ui.copyFallback ? "" : " hidden"}>${esc(words.join("\n"))}</textarea>`;
-  return `<section class="ctl-end">${cmdButton("showWords", "Show words", !onWall)}${copy}${box}</section>`;
+  return `<textarea class="ctl-copybox" data-copy-fallback readonly rows="6" aria-label="The words, to copy by hand"${ui.copyFallback ? "" : " hidden"}>${esc(wallWords(view).join("\n"))}</textarea>`;
 }
 
 /** @param {any} view */
@@ -114,10 +130,10 @@ function players(view, ui) {
       const id = esc(p.id);
       const name = ui.renaming === p.id
         ? `<input class="rename" data-pid="${id}" type="text" maxlength="16" value="${esc(p.nickname)}" aria-label="New nickname"> <button type="button" data-action="rename-save" data-pid="${id}">Save</button> <button type="button" data-action="rename-cancel">Cancel</button>`
-        : `${esc(p.nickname)} <button type="button" class="small" data-action="rename" data-pid="${id}">Rename</button>`;
+        : `${esc(p.nickname)} <button type="button" class="small row-action" data-action="rename" data-pid="${id}">Rename</button>`;
       const state = !p.connected ? "offline" : p.spectator ? "next game" : !p.alive && view.phase !== "lobby" ? "out" : "";
       const armed = ui.confirmKick === p.id;
-      const kick = `<button type="button" class="small kick${armed ? " armed" : ""}" data-action="kick" data-pid="${id}">${armed ? "Really kick?" : "Kick"}</button>`;
+      const kick = `<button type="button" class="small row-action kick${armed ? " armed" : ""}" data-action="kick" data-pid="${id}">${armed ? "Really kick?" : "Kick"}</button>`;
       const cols = priv ? `<td>${esc(p.score)}</td><td>${esc(p.ghostPoints)}</td>` : "";
       return `<tr><td class="name">${avatarImg(p.avatar)} ${name}</td><td>${esc(p.lives)}</td>${cols}<td class="state">${state}</td><td>${kick}</td></tr>`;
     })
@@ -140,13 +156,14 @@ function settings(view, ui) {
   const isLook = (/** @type {any} */ d) => LOOK_KEYS.includes(d.key);
   const draw = (/** @type {any[]} */ list) => list.map((d) => field(d, s[d.key])).join("");
   const look = draw(decls.filter(isLook));
-  const top = draw(decls.filter((/** @type {any} */ d) => TOP_KEYS.includes(d.key)));
+  const topFields = draw(decls.filter((/** @type {any} */ d) => TOP_KEYS.includes(d.key)));
   const presetDecl = decls.find((/** @type {any} */ d) => d.key === PRESET_KEY);
   const setup = presetDecl ? presetButtons(presetDecl, s[PRESET_KEY], locked) : "";
   const rest = draw(decls.filter((/** @type {any} */ d) => !isLook(d) && !TOP_KEYS.includes(d.key) && d.key !== PRESET_KEY));
   const more = `<details class="more"${ui.moreOpen ? " open" : ""}><summary>More settings</summary>${rest}</details>`;
-  const lookSet = look ? `<fieldset class="look"><legend>Look</legend>${look}</fieldset>` : "";
-  return `<form class="ctl-form" autocomplete="off">${lookSet}<fieldset class="settings"${locked ? " disabled" : ""}><legend>Settings</legend>${note}${top}${setup}${warnings}${more}</fieldset></form>`;
+  // Look comes after Settings, in a form of its own.
+  const lookForm = look ? `<form class="ctl-form" autocomplete="off"><fieldset class="look"><legend>Look</legend>${look}</fieldset></form>` : "";
+  return `<form class="ctl-form" autocomplete="off"><fieldset class="settings"${locked ? " disabled" : ""}><legend>Settings</legend>${note}${topFields}${setup}${warnings}${more}</fieldset></form>${lookForm}`;
 }
 
 /**

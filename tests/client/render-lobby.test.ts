@@ -30,7 +30,7 @@ test("the lobby's you-section is in order, with the picker after it", () => {
   assert.ok(html.startsWith('<main class="lobby">'));
   assert.ok(html.indexOf('<section class="you">') < html.indexOf('<section class="picker" aria-labelledby="pickhead">'));
   const order = [
-    avatarImg(5, "big"), '<div class="you-plate">Pl1</div>', '<div class="you-word">', '<p class="you-cap">This is you on the big screen</p>',
+    avatarImg(5, "big"), '<div class="you-plate name">Pl1</div>', '<div class="you-word">', '<p class="you-cap">This is you on the big screen</p>',
     '<h1 id="pickhead">Pick your emoji</h1>', "You're in! The game starts soon.",
     '<button type="button" id="surprise" class="surprise">', "Surprise me", '<p class="room-count">', '<ul class="names">',
   ].map((s) => html.indexOf(s));
@@ -38,6 +38,11 @@ test("the lobby's you-section is in order, with the picker after it", () => {
   assert.deepEqual([...order].sort((a, b) => a - b), order);
   assert.ok(html.match(/id="surprise"[^]*?<\/button>/)![0].includes(AVATARS[55].file));
   assert.ok(html.includes("2 in the room"));
+});
+
+test("the lobby's name plate carries the name's length class, so a long name shrinks onto one line", () => {
+  const html = renderLobby(view({}, { nickname: "Christoffersen12" }), ui(), "lobby");
+  assert.ok(html.includes('<div class="you-plate name long-3">Christoffersen12</div>'), html);
 });
 
 test("the spectator screen has its own class and line", () => {

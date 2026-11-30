@@ -280,6 +280,9 @@ export function createMotion(now) {
       if (v?.phase !== "results" || !holding() || !holdBase) return v;
       const { typing: _t, bombRemainingMs: _b, turnElapsedMs: _e, ...base } = holdBase;
       const held = { ...base, players: v.players, examples: v.examples, phase: "playing", paused: false, moments: [] };
+      // The examples' prompt goes with the examples (the last explosion's, not an earlier one's).
+      if (v.examplesPrompt) held.examplesPrompt = v.examplesPrompt;
+      else delete held.examplesPrompt;
       // A laptop's own view: the results' hearts and score, but still the playing circle (not the
       // out screen) and nobody's turn, so the text box isn't live. Enter then does nothing harmful:
       // the server refuses a word outside a game.

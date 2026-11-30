@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { renderProjector } from "../../public/app/render-projector.js";
 import { renderResults } from "../../public/app/render-results.js";
+import { setupLine } from "../../public/app/host-bar.js";
 import { WORD_LIST_CREDITS } from "../../src/words/credits.ts";
 import { CREDITS } from "../../public/app/credits.js";
 import { AVATARS, EMOJI_CREDIT, avatarImg } from "../../public/app/avatars.js";
-import { tiles, matchedTiles } from "../../public/app/tiles.js";
+import { tiles, matchedTiles, matchedText } from "../../public/app/tiles.js";
 import { screenAngle } from "../../public/app/circle-geometry.js";
 import { createRoom } from "../../src/engine/registry.ts";
 import { createPromptBank } from "../../src/engine/prompts.ts";
@@ -179,7 +180,8 @@ test("classic: the circle, a lit bomb with the arrow, and the prompt on the bomb
   const after = draw(c.room);
   const mine = seatsOf(after).find((s) => s.inner.includes("last-word") && nameOf(s.inner) === c.room.players().find((p) => p.id === on)!.nickname);
   assert.ok(mine, "the word under the player who played it");
-  assert.ok(mine.inner.includes(`<span class="last-word">${matchedTiles("station", { text: "st", type: "contains" })}</span>`));
+  // History is plain text on the projector, with the prompt letters bold.
+  assert.ok(mine.inner.includes(`<span class="last-word" style="--n:7">${matchedText("station", { text: "st", type: "contains" })}</span>`));
   assert.ok(!after.includes("p-last") && !after.includes("p-typing"));
 
   const v = game({ mode: "classic", timerStyle: "visible", turnTime: 12 });
@@ -218,6 +220,37 @@ test("with more than 20 seats the examples stay on the bottom line, bigger, and 
   const none = renderProjector({ ...view, examples: [] }, ui({ examples: ["x"] }));
   assert.ok(none.includes('<div class="p-examples big"></div>'));
   assert.match(CSS, /\.p-examples\.big \{[^}]*font-size: 4vh/);
+});
+
+test("the projector's two-ring bottom line: For \"GI\", could have said: then the words, shortest first, each as matchedText", () => {
+  const players = Array.from({ length: 24 }, (_, i) => ({ id: `x${i}`, nickname: `N${i}`, avatar: 0, lives: 2, alive: true, connected: true, spectator: false }));
+  const gi = { text: "gi", type: "contains" };
+  const view = { code: "ABCD", phase: "playing", paused: false, locked: false, players, prompt: { text: "st", type: "contains" }, mode: { seats: players.map((p) => p.id), current: "x0" }, examples: ["original", "begin", "giant", "<gi>"], examplesPrompt: gi };
+  const html = renderProjector(view, ui());
+  const words = ["<gi>", "begin", "giant", "original"].map((w) => matchedText(w, gi)).join(", ");
+  assert.ok(html.includes(`<div class="p-examples big">For "GI", could have said: ${words}</div>`), html);
+  assert.ok(!html.includes("<gi>"));
+  assert.ok(text(html).includes('For "GI", could have said: &lt;gi&gt;, begin, giant, original'));
+  // The other prompt types, in sentence case.
+  assert.ok(renderProjector({ ...view, examples: ["stone"], examplesPrompt: { text: "st", type: "starts" } }, ui()).includes(`Starts with "ST", could have said: ${matchedText("stone", { text: "st", type: "starts" })}</div>`));
+  assert.ok(renderProjector({ ...view, examples: ["best"], examplesPrompt: { text: "st", type: "ends" } }, ui()).includes(`Ends with "ST", could have said: ${matchedText("best", { text: "st", type: "ends" })}</div>`));
+  // A prompt that isn't real (an older or tampered server): the old line, as before.
+  for (const bad of [{ text: "gi", type: "constructor" }, { text: "", type: "contains" }, null]) {
+    assert.ok(renderProjector({ ...view, examples: ["stone"], examplesPrompt: bad }, ui()).includes('<div class="p-examples big">Could have said: stone</div>'), JSON.stringify(bad));
+  }
+  // Past words on the projector are plain text.
+  const withWord = players.map((p, i) => (i === 3 ? { ...p, lastWord: { word: "station", prompt: { text: "st", type: "contains" } } } : p));
+  assert.ok(renderProjector({ ...view, players: withWord }, ui()).includes(`<span class="last-word" style="--n:7">${matchedText("station", { text: "st", type: "contains" })}</span>`));
+});
+
+test("the projector passes the examples' prompt to the circle: the label under the bomb names it", async () => {
+  const c = game({ mode: "classic", timerStyle: "visible", turnTime: 5, startLives: 2, exampleAnswers: true });
+  assert.deepEqual(c.room.start(), { ok: true });
+  await c.clock.advance(5_000);
+  const v = projectorView(c.room);
+  assert.deepEqual(v.examplesPrompt, { text: "st", type: "contains" });
+  const html = draw(c.room, { examples: v.examples, examplesPrompt: v.examplesPrompt });
+  assert.ok(html.includes(`FOR "ST" · COULD HAVE SAID`), html);
 });
 
 test("everyone at once: no arrow, the fuse burns, ticks on seats, the round, and no words during it", () => {
@@ -299,7 +332,7 @@ test("results are drawn by renderResults: the awards step, then the wall", () =>
 
 test("the lobby credits the word lists and the emoji", () => {
   const { room } = game({});
-  const credits = draw(room).match(/<p class="p-credits">(.*?)<\/p>/s)?.[1] ?? "";
+  const credits = draw(room).match(/<p class="p-credits top">(.*?)<\/p>/s)?.[1] ?? "";
   assert.equal(credits, `${CREDITS} · ${EMOJI_CREDIT}`.replace(/&/g, "&amp;"));
 });
 
@@ -371,4 +404,125 @@ test("the projector passes the moments to the circle", () => {
     hearts: new Map([["a", 5]]),
   }));
   assert.ok(html.includes('class="fly-word"') && html.includes("name shake") && html.includes('class="crack"'));
+});
+
+// ---- The lobby's controls: Start on the bomb, Mode and Setup bottom-left, the rest bottom-right ----
+
+/** A lobby view with this many players and this setup (a projectorView's shape). */
+const lobbyView = (n: number, setup: Record<string, unknown> = {}, over: Record<string, unknown> = {}): any => ({
+  code: "QWER", phase: "lobby", paused: false, locked: false, theme: "workshop", prompt: null, mode: null,
+  players: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, nickname: `P${i}`, avatar: i, lives: 0, alive: false, connected: true, spectator: false })),
+  setup: { mode: "classic", preset: "normal", band: "easy", startLives: 2, timerStyle: "hidden", fuseMin: 10, fuseMax: 30, turnTime: 15, roundTime: 20, ...setup },
+  ...over,
+});
+/** The opening tag of the first element matching the pattern. */
+const tagOf = (html: string, re: RegExp) => html.match(re)?.[0] ?? "";
+
+test("lobby with 2 or more players: the bomb is an enabled Start button with CLICK TO and START tiles", () => {
+  for (const n of [2, 15, 30]) {
+    const html = renderProjector(lobbyView(n), ui());
+    const button = tagOf(html, /<button [^>]*data-start[^>]*>/);
+    assert.equal(button, `<button type="button" class="circle-centre bomb-start" data-start aria-label="Start game">`, `${n}`);
+    assert.ok(!html.includes('<div class="circle-centre">'), "the centre is the button, not a div");
+    const face = part(html, "bomb-face");
+    assert.equal(text(part(face, "p-ask")), "CLICK TO");
+    assert.equal(part(face, "p-prompt"), tiles("START", "start-tiles"));
+  }
+});
+
+test("lobby with 0 or 1 player: the button is disabled and the label reads WAITING FOR 2", () => {
+  for (const n of [0, 1]) {
+    const html = renderProjector(lobbyView(n), ui());
+    assert.equal(tagOf(html, /<button [^>]*data-start[^>]*>/), `<button type="button" class="circle-centre bomb-start" data-start aria-label="Start game" disabled>`);
+    const face = part(html, "bomb-face");
+    assert.equal(text(part(face, "p-ask")), "WAITING FOR 2");
+    assert.equal(part(face, "p-prompt"), tiles("START", "start-tiles waiting"));
+  }
+});
+
+/** Each button in the html with a data attribute: its value, whether pressed, its text. */
+const pressable = (html: string, attr: string) =>
+  [...html.matchAll(new RegExp(`<button type="button" ${attr}="([^"]*)" aria-pressed="(true|false)">([^<]*)</button>`, "g"))]
+    .map((m) => ({ value: m[1], pressed: m[2] === "true", label: m[3] }));
+
+test("lobby corner: Mode and Setup as aria-pressed buttons matching view.setup, and the setup line under them", () => {
+  const html = renderProjector(lobbyView(3, { mode: "everyone", preset: "fast" }), ui());
+  const corner = part(html, "p-corner left");
+  assert.deepEqual(pressable(corner, "data-mode"), [
+    { value: "classic", pressed: false, label: "Classic" },
+    { value: "everyone", pressed: true, label: "Everyone at once" },
+  ]);
+  assert.deepEqual(pressable(corner, "data-preset"), [
+    { value: "gentle", pressed: false, label: "Gentle" },
+    { value: "normal", pressed: false, label: "Normal" },
+    { value: "fast", pressed: true, label: "Fast" },
+  ]);
+  const t = text(corner);
+  assert.ok(t.indexOf("Mode") < t.indexOf("Classic") && t.indexOf("Setup") < t.indexOf("Gentle"), "group labels first");
+  const setup = lobbyView(3, { mode: "everyone", preset: "fast" }).setup;
+  assert.equal(text(part(corner, "p-setup-line")), setupLine(setup));
+  assert.ok(corner.indexOf("p-setup-line") > corner.indexOf('data-preset="fast"'), "the line under the setups");
+  // Classic and Normal pressed by default.
+  const plain = part(renderProjector(lobbyView(3), ui()), "p-corner left");
+  assert.deepEqual(pressable(plain, "data-mode").map((b) => b.pressed), [true, false]);
+  assert.deepEqual(pressable(plain, "data-preset").map((b) => b.pressed), [false, true, false]);
+});
+
+test("Custom: no setup button pressed and the line says Custom settings", () => {
+  const corner = part(renderProjector(lobbyView(3, { preset: "custom" }), ui()), "p-corner left");
+  assert.deepEqual(pressable(corner, "data-preset").map((b) => b.pressed), [false, false, false]);
+  assert.equal(text(part(corner, "p-setup-line")), "Custom settings");
+});
+
+test("lobby right corner: N joined, More settings and the sound button with ui.soundText", () => {
+  const html = renderProjector(lobbyView(15), ui({ soundText: "Sound: <Normal>" }));
+  const corner = part(html, "p-corner right");
+  assert.equal(text(part(corner, "p-count")), "15 joined");
+  assert.match(corner, /<button type="button" data-more>⚙ More settings<\/button>/);
+  assert.match(corner, /<button type="button" data-sound>Sound: &lt;Normal&gt;<\/button>/, "escaped");
+  // The locked line sits there too.
+  const locked = part(renderProjector(lobbyView(15, {}, { locked: true }), ui()), "p-corner right");
+  assert.match(locked, /class="p-locked">The game is locked: nobody new can join</);
+});
+
+test("the credits move to the top-left (class p-credits top)", () => {
+  const html = renderProjector(lobbyView(3), ui());
+  assert.match(html, /<p class="p-credits top">/);
+  assert.match(CSS, /\.p-credits\.top\s*\{[^}]*top:/);
+});
+
+test("lobbyHover lights the lobby bomb", () => {
+  const off = renderProjector(lobbyView(3), ui());
+  assert.ok(!off.includes("bomb-flame") && !/class="bomb lit"/.test(off));
+  const on = renderProjector(lobbyView(3), ui({ lobbyHover: true, bomb: LIT }));
+  assert.match(on, /class="bomb lit"/);
+  assert.ok(on.includes("bomb-flame"), "the flame flickers");
+  assert.ok(!/bomb-arrow|data-countdown/.test(on), "still no arrow and no number");
+  // Over a disabled Start (fewer than 2) the fuse stays unlit.
+  for (const n of [0, 1]) {
+    const waiting = renderProjector(lobbyView(n), ui({ lobbyHover: true }));
+    assert.ok(!waiting.includes("bomb-flame") && !/class="bomb lit"/.test(waiting), `${n}`);
+  }
+});
+
+test("the lobby's sound button falls back to Sound: Normal without ui.soundText", () => {
+  const corner = part(renderProjector(lobbyView(3), ui()), "p-corner right");
+  assert.match(corner, /<button type="button" data-sound>Sound: Normal<\/button>/);
+});
+
+test("no lobby control carries a score, token or passcode", () => {
+  const junk = lobbyView(3, {}, { score: 987654, hostToken: "tok-host-secret", passcode: "pass-secret-42" });
+  junk.players[0].score = 123456;
+  junk.players[0].token = "tok-player-secret";
+  const html = renderProjector(junk, ui({ soundText: "Sound: Normal" }));
+  for (const s of ["987654", "123456", "tok-host-secret", "tok-player-secret", "pass-secret-42"]) assert.ok(!html.includes(s), s);
+  // No field name either: "score", "passcode" or "hostToken" as whole words.
+  assert.ok(!/\bscores?\b|\bpasscode\b|\bhostToken\b/i.test(html));
+});
+
+test("style.css: while the host bar shows, the two-ring examples line fades out (never lifted over a seat)", () => {
+  assert.doesNotMatch(CSS, /bar-shown \.p-examples \{[^}]*transform/);
+  assert.match(CSS, /\nbody\.bar-shown \.p-examples \{ opacity: 0; \}/);
+  // The fade is 150 ms, only with motion allowed.
+  assert.match(CSS, /@media \(prefers-reduced-motion: no-preference\) \{\s*\.p-examples \{ transition: opacity 150ms ease; \}\s*\}/);
 });

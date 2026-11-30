@@ -68,7 +68,7 @@ input {
 input::placeholder { color: var(--tile-ink); opacity: 0.5; }
 /* Not the turn colour: that on a text box means "your turn". */
 input:focus-visible { outline: 4px solid var(--muted); outline-offset: 2px; }
-#rejoincode, #controlform #code { text-transform: uppercase; letter-spacing: 0.3em; text-align: center; font-family: var(--font-display); font-weight: 800; }
+#controlform #code { text-transform: uppercase; letter-spacing: 0.3em; text-align: center; font-family: var(--font-display); font-weight: 800; }
 
 /* Buttons are tiles too, with a shaded bottom edge in place of a shadow. */
 button {
@@ -79,7 +79,6 @@ button {
 button:active:not(:disabled) { transform: translateY(2px); box-shadow: inset 0 -2px 0 var(--tile-edge); }
 button:disabled { cursor: default; }
 .error { color: var(--refusal); min-height: 1.5em; font-weight: 600; }
-.hostlink { margin-top: 32px; text-align: center; }
 .joinpage h2 { font-size: 26px; margin: 40px 0 0; }
 
 /* ---- The student join page (index.html, join-form.js) ----
@@ -87,8 +86,9 @@ button:disabled { cursor: default; }
    the word "word" and one line), the form on a panel on the right. Always the Workshop theme.
    Everything scales with the window's height (the mockup's sizes, drawn at 1366x700, are the
    largest), so the page fits 1366x768 and 1366x620 without scrolling. Under 900px wide the halves
-   stack, the form first. The rules above for host.html and control.html stay as they are. */
-#join.joinpage {
+   stack, the form first. The host's sign-in page (host.html) is the same, with its own card; the
+   rules above for control.html stay as they are. */
+:is(#join, .hostpage).joinpage {
   max-width: none; min-height: 100vh; min-height: 100dvh; margin: 0; padding: 16px 7vw; overflow: clip;
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; column-gap: 5vw;
 }
@@ -97,7 +97,7 @@ button:disabled { cursor: default; }
   content: ""; position: absolute; z-index: -1; inset: -120px -160px;
   background: radial-gradient(ellipse 46% 50% at 50% 52%, var(--stage-light), transparent);
 }
-#join .joinlogo { margin: 0 0 clamp(20px, 7.4vh, 52px); line-height: 0; }
+:is(#join, .hostpage) .joinlogo { margin: 0 0 clamp(20px, 7.4vh, 52px); line-height: 0; }
 .joinlogo .logo { height: clamp(44px, 9.1vh, 64px); }
 .joinbomb { --bomb-size: clamp(150px, 34vh, 240px); display: flex; flex-direction: column; align-items: center; }
 .joinbomb .p-ask { font-size: 5.5cqw; }
@@ -134,16 +134,16 @@ button:disabled { cursor: default; }
   background: var(--tile); color: var(--tile-ink); border: 4px solid var(--tile-ink);
   box-shadow: inset 0 -8px 0 var(--tile-edge); padding-bottom: 8px;
 }
-#join #code {
+:is(#join #code, #rejoincode, .hostpage #code) {
   position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 16px;
   background: transparent; color: transparent; caret-color: transparent; font-size: 16px;
 }
-#join #code::selection { background: transparent; }
+#join #code::selection, #rejoincode::selection, .hostpage #code::selection { background: transparent; }
 /* The next slot shows where the focus is; with all four letters typed, the box's outline does. */
-.codebox:has(.slot.next) #code:focus-visible { outline: none; }
+.codebox:has(.slot.next) :is(#code, #rejoincode):focus-visible { outline: none; }
 
-/* The name: a name plate, cream and fully rounded, the name in Rubik. */
-#join #nick {
+/* The name (and the host passcode): a name plate, cream and fully rounded, the name in Rubik. */
+:is(#join #nick, .hostpage input[type="password"]) {
   display: block; height: clamp(48px, 9.1vh, 64px); padding: 0 28px; margin-bottom: clamp(14px, 3.7vh, 26px);
   border: 0; border-radius: 999px; background: var(--plate); color: var(--plate-ink); caret-color: var(--turn);
   font-family: var(--font-display); font-weight: 800; font-size: clamp(22px, 4.3vh, 30px);
@@ -151,20 +151,38 @@ button:disabled { cursor: default; }
 }
 #join #nick::placeholder { color: var(--plate-ink); opacity: 0.5; font-family: var(--font-read); font-weight: 400; font-size: clamp(18px, 3.4vh, 24px); }
 
-/* "Join the game": a tile in the spark colour, with a darker bottom edge. */
-#join #joinbtn {
+/* "Join the game" (and "Create a room", "Reconnect"): a tile in the spark colour, with a darker bottom edge. */
+:is(#join #joinbtn, .hostpage .spark-button) {
   --edge: color-mix(in srgb, var(--spark) 68%, var(--tile-ink));
   height: clamp(52px, 10vh, 70px); margin: 0; padding: 0 0 8px; border-radius: 16px; border: 4px solid var(--tile-ink);
-  background: var(--spark); color: var(--tile-ink); font-size: clamp(24px, 4.6vh, 32px);
+  background: var(--spark); color: var(--tile-ink); font-size: min(clamp(24px, 4.6vh, 32px), 8cqw); white-space: nowrap;
   box-shadow: inset 0 -8px 0 var(--edge);
 }
-#join #joinbtn:active { box-shadow: inset 0 -4px 0 var(--edge); }
+:is(#join #joinbtn, .hostpage .spark-button):active { box-shadow: inset 0 -4px 0 var(--edge); }
 /* Errors under the button, in today's words; no space kept for one until there is one. */
-#join #joinerror { min-height: 0; margin: 0; font-size: clamp(16px, 2.6vh, 18px); }
-#join #joinerror:not(:empty) { margin-top: 12px; }
+#join #joinerror, .hostpage .error { min-height: 0; margin: 0; font-size: clamp(16px, 2.6vh, 18px); }
+:is(#join #joinerror, .hostpage .error):not(:empty) { margin-top: 12px; }
+
+/* The host's card: the "For teachers" tag, the Remember me tick box, and the links under the button. */
+/* Positioned, so it lies above the glow behind the example (.join-show::before), which reaches under its left edge. */
+/* The z-index too: in the stacked layout the card is moved first (order: -1), and a grid paints in that order, so without it the example's glow would lie over the card and take its clicks. */
+.host-card { position: relative; z-index: 1; }
+.host-tag {
+  display: inline-block; margin: 0 0 clamp(10px, 2.3vh, 16px); padding: 4px 14px 5px; border-radius: 999px;
+  background: var(--tile); color: var(--tile-ink); font-family: var(--font-display); font-weight: 800;
+  font-size: clamp(14px, 2.3vh, 16px); letter-spacing: 0.12em; text-transform: uppercase;
+}
+.hostpage .remember { display: flex; align-items: center; gap: 12px; margin: 0 0 clamp(14px, 3.4vh, 24px); font-weight: 400; font-size: clamp(16px, 2.9vh, 20px); cursor: pointer; }
+.hostpage .remember input { width: 26px; height: 26px; margin: 0; padding: 0; accent-color: var(--spark); cursor: pointer; }
+.hostpage .host-welcome { margin: 0 0 8px; font-size: clamp(22px, 4vh, 28px); color: var(--names); }
+#rejoinform .host-welcome { margin-bottom: clamp(14px, 3.4vh, 24px); }
+.host-note { margin: 0 0 clamp(14px, 3.4vh, 24px); color: var(--muted); font-size: clamp(16px, 2.9vh, 20px); }
+.host-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin: clamp(14px, 3.4vh, 24px) 0 0; font-size: clamp(14px, 2.3vh, 16px); }
+.host-links a { color: var(--names); text-underline-offset: 4px; }
+.host-links a.quiet { color: var(--muted); }
 
 @media (max-width: 899px) {
-  #join.joinpage { grid-template-columns: minmax(0, 1fr); align-content: start; row-gap: 40px; padding: 24px 16px 40px; }
+  :is(#join, .hostpage).joinpage { grid-template-columns: minmax(0, 1fr); align-content: start; row-gap: 40px; padding: 24px 16px 40px; }
   .join-card { order: -1; justify-self: center; }
 }
 @media (max-width: 480px) {
@@ -177,7 +195,14 @@ button:disabled { cursor: default; }
   padding: 8px 12px; border-radius: 10px; margin-bottom: 10px; text-align: center;
 }
 .top { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); margin-bottom: 12px; font-size: 18px; }
-.top .who { color: var(--names); font-family: var(--font-display); font-weight: 800; margin-right: auto; }
+/* The student's name, on one line: a long one gets smaller in steps (nameClass), then "…". */
+.top .who {
+  color: var(--names); font-family: var(--font-display); font-weight: 800; margin-right: auto;
+  min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.top .who.long-1 { font-size: 0.9em; }
+.top .who.long-2 { font-size: 0.8em; }
+.top .who.long-3 { font-size: 0.7em; }
 .top { align-items: center; }
 
 /* The Wordfire logo (logo.js). Its box is 481 x 94, so the width follows the height. */
@@ -213,11 +238,17 @@ main.lobby > .banner { grid-column: 1 / -1; }
   background: radial-gradient(ellipse 50% 50% at 50% 46%, var(--stage-light), transparent);
 }
 .you .avatar.big { width: clamp(96px, 21vh, 148px); height: clamp(96px, 21vh, 148px); }
+/* The name on one line, as on the seats: a long one gets smaller in steps (nameClass), then "…". */
 .you-plate {
-  font-family: var(--font-display); font-weight: 800; font-size: clamp(26px, 5.7vh, 40px); line-height: 1.05;
+  --plate-size: clamp(26px, 5.7vh, 40px);
+  font-family: var(--font-display); font-weight: 800; font-size: var(--plate-size); line-height: 1.05;
   background: var(--plate); color: var(--plate-ink); border-radius: 999px; padding: 0.1em 0.55em 0.17em; margin-top: 4px;
-  box-shadow: 0 3px 9px color-mix(in srgb, var(--stage) 60%, black); max-width: 100%; overflow-wrap: anywhere;
+  box-shadow: 0 3px 9px color-mix(in srgb, var(--stage) 60%, black); max-width: 100%;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.you-plate.long-1 { font-size: calc(var(--plate-size) * 0.9); }
+.you-plate.long-2 { font-size: calc(var(--plate-size) * 0.8); }
+.you-plate.long-3 { font-size: calc(var(--plate-size) * 0.7); }
 .you-word { font-size: clamp(19px, 3.9vh, 27px); margin-top: clamp(8px, 2vh, 14px); }
 .you-cap { color: var(--muted); font-size: clamp(13px, 2.3vh, 16px); margin: clamp(6px, 1.7vh, 12px) 0 0; }
 .gamepage main.lobby h1 { font-size: clamp(22px, 4.6vh, 32px); margin: clamp(14px, 4.3vh, 30px) 0 4px; }
@@ -319,9 +350,10 @@ main.turn-on, main.waiting, main.ghost, main.out {
 .status { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 16px; min-height: 42px; margin-top: 4px; }
 .status .hint { margin: 0; }
 .yourturn { font-size: 26px; font-family: var(--font-display); font-weight: 800; line-height: 1.15; }
-/* Your turn: a tile ringed in the turn colour, not colour alone. */
+/* Your turn: a large, bold tile ringed in the turn colour, not colour alone. */
 .turn-on .yourturn {
-  background: var(--tile); color: var(--tile-ink); border: 4px solid var(--turn); border-radius: 12px; padding: 2px 14px;
+  background: var(--tile); color: var(--tile-ink); border: 4px solid var(--turn); border-radius: 12px; padding: 2px 18px;
+  font-size: 34px; font-weight: 900; letter-spacing: 0.04em;
 }
 /* Ghost: a quiet dashed label, as a knocked-out seat has, and what it means. */
 .ghost-tag {
@@ -347,7 +379,17 @@ main.turn-on, main.waiting, main.ghost, main.out {
   position: relative; z-index: 1; display: block; height: 62px; background: transparent; color: transparent; caret-color: transparent;
 }
 #word::placeholder { color: var(--muted); opacity: 1; }
-.word.my-turn { border-color: var(--turn); box-shadow: 0 0 0 5px var(--turn); }
+/* Waiting and as a ghost the box is calm: a muted border on a surface nearer the stage. On the
+   student's turn it glows in the highlight colour on a brighter surface, and pulses once as the turn
+   begins (turn-pulse, with the moments below). */
+.word.calm { border-color: color-mix(in srgb, var(--muted) 50%, transparent); }
+.wordbox:has(> .word.calm) { background: color-mix(in srgb, var(--panel) 55%, var(--stage)); }
+.wordbox:has(> .word.my-turn) { background: color-mix(in srgb, var(--panel) 82%, var(--names)); }
+.word.my-turn {
+  border-color: var(--spark);
+  box-shadow: 0 0 0 calc(3px + 4px * var(--turn-pulse)) var(--spark),
+    0 0 calc(18px + 26px * var(--turn-pulse)) calc(2px + 8px * var(--turn-pulse)) color-mix(in srgb, var(--spark) 55%, transparent);
+}
 main.turn-on .result, main.waiting .result, main.ghost .result { min-height: 1.4em; margin-top: 6px; font-size: 22px; }
 /* The result of your last word: a small label, by shape as well as colour (the tick or cross). */
 main.turn-on .result:not(:empty), main.waiting .result:not(:empty), main.ghost .result:not(:empty) {
@@ -355,6 +397,11 @@ main.turn-on .result:not(:empty), main.waiting .result:not(:empty), main.ghost .
   background: var(--panel); border: 2px solid var(--answered); color: var(--answered);
 }
 main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main.ghost .result.bad:not(:empty) { border-color: var(--refusal); color: var(--refusal); }
+/* Beside a refusal on the student's turn: how to empty the box. */
+.result .esc-hint {
+  margin-left: 4px; padding-left: 10px; border-left: 2px solid color-mix(in srgb, var(--muted) 50%, transparent);
+  color: var(--muted); font-size: 15px; font-weight: 500;
+}
 /* The bonus letters as small tiles. */
 .letters { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 10px; }
 .letters-k { color: var(--muted); font-size: 15px; white-space: nowrap; }
@@ -365,15 +412,15 @@ main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main
   font-weight: 800; font-size: 13px; color: var(--muted); border: 2px solid color-mix(in srgb, var(--muted) 45%, transparent);
 }
 .lt.got { background: var(--spark); color: var(--tile-ink); border-color: var(--tile-ink); box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--spark) 68%, var(--tile-ink)); }
-.ghostscore { margin-top: 10px; display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
-.ghostscore .pill {
+/* A ghost's one small comeback pill, under the box (the ghost points are in the corner). */
+.comeback { margin-top: 10px; display: flex; align-items: center; justify-content: center; }
+.comeback .pill {
   display: inline-flex; align-items: baseline; gap: 8px; background: var(--panel); border: 2px solid color-mix(in srgb, var(--muted) 40%, transparent);
   border-radius: 999px; padding: 4px 14px 5px; font-size: 16px; color: var(--muted);
 }
-.ghostscore .pill b { font-family: var(--font-display); font-weight: 800; font-size: 20px; color: var(--names); line-height: 1; }
-.ghostscore .pips { display: inline-flex; gap: 5px; align-self: center; }
-.ghostscore .pips i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--muted); }
-.ghostscore .pips i.on { background: var(--answered); border-color: var(--answered); }
+.comeback .pips { display: inline-flex; gap: 5px; align-self: center; }
+.comeback .pips i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--muted); }
+.comeback .pips i.on { background: var(--answered); border-color: var(--answered); }
 /* Out, with no activity: the live circle, then two lines. */
 .outmsg { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 4px 0 26px; }
 .gamepage .outmsg h1 { font-size: 30px; margin: 0; color: var(--names); }
@@ -405,11 +452,11 @@ main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main
 .circle.compact .seat.small > .away { grid-row: 4; }
 .circle.compact .seat.small > .typing { grid-row: 5; }
 .circle.compact .seat.small .answered { grid-column: 2 / 4; grid-row: 1; left: calc(50% + 0.35em); }
-/* And a little narrower still: a slimmer name label (it still fits "Mohammed" or "Christoffer" whole),
-   and the current seat no bigger than the rest (the turn ring, the arrow and "Ola's turn" below show
-   whose turn it is), so the typing under it clears the next seat. */
+/* And a little narrower still: a slimmer name label (a long name's smaller steps keep it about as
+   wide as "Christoffer"), and the current seat no bigger than the rest (the turn ring, the arrow and
+   "Ola's turn" below show whose turn it is), so the typing under it clears the next seat. */
 .arena .circle.compact:has(.seat.small) { --seat-size: max(10px, 3cqh); }
-.circle.compact .seat.small .name { max-width: 6.5em; padding-left: 0.2em; padding-right: 0.2em; }
+.circle.compact .seat.small .name { padding-left: 0.2em; padding-right: 0.2em; }
 .circle.compact .seat.small.on { font-size: calc(var(--seat-size) * 0.8); }
 .circle.compact .p-ask { font-size: 9cqw; }
 .circle.compact .p-prompt { font-size: 27cqw; }
@@ -476,13 +523,49 @@ main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main
 .circle .seat.small { font-size: calc(var(--seat-size) * 0.8); }
 .circle .seat .avatar { width: 1.9em; height: 1.9em; }
 /* The name on a smooth cream plate: fully rounded ends, no border, a soft shadow. */
-/* Never cut short: students find their seat by name. A long name wraps onto a second line at a
-   space; only a single word too long for the label (wider than "Mohammed" or "Christoffer") breaks. */
+/* Always one line: students find their seat by name. A long name gets smaller text in steps by its
+   length (render-circle.js's nameClass: 11 to 12, 13 to 14 and 15 to 16 characters), and only a name
+   that still does not fit is cut with "…". The step is on the name alone, not the seat, so the past
+   word under it keeps its size. 9em is the text alone (content-box, the padding is outside it): room
+   for 16 ordinary letters, such as "Kristian Johnsen" (about 8.8em in Rubik 800). The step and its
+   floor are in --nm, so the font size comes from one place: the finale starts the top three's shrink
+   from it, and its rule hiding their names wins over it. */
+/* Beside another long name at the top or bottom of the oval a seat may be only --room wide (in cqw,
+   from render-circle.js's seatRooms): the name then gets what is left after the emoji and the gaps
+   beside it (--seat-rest seat ems) and its own padding, and is cut with "…" there. --seat-em is the
+   seat's em in px, so the name can use it. */
 .circle .seat .name {
-  max-width: 7.1em; overflow-wrap: break-word; line-height: 1.05;
+  font-size: var(--nm, 1em); max-width: min(9em, calc(var(--room, 100cqw) - var(--seat-rest) * var(--seat-em) - 0.9em)); box-sizing: content-box; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.05;
   font-family: var(--font-display); font-weight: 800; background: var(--plate); color: var(--plate-ink);
   border-radius: 999px; padding: 0.08em 0.45em 0.12em; box-shadow: 0 0.08em 0.22em color-mix(in srgb, var(--stage) 60%, black);
 }
+@property --seat-em { syntax: "<length>"; inherits: true; initial-value: 0px; }
+/* The seat's width beside its name, in seat ems: the emoji and three column gaps (two-ring seats:
+   1.9em and 0.25em; one ring: 0.2em gaps, and a 1.5em emoji in a game; a laptop's two-ring seat has
+   the name under the emoji, with only the outer gaps). */
+.circle .seat { --seat-em: 1em; --seat-rest: 2.65; }
+.circle .seat:not(.small) { --seat-rest: 2.5; }
+main:not(.p-lobby) .circle .seat:not(.small) { --seat-rest: 2.1; }
+.circle.compact .seat.small { --seat-rest: 0.5; }
+.circle .seat .name.long-1 { --nm: 0.9em; }
+.circle .seat .name.long-2 { --nm: 0.8em; }
+.circle .seat .name.long-3 { --nm: 0.7em; }
+/* The projector's game (and finale) keeps the Ruling 12 minimums at 1920x1080: a long name is at least
+   32px up to 16 seats and at least 20px beyond (Roy's choice for big games). Each floor is also a
+   share of the seat's size (0.79 of the 40.8px names, 0.85 of the 23.8px two-ring names), whichever
+   is smaller: when the ⚙ overlay narrows the circle the floor shrinks with the names, so a long name
+   at a side seat still steps down and stays on the screen. The laptops just take the steps. */
+main:not(.p-lobby) :is(.p-ring, .p-finale) .circle:not(.compact) .seat .name.long-2 { --nm: max(0.8em, min(20px, 0.85em)); }
+main:not(.p-lobby) :is(.p-ring, .p-finale) .circle:not(.compact) .seat .name.long-3 { --nm: max(0.7em, min(20px, 0.85em)); }
+main:not(.p-lobby) :is(.p-ring, .p-finale) .circle:not(.compact):not(:has(> .seat:nth-child(17))) .seat .name.long-3 { --nm: max(0.7em, min(32px, 0.79em)); }
+/* The projector's lobby keeps the same floors: 32px up to 16 seats (0.89 of the 36.1px names with 10
+   or fewer; with 11 to 16 the names are 28.3px, so the floor is 0.89 of that) and 20px beyond (0.92
+   of the 21.9px two-ring names, where 0.9 would put an 11 to 12 letter name below a longer one). */
+main.p-lobby .p-ring .circle .seat .name.long-1 { --nm: max(0.9em, min(20px, 0.92em)); }
+main.p-lobby .p-ring .circle .seat .name.long-2 { --nm: max(0.8em, min(20px, 0.92em)); }
+main.p-lobby .p-ring .circle .seat .name.long-3 { --nm: max(0.7em, min(20px, 0.92em)); }
+main.p-lobby .p-ring .circle:not(:has(> .seat:nth-child(17))) .seat .name.long-2 { --nm: max(0.8em, min(32px, 0.89em)); }
+main.p-lobby .p-ring .circle:not(:has(> .seat:nth-child(17))) .seat .name.long-3 { --nm: max(0.7em, min(32px, 0.89em)); }
 .circle .seat .lives { font-size: 0.75em; color: var(--lives); letter-spacing: 0.05em; line-height: 1; white-space: nowrap; }
 .circle .seat .away { font-size: 0.65em; color: var(--muted); }
 /* Answered (Everyone at once): a ✓ badge on the emoji's corner, shape as well as colour. Placed in
@@ -516,6 +599,19 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
 .circle .seat:not(.small) .last-word:has(.tiles > :nth-child(14)) { --n: 14; }
 .circle .seat:not(.small) .last-word:has(.tiles > :nth-child(15)) { --n: 15; }
 .circle .seat:not(.small) .last-word:has(.tiles > :nth-child(16)) { --n: 16; }
+/* Past words as plain text (render-circle.js's pastWords "text", on the projector): tiles mean
+   happening now, plain text means history. The word sits on the stage in the names' colour, with no
+   box, and the letters that answered the prompt are bold in the highlight colour, so the match shows
+   by weight as well as colour. 0.8 x the seat's name size; render-circle.js puts the letter count
+   in --n, and a long word gets smaller text so its line stays within --text-cap (Rubik's letters
+   average about 0.6em), clear of the neighbouring seats: staying clear wins over the size. */
+.circle .seat .last-word:has(> .ptext) {
+  --n: 8; --text-cap: 6.1em; margin-top: 0.04em; white-space: nowrap;
+  font-size: min(0.8em, calc(var(--text-cap) / (0.6 * var(--n))));
+}
+.circle.compact .seat .last-word:has(> .ptext) { --text-cap: 9em; }
+.ptext { font-family: var(--font-display); font-weight: 700; color: var(--names); background: none; white-space: nowrap; }
+.ptext .hit { color: var(--spark); font-weight: 800; }
 /* Live typing is one row of tiles on every circle, never split mid-word: the seat grows to fit. */
 .circle .seat .typing { display: inline-flex; align-items: center; flex-wrap: nowrap; justify-content: center; max-width: none; }
 .circle .seat .typing .tiles { flex-wrap: nowrap; max-width: none; }
@@ -567,10 +663,11 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
 }
 
 /* ---- Host screen: the projector ---- */
-.hostbody { overflow: hidden; }
+/* No scrolling while the projector shows; the sign-in card may scroll on a small window. */
+.hostbody:has(> #projector:not([hidden])) { overflow: hidden; }
 .projector {
   position: fixed; inset: 0; display: flex; flex-direction: column; align-items: stretch; text-align: center;
-  /* The bottom padding keeps the game clear of the toolbar in the corner. */
+  /* The bottom padding leaves a little room at the foot of the screen, where the host bar shows. */
   padding: 2vh 3vw calc(2vh + 48px); container-type: size;
 }
 /* The overlay takes the right-hand side; the game moves into the space left of it. */
@@ -634,7 +731,7 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
 /* Two rings with a countdown: the stack is taller than the small bomb's body, so it moves up (the
    label may sit over the top of the rim) and the number stays on the bomb. */
 .circle:has(.seat.small) .circle-centre:has([data-countdown]) .p-ask { font-size: 5cqw; margin-top: -12cqw; }
-/* Moved down a little, into the space above the toolbar, so a bottom seat's two-line name (which
+/* Moved down a little, into the space at the foot of the screen, so a bottom seat's two-line name (which
    can reach about 17px below the circle at 1920x1080) stays clear of it. */
 .p-examples { flex: none; min-height: 1.35em; font-size: 2.8vh; color: var(--muted); position: relative; top: 2vh; }
 /* With one ring the examples show under the bomb instead (the moments, below), and the line is
@@ -649,24 +746,89 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
 .p-goto strong { color: var(--spark); }
 .p-code { flex: none; font-size: 10vh; margin: 1.2vh 0 0.6vh; }
 .p-code .tiles { gap: 0.1em; }
-/* Lobby seats are just emoji and name, so they can be bigger. */
-.p-lobby .p-ring .circle { --seat-size: 4.2cqh; }
-.p-lobby .p-ring .circle:not(:has(> .seat:nth-child(11))) { --seat-size: 5.5cqh; }
-.p-lobby .p-ring .circle:has(> .seat:nth-child(11)):not(:has(> .seat:nth-child(17))) { --seat-size: 4.3cqh; }
-.p-lobby .p-ring .circle:has(> .seat:nth-child(17)):not(:has(> .seat:nth-child(21))) { --seat-size: 3.4cqh; }
-.p-lobby .p-ring .circle { --bomb-size: 36cqh; }
-.p-lobby .p-ring .circle:has(.seat.small) { --bomb-size: 30cqh; }
+/* The corners take the bottom of the screen, so the lobby's circle stops a little higher and its
+   bottom seats pass between them. */
+.projector main.p-lobby { padding-bottom: 5vh; }
+/* Lobby seats are just emoji and name, so they can be bigger. The circle is 5vh shorter than before
+   the corners came (about 595px tall at 1920x1080, was 650), so these are 1.1 times the old sizes:
+   names are no smaller than they were (at 1920x1080: 35.8px up to 10 seats, 28px at 11 to 16, 21.8px
+   with two rings). */
+/* The oval is as wide as before the corners came (about 2.73 times its height, where the game's is
+   at most 2.5): with the bigger names, long names at the top seats would otherwise touch. */
+.p-lobby .p-ring .circle { --seat-size: 4.6cqh; width: min(100cqw, 273cqh); }
+.p-lobby .p-ring .circle:not(:has(> .seat:nth-child(11))) { --seat-size: 6.05cqh; }
+.p-lobby .p-ring .circle:has(> .seat:nth-child(11)):not(:has(> .seat:nth-child(17))) { --seat-size: 4.75cqh; }
+.p-lobby .p-ring .circle:has(> .seat:nth-child(17)):not(:has(> .seat:nth-child(21))) { --seat-size: 3.75cqh; }
+/* The bomb is the Start button, so it is bigger than in a game (and a little smaller with two rings,
+   so its flame clears the inner ring). */
+.p-lobby .p-ring .circle { --bomb-size: 41cqh; }
+.p-lobby .p-ring .circle:has(.seat.small) { --bomb-size: 34cqh; }
 /* Nobody has lives before the game. */
 .p-lobby .seat .lives { display: none; }
-/* Beside the circle, above the toolbar, so the circle keeps the height. */
-.p-foot { position: absolute; right: 3vw; bottom: calc(2vh + 48px); text-align: right; max-width: 22vw; }
-.p-count, .p-locked { font-size: 3.6vh; margin: 1vh 0 0; }
-.p-count { color: var(--muted); }
-.p-locked { color: var(--refusal); font-weight: 600; }
-/* Small print in the bottom-left, at most two lines. It stops short of the toolbar (fixed size: about
-   520px wide, 10px from the edge, measured with "Sound: Normal") and of the count above it (which
-   starts at 75vw at most), whichever reaches further left, so neither is covered on any projector. */
-.p-credits { position: absolute; bottom: 1vh; left: 2vw; right: max(25vw, 560px); text-align: left; font-size: 1.6vh; line-height: 1.3; color: var(--muted); margin: 0; }
+
+/* The bomb as the Start button (render-circle.js's start): no button look of its own, just the bomb.
+   Its centring transform is kept in every state (the plain button's :active nudge would undo it). */
+.bomb-start {
+  width: auto; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none;
+  font: inherit; color: inherit; line-height: 0; cursor: pointer;
+}
+.bomb-start:disabled { cursor: default; }
+.bomb-start:active:not(:disabled) { transform: translate(-50%, -50%); box-shadow: none; }
+.bomb-start:focus-visible { outline: none; }
+/* The soft ring round the bomb on hover or keyboard focus (the page also lights its fuse then). */
+.bomb-start::after {
+  content: ""; position: absolute; inset: -9%; border-radius: 50%; pointer-events: none;
+  border: 0.45vh solid var(--spark); box-shadow: 0 0 3vh var(--spark), inset 0 0 3vh var(--spark); opacity: 0;
+}
+.bomb-start:not(:disabled):is(:hover, :focus-visible)::after { opacity: 0.75; }
+@media (prefers-reduced-motion: no-preference) {
+  .bomb-start { transition: transform 0.18s ease-out; }
+  .bomb-start::after { transition: opacity 0.18s ease-out; }
+  .bomb-start:not(:disabled):is(:hover, :focus-visible) { transform: translate(-50%, -50%) scale(1.05); }
+}
+/* "CLICK TO" and five tiles: narrower than a game's prompt so START fits across the bomb. */
+.bomb-start .p-prompt, .circle:has(.seat.small) .bomb-start .p-prompt { font-size: 17cqw; }
+.start-tiles .tile { background: var(--spark); color: var(--tile-ink); }
+.start-tiles.waiting .tile { background: var(--muted); }
+
+/* The corners: Mode and Setup bottom-left, the count, More settings and Sound bottom-right, outside
+   the circle's oval. Sized in --cu: 1vh on a 16:9 screen, smaller when the projector box is narrower
+   (a 16:10 or 4:3 screen, or the ⚙ overlay open), so they stay clear of the bottom seats. */
+.p-lobby { --cu: min(1cqh, 0.5625cqw); }
+.p-corner { position: absolute; bottom: calc(1.6 * var(--cu)); z-index: 1; display: flex; text-align: left; }
+.p-corner.left { left: 2vw; align-items: flex-end; gap: calc(1.78 * var(--cu)); }
+.p-corner.right { right: 2vw; flex-direction: column; align-items: flex-end; gap: calc(0.6 * var(--cu)); max-width: 40vw; }
+.p-corner-row { display: flex; align-items: center; gap: calc(1.24 * var(--cu)); }
+/* With the ⚙ overlay open the screen is narrower: the count goes above the two buttons. */
+.overlay-open .p-corner-row { display: grid; grid-template-columns: auto auto; gap: calc(0.4 * var(--cu)) calc(1.24 * var(--cu)); }
+.overlay-open .p-corner-row .p-count { grid-column: 1 / -1; text-align: right; }
+.p-group-label {
+  display: block; margin: 0 0 calc(0.4 * var(--cu)) calc(0.53 * var(--cu)); font-family: var(--font-display); font-weight: 800; font-size: calc(1.5 * var(--cu));
+  letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted);
+}
+/* Segmented buttons: the chosen one a raised tile, like the control panel's setups. */
+.p-seg { display: flex; gap: calc(0.36 * var(--cu)); padding: calc(0.4 * var(--cu)); border: calc(0.25 * var(--cu)) solid var(--muted); border-radius: calc(1.4 * var(--cu)); }
+.p-seg button {
+  width: auto; margin: 0; padding: calc(0.4 * var(--cu)) calc(1.42 * var(--cu)) calc(0.6 * var(--cu)); font-size: calc(2.1 * var(--cu)); white-space: nowrap;
+  background: none; color: var(--names); border: calc(0.3 * var(--cu)) solid transparent; border-radius: calc(1 * var(--cu)); box-shadow: none;
+}
+.p-seg button[aria-pressed="true"] { background: var(--tile); color: var(--tile-ink); border-color: var(--tile-edge); box-shadow: inset 0 calc(-0.5 * var(--cu)) 0 var(--tile-edge); }
+.p-seg button:focus-visible, .p-corner.right button:focus-visible { outline: 3px solid var(--spark); outline-offset: 2px; }
+.p-setup-line { margin: calc(0.6 * var(--cu)) 0 0 calc(0.53 * var(--cu)); font-size: calc(1.7 * var(--cu)); color: var(--muted); white-space: nowrap; }
+.p-corner .p-count, .p-corner .p-locked { margin: 0; }
+.p-count, .p-locked { font-size: calc(3.6 * var(--cu)); }
+.p-count { color: var(--muted); white-space: nowrap; }
+.p-count strong { color: var(--names); font-family: var(--font-display); font-weight: 800; }
+.p-locked { color: var(--refusal); font-weight: 600; font-size: calc(2.4 * var(--cu)); }
+.p-corner.right button {
+  width: auto; margin: 0; padding: calc(0.8 * var(--cu)) calc(1.6 * var(--cu)); font-family: var(--font-read); font-size: calc(1.9 * var(--cu)); font-weight: 600; white-space: nowrap;
+  background: var(--panel); color: var(--names); border: calc(0.2 * var(--cu)) solid var(--muted); border-radius: calc(1 * var(--cu)); box-shadow: none;
+}
+/* Small print in the top-left corner, beside the logo, never reaching it. */
+.p-credits { position: absolute; margin: 0; text-align: left; font-size: min(1.5cqh, 1cqw); line-height: 1.3; color: var(--muted); }
+/* As wide as the space left of the large logo (about 46vh wide, centred on the projector box, which
+   is narrower with the ⚙ overlay open), so it stays short enough to end above the address line. */
+.p-credits.top { top: 1.5vh; left: 2cqw; width: max(18cqw, calc(50cqw - 25cqh - 4cqw)); }
 
 /* Results: the trophy and the winner's emoji where the bomb was, the name on tiles. Shared winners
    sit side by side, smaller as there are more; a long name wraps onto a second row of tiles. "safe":
@@ -790,6 +952,7 @@ main.results { display: flex; flex-direction: column; align-items: center; text-
 .yg-award .star { font-size: 18px; line-height: 1; }
 .yg-row { display: grid; gap: 4px; }
 .yg-k { font-family: var(--font-display); font-weight: 800; font-size: 19px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--spark); }
+.yg-for { text-transform: none; letter-spacing: 0.02em; font-weight: 700; color: var(--muted); }
 .yg-v { font-size: 18px; display: flex; flex-wrap: wrap; gap: 4px 14px; container-type: inline-size; }
 /* A word on the card: one row of tiles, shrunk to the card's width for a long word (--n letters;
    a tile with its gap is about 1.4em wide). */
@@ -801,42 +964,100 @@ main.results { display: flex; flex-direction: column; align-items: center; text-
   background: var(--refusal); color: var(--tile-ink); font-weight: 600; padding: 6px 14px; border-radius: 10px;
 }
 
-.toolbar { position: fixed; right: 10px; bottom: 10px; z-index: 7; display: flex; gap: 8px; opacity: 0.4; transition: opacity 0.2s; }
-.toolbar:hover, .toolbar:focus-within { opacity: 1; }
-.toolbar button {
-  width: auto; margin: 0; font-family: var(--font-read); font-size: 15px; font-weight: 600; padding: 8px 12px; background: var(--panel); color: var(--names);
-  border: 2px solid var(--muted); box-shadow: none;
+/* ---- The host bar (host-bar.js): bottom centre during a game, top centre after it ----
+   It shows when the mouse moves and hides after HIDE_MS. Centred on the projector's box, so with
+   the ⚙ overlay open it sits in the game's half. */
+.host-bar {
+  position: fixed; z-index: 7; bottom: 1.6vh; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 1vh; padding: 1.1vh 1.4vh; white-space: nowrap;
+  background: color-mix(in srgb, var(--panel) 92%, transparent); border: 0.2vh solid color-mix(in srgb, var(--muted) 55%, transparent);
+  border-radius: 1.8vh; box-shadow: 0 0.6vh 2vh color-mix(in srgb, var(--stage) 60%, black);
 }
-.toolbar button[aria-pressed="true"] { background: var(--refusal); color: var(--tile-ink); border-color: var(--tile-ink); }
+.host-bar.top { bottom: auto; top: 1.6vh; }
+.overlay-open .host-bar { left: calc((100vw - var(--overlay-w)) / 2); }
+.host-bar button {
+  width: auto; margin: 0; padding: 0.8vh 2.2vh 1.1vh; font-size: max(2.6vh, 16px); border-width: 0.3vh; border-radius: 1.2vh;
+  box-shadow: inset 0 -0.5vh 0 var(--tile-edge);
+}
+.host-bar button[data-cmd="end"]:not(.armed) { background: none; color: var(--names); border-color: var(--names); box-shadow: none; }
+.host-bar button.armed { background: var(--refusal); color: var(--tile-ink); border-color: var(--tile-ink); box-shadow: inset 0 -0.5vh 0 color-mix(in srgb, var(--refusal) 68%, var(--tile-ink)); }
+/* More settings and Sound: smaller, quieter, after a thin line. */
+.host-bar button[data-more] { margin-left: 1.4vh; position: relative; }
+.host-bar button[data-more]::before { content: ""; position: absolute; left: -1.9vh; top: 10%; bottom: 10%; border-left: 0.2vh solid color-mix(in srgb, var(--muted) 55%, transparent); }
+.host-bar button:is([data-more], [data-sound]) {
+  padding: 0.8vh 1.6vh; font-family: var(--font-read); font-weight: 600; font-size: max(1.9vh, 14px);
+  background: none; color: var(--names); border: 0.2vh solid var(--muted); box-shadow: none;
+}
+.host-bar button:focus-visible { outline: 3px solid var(--spark); outline-offset: 2px; }
+.host-bar.hidden { opacity: 0; transform: translate(-50%, 12px); pointer-events: none; }
+.host-bar.top.hidden { transform: translate(-50%, -12px); }
+@media (prefers-reduced-motion: no-preference) {
+  .host-bar { transition: opacity 250ms ease, transform 250ms ease; }
+}
+/* With more than 20 seats the example words are on the bottom line, where the bar shows: they fade
+   out while it does (about 2 s after a mouse move) and come back as it hides. Moved up instead, they
+   would cover the bottom seat. */
+body.bar-shown .p-examples { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .p-examples { transition: opacity 150ms ease; }
+}
 .overlay {
   position: fixed; top: 0; right: 0; bottom: 0; z-index: 8; width: var(--overlay-w); overflow-y: auto;
   background: var(--panel); border-left: 4px solid var(--muted); padding: 0 14px 70px;
 }
 .overlay-bar {
   position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center;
-  background: var(--panel); padding: 10px 0; font-family: var(--font-display); font-weight: 800; font-size: 20px; z-index: 1;
+  background: var(--panel); padding: 10px 0; font-family: var(--font-display); font-weight: 800; font-size: 20px; z-index: 1; gap: 12px;
 }
+.overlay-bar #overlay-window { margin-left: auto; font-family: var(--font-read); font-weight: 600; font-size: 16px; color: var(--names); text-underline-offset: 4px; }
 .overlay-bar button { width: auto; margin: 0; font-size: 16px; padding: 6px 14px; border-width: 3px; box-shadow: inset 0 -3px 0 var(--tile-edge); }
 
 /* ---- Control panel (control page and overlay) ---- */
-.panelpage { max-width: 760px; margin: 0 auto; padding: 12px; }
-.controlbody > .banner { max-width: 760px; margin: 10px auto 0; }
-.ctl { font-size: 16px; font-weight: 400; }
-.ctl-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 18px; margin: 6px 0 12px; }
-.ctl-head strong { color: var(--spark); font-family: var(--font-display); font-weight: 800; font-size: 24px; letter-spacing: 0.12em; }
-.ctl-msg { background: var(--refusal); color: var(--tile-ink); font-weight: 600; padding: 8px 10px; border-radius: 10px; margin: 6px 0; }
-.ctl-status { margin: 10px 0; }
+.panelpage { max-width: 1240px; margin: 0 auto; padding: 12px 16px; }
+.controlbody > .banner { max-width: 1240px; margin: 10px auto 0; }
+/* The panel sizes its columns by its own width, so the narrow overlay on the projector stacks too. */
+.ctl { font-size: 16px; font-weight: 400; container-type: inline-size; }
+/* The top bar: the logo, the room, the phase tag, and on the right only the buttons for right now. */
+.ctl-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 6px 0 14px; border-bottom: 2px solid var(--muted); }
+.ctl-top .logo-small { height: 30px; }
+.ctl-room { font-size: 18px; color: var(--muted); }
+.ctl-room strong { color: var(--spark); font-family: var(--font-display); font-weight: 800; font-size: 24px; letter-spacing: 0.12em; margin-left: 4px; }
+.ctl-phase {
+  font-family: var(--font-display); font-weight: 800; font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase;
+  background: var(--tile); color: var(--tile-ink); padding: 4px 12px; border-radius: 999px; white-space: nowrap;
+}
+.ctl-buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-left: auto; }
+.ctl .ctl-buttons button { width: auto; padding: 8px 18px; white-space: nowrap; }
+.ctl .ctl-buttons button.spark-button {
+  background: var(--spark); color: var(--tile-ink); border-color: var(--tile-ink);
+  box-shadow: inset 0 -4px 0 color-mix(in srgb, var(--spark) 68%, var(--tile-ink));
+}
+.ctl .ctl-buttons button.armed { background: var(--refusal); color: var(--tile-ink); border-color: var(--tile-ink); box-shadow: inset 0 -4px 0 color-mix(in srgb, var(--refusal) 68%, var(--tile-ink)); }
+.ctl button:focus-visible { outline: 3px solid var(--names); outline-offset: 2px; }
+.ctl-msg { background: var(--refusal); color: var(--tile-ink); font-weight: 600; padding: 8px 10px; border-radius: 10px; margin: 10px 0 0; }
+/* Two columns when the panel is wide: settings on the left, the prompt line and players on the right. */
+.ctl-cols { display: grid; gap: 0 36px; }
+@container (min-width: 900px) {
+  .ctl-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: start; }
+}
+.ctl-status { margin: 18px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--panel); font-size: 18px; }
+.ctl-overlay .ctl-status { background: var(--stage); }
 .ctl-status strong { color: var(--names); font-family: var(--font-display); font-weight: 800; letter-spacing: 0.06em; }
-.ctl-buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .ctl button { margin: 0; font-size: 17px; padding: 10px 6px; border-width: 3px; box-shadow: inset 0 -4px 0 var(--tile-edge); }
 .ctl button:disabled { background: transparent; color: var(--muted); border: 3px dashed var(--muted); box-shadow: none; opacity: 0.7; }
 .ctl button.small {
   width: auto; padding: 3px 9px; font-family: var(--font-read); font-size: 13px; font-weight: 600; background: var(--panel); color: var(--names);
   border: 2px solid var(--muted); box-shadow: none;
 }
-.ctl-end { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 10px; }
+/* Rename and Kick show on the row under the mouse or with keyboard focus, and always on a touch screen.
+   Faded out rather than hidden, so the keyboard still reaches them. */
+.ctl .row-action { opacity: 0; }
+.ctl tr:is(:hover, :focus-within) .row-action, .ctl .row-action.armed { opacity: 1; }
+@media (hover: none) {
+  .ctl .row-action { opacity: 1; }
+}
 .ctl-copybox {
-  grid-column: 1 / -1; width: 100%; box-sizing: border-box; font: inherit; font-size: 15px; resize: vertical;
+  display: block; margin: 12px 0 0; width: 100%; box-sizing: border-box; font: inherit; font-size: 15px; resize: vertical;
   background: var(--tile); color: var(--tile-ink); border: 2px solid var(--tile-edge); border-radius: 8px; padding: 6px 8px;
 }
 .ctl-copybox[hidden] { display: none; }
@@ -849,7 +1070,7 @@ main.results { display: flex; flex-direction: column; align-items: center; text-
 .ctl td.state { font-size: 13px; color: var(--muted); }
 .ctl input.rename { width: 9em; font-size: 16px; padding: 4px 6px; border-width: 2px; box-shadow: none; }
 .ctl input[type="number"], .ctl select, .ctl input.rename { color: var(--tile-ink); }
-.ctl-form fieldset.settings, .ctl-form fieldset.look { border: 3px solid var(--muted); border-radius: 12px; margin: 18px 0 0; padding: 8px 12px 12px; }
+.ctl-form fieldset.settings, .ctl-form fieldset.look { border: 3px solid var(--muted); border-radius: 12px; margin: 18px 0 0; padding: 8px 14px 12px; background: var(--panel); }
 .ctl-form fieldset.settings:disabled .field { opacity: 0.5; }
 .ctl-form legend { font-family: var(--font-display); font-weight: 800; padding: 0 6px; }
 .ctl .note { color: var(--names); margin: 4px 0 8px; }
@@ -879,7 +1100,6 @@ main.results { display: flex; flex-direction: column; align-items: center; text-
 
 @media (max-width: 480px) {
   .joinpage h1 { font-size: 44px; }
-  .ctl-buttons { grid-template-columns: repeat(2, 1fr); }
   .ctl th, .ctl td { padding: 5px 2px; }
 }
 
@@ -987,6 +1207,9 @@ main:not(.p-lobby) .circle .seat:not(.small) > .spark { font-size: 1.5em; }
     100% { transform: translate(-50%, -50%) scale(1); }
   }
   @keyframes word-land { 0%, 84% { opacity: 0; } 100% { opacity: 1; } }
+  /* As text it fades in over the last 150 ms, as the flying tiles fade out over it. */
+  .circle .seat .last-word.landing:has(> .ptext) { animation-name: word-land-text; }
+  @keyframes word-land-text { 0%, 77% { opacity: 0; } 100% { opacity: 1; } }
   /* Without a spotlight the word just pops in at the seat. */
   .circle .seat .last-word.pop-in { animation: word-pop-in 320ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
   @keyframes word-pop-in { from { transform: scale(0.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
@@ -1046,6 +1269,19 @@ main:not(.p-lobby) .circle .seat:not(.small) > .spark { font-size: 1.5em; }
   }
 }
 
+/* The laptop's turn begins (400 ms): main.turn-on swells --turn-pulse once, and the glow of
+   the box (.word.my-turn) follows it. The page keeps <main> between draws and only swaps its class, so
+   the pulse runs as the class appears, not on every draw. With reduced motion the glow simply stays. */
+@property --turn-pulse { syntax: "<number>"; inherits: true; initial-value: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  main.turn-on { animation: turn-pulse 400ms ease-out 1; }
+  @keyframes turn-pulse {
+    0% { --turn-pulse: 0; }
+    35% { --turn-pulse: 1; }
+    100% { --turn-pulse: 0; }
+  }
+}
+
 /* ---- The finale (render-finale.js): the circle at the end, the fuse's lap and the top three ---- */
 /* Outside the motion block are the end states only: the fuse burnt to ash, no flame and no bomb,
    everyone but the top three dim, the top three gathered in the middle with their names in tiles and
@@ -1057,7 +1293,7 @@ main:not(.p-lobby) .circle .seat:not(.small) > .spark { font-size: 1.5em; }
 .finale .seat { transform-origin: 0 0; --av: 1.9em; --cg: 0.25em; --rg: 0.06em; }
 main:not(.p-lobby) .finale .seat:not(.small) { --av: 1.5em; }
 .finale .seat:not(.small) { --cg: 0.2em; --rg: 0.02em; }
-.finale .seat > .name { --fs: 1em; }
+.finale .seat > .name { --fs: var(--nm, 1em); }
 .finale .seat > .lives { --fs: 0.75em; }
 .finale .seat:not(.small) > .lives { --fs: 0.62em; }
 /* The fuse round the seats, under them (the dotted ash, then the fuse on top), and the flame above. */

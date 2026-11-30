@@ -8,14 +8,17 @@ export const COMMANDS = ["start", "pause", "resume", "skip", "end", "playAgain",
 export type SimpleCommand = (typeof COMMANDS)[number];
 
 export type ClientMsg =
-  | { t: "create"; passcode: string; token: string }
-  /** A projector that refreshed has the host token; one in a new tab reattaches with the passcode. */
+  | { t: "create"; token: string; passcode: string; remember?: true }
+  | { t: "create"; token: string; hostKey: string }
+  /** A projector that refreshed has the host token; one in a new tab reattaches with the passcode or a remembered host key. */
   | { t: "host"; code: string; token: string; hostToken: string }
-  | { t: "host"; code: string; token: string; passcode: string }
+  | { t: "host"; code: string; token: string; passcode: string; remember?: true }
+  | { t: "host"; code: string; token: string; hostKey: string }
   /** Neither: valid, so the hub can answer not-host. */
   | { t: "host"; code: string; token: string }
   /** From a phone with the passcode, or from a control window or overlay that has the host token. */
-  | { t: "control"; code: string; token: string; passcode: string }
+  | { t: "control"; code: string; token: string; passcode: string; remember?: true }
+  | { t: "control"; code: string; token: string; hostKey: string }
   | { t: "control"; code: string; token: string; hostToken: string }
   | { t: "join"; code: string; token: string; nickname: string }
   | { t: "submit"; word: string }
@@ -31,7 +34,7 @@ export type ClientMsg =
 export type Role = "player" | "host" | "control";
 
 export type ServerMsg =
-  | { t: "welcome"; role: Role; code: string; pid?: string; hostToken?: string }
+  | { t: "welcome"; role: Role; code: string; pid?: string; hostToken?: string; hostKey?: string }
   | { t: "view"; view: unknown }
   | { t: "result"; ok: boolean; reason?: string; kind?: string }
   | { t: "error"; reason: string }
@@ -42,6 +45,7 @@ const WORD_MAX = 60;
 const TEXT_MAX = 60;
 const TOKEN_MAX = 100;
 const PASSCODE_MAX = 200;
+const HOST_KEY_MAX = 200;
 const PID_MAX = 40;
 
 type Obj = Record<string, unknown>;
@@ -72,18 +76,28 @@ export function validate(raw: string): ClientMsg | null {
 function check(m: Obj): ClientMsg | null {
   switch (m.t) {
     case "create":
-      return str(m.passcode, PASSCODE_MAX) && token(m.token) ? { t: "create", passcode: m.passcode, token: m.token } : null;
+      if (!token(m.token)) return null;
+      if (m.hostKey !== undefined) return str(m.hostKey, HOST_KEY_MAX, 1) ? { t: "create", token: m.token, hostKey: m.hostKey } : null;
+      if (!str(m.passcode, PASSCODE_MAX)) return null;
+      return m.remember === true ? { t: "create", token: m.token, passcode: m.passcode, remember: true } : { t: "create", token: m.token, passcode: m.passcode };
     case "host": {
       const c = code(m.code);
       if (!c || !token(m.token)) return null;
       if (token(m.hostToken)) return { t: "host", code: c, token: m.token, hostToken: m.hostToken };
-      if (m.passcode !== undefined) return str(m.passcode, PASSCODE_MAX) ? { t: "host", code: c, token: m.token, passcode: m.passcode } : null;
+      if (m.hostKey !== undefined) return str(m.hostKey, HOST_KEY_MAX, 1) ? { t: "host", code: c, token: m.token, hostKey: m.hostKey } : null;
+      if (m.passcode !== undefined) {
+        if (!str(m.passcode, PASSCODE_MAX)) return null;
+        return m.remember === true ? { t: "host", code: c, token: m.token, passcode: m.passcode, remember: true } : { t: "host", code: c, token: m.token, passcode: m.passcode };
+      }
       return { t: "host", code: c, token: m.token };
     }
     case "control": {
       const c = code(m.code);
       if (!c || !token(m.token)) return null;
-      if (str(m.passcode, PASSCODE_MAX)) return { t: "control", code: c, token: m.token, passcode: m.passcode };
+      if (m.hostKey !== undefined) return str(m.hostKey, HOST_KEY_MAX, 1) ? { t: "control", code: c, token: m.token, hostKey: m.hostKey } : null;
+      if (str(m.passcode, PASSCODE_MAX)) {
+        return m.remember === true ? { t: "control", code: c, token: m.token, passcode: m.passcode, remember: true } : { t: "control", code: c, token: m.token, passcode: m.passcode };
+      }
       if (token(m.hostToken)) return { t: "control", code: c, token: m.token, hostToken: m.hostToken };
       return null;
     }

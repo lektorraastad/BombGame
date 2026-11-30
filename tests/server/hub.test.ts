@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Hub, MAX_ROOMS, IDLE_MS } from "../../src/server/hub.ts";
 import type { Conn, ConnHandle } from "../../src/server/hub.ts";
-import { passcodeMatches, AttemptLimiter } from "../../src/server/passcode.ts";
+import { passcodeMatches, AttemptLimiter, makeHostKey, hostKeyValid, HOST_KEY_MAX_AGE_MS } from "../../src/server/passcode.ts";
 import { createPromptBank } from "../../src/engine/prompts.ts";
 import { makeDeps, makeTestChecker, fixturePrompts, fixtureBlocked } from "../engine/helpers.ts";
 
@@ -1193,4 +1193,118 @@ test("no view contains the silent or ghost word", async () => {
     const json = JSON.stringify(c.msgs.filter((m) => m.t === "view"));
     assert.ok(!json.includes(`"${ghostWord}"`), "the ghost word is in no other view");
   }
+});
+
+// ---- the host key ----
+
+const KEY_SHAPE = /^v1\.[0-9a-z]+\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}$/;
+
+test("makeHostKey and hostKeyValid: a key is valid for its passcode only, and not after 365 days", () => {
+  const now = 1_000;
+  const key = makeHostKey("test", now, Buffer.alloc(16, 7));
+  assert.match(key, KEY_SHAPE);
+  assert.equal(hostKeyValid(key, "test", now + 1000), true);
+  assert.equal(hostKeyValid(key, "other", now + 1000), false);
+  assert.equal(hostKeyValid(key, "test", now + HOST_KEY_MAX_AGE_MS + 1), false);
+  const last = key.at(-1) === "A" ? "B" : "A";
+  assert.equal(hostKeyValid(key.slice(0, -1) + last, "test", now + 1000), false);
+  assert.equal(hostKeyValid("", "test", now), false);
+  assert.equal(hostKeyValid("v1.x.y", "test", now), false);
+});
+
+test("create with remember returns a hostKey in welcome; without remember it doesn't", () => {
+  const { hub } = makeHub();
+  const a = connect(hub);
+  a.send({ t: "create", passcode: PASS, token: "t1", remember: true });
+  assert.match(a.last("welcome").hostKey, KEY_SHAPE);
+  const b = connect(hub);
+  b.send({ t: "create", passcode: PASS, token: "t2" });
+  assert.equal("hostKey" in b.last("welcome"), false);
+});
+
+test("create with a valid hostKey makes a room, and its welcome has no new hostKey", () => {
+  const { hub } = makeHub();
+  const a = connect(hub);
+  a.send({ t: "create", passcode: PASS, token: "t1", remember: true });
+  const hostKey = a.last("welcome").hostKey;
+  const b = connect(hub);
+  b.send({ t: "create", hostKey, token: "t2" });
+  const w = b.last("welcome");
+  assert.equal(w.role, "host");
+  assert.equal("hostKey" in w, false);
+});
+
+test("a hostKey made with another passcode is refused with bad-host-key and counts as a wrong attempt", () => {
+  const { hub, events } = makeHub();
+  const bad = makeHostKey("other", 0, Buffer.alloc(16, 1));
+  const c = connect(hub);
+  for (let i = 0; i < 5; i++) {
+    c.send({ t: "create", hostKey: bad, token: "t" });
+    assert.deepEqual(c.msgs.at(-1), { t: "error", reason: "bad-host-key" });
+  }
+  c.send({ t: "create", hostKey: bad, token: "t" });
+  assert.deepEqual(c.msgs.at(-1), { t: "error", reason: "too-many-attempts" });
+  assert.ok(events.includes("wrong-host-key"));
+  assert.ok(!events.some((e) => e.includes(bad)));
+});
+
+test("host and control with a valid hostKey reattach without the passcode", async () => {
+  const { hub } = makeHub();
+  const a = connect(hub);
+  a.send({ t: "create", passcode: PASS, token: "t1", remember: true });
+  await tick();
+  const { code, hostKey } = a.last("welcome");
+  const h = connect(hub);
+  h.send({ t: "host", code, token: "t2", hostKey });
+  assert.equal(h.last("welcome").role, "host");
+  assert.equal(h.last("welcome").hostToken, a.last("welcome").hostToken);
+  const k = connect(hub);
+  k.send({ t: "control", code, token: "t3", hostKey });
+  assert.equal(k.last("welcome").role, "control");
+  const w = connect(hub);
+  w.send({ t: "host", code, token: "t4", hostKey: makeHostKey("other", 0, Buffer.alloc(16, 1)) });
+  assert.deepEqual(w.msgs.at(-1), { t: "error", reason: "bad-host-key" });
+});
+
+test("host and control with the passcode and remember get a hostKey", async () => {
+  const { hub } = makeHub();
+  const { code } = await hostRoom(hub);
+  const h = connect(hub);
+  h.send({ t: "host", code, token: "t2", passcode: PASS, remember: true });
+  assert.match(h.last("welcome").hostKey, KEY_SHAPE);
+  const k = connect(hub);
+  k.send({ t: "control", code, token: "t3", passcode: PASS, remember: true });
+  assert.match(k.last("welcome").hostKey, KEY_SHAPE);
+});
+
+test("a hostKey with no passcode configured is refused with no-passcode-set", () => {
+  const { hub } = makeHub(undefined);
+  const c = connect(hub);
+  c.send({ t: "create", hostKey: makeHostKey("x", 0, Buffer.alloc(16)), token: "t" });
+  assert.deepEqual(c.msgs.at(-1), { t: "error", reason: "no-passcode-set" });
+});
+
+test("the hostKey never appears in a view or in any message to a player", async () => {
+  const { hub } = makeHub();
+  const a = connect(hub);
+  a.send({ t: "create", passcode: PASS, token: "t1", remember: true });
+  await tick();
+  const { code, hostKey } = a.last("welcome");
+  const control = connect(hub);
+  control.send({ t: "control", code, token: "t3", hostKey });
+  const p = await joinPlayer(hub, code, "Ola");
+  await joinPlayer(hub, code, "Kari");
+  await tick();
+  for (const fc of [control, p]) assert.ok(!JSON.stringify(fc.msgs).includes(hostKey));
+  // Only the welcome that created the key carries it.
+  assert.equal(a.msgs.filter((m) => JSON.stringify(m).includes(hostKey)).length, 1);
+});
+
+test("host key age limits: 59 s ahead is accepted, 61 s refused; exactly 365 days accepted, one ms more refused", () => {
+  const rnd = Buffer.alloc(16, 3);
+  const key = makeHostKey("test", 100_000, rnd);
+  assert.equal(hostKeyValid(key, "test", 100_000 - 59_000), true);
+  assert.equal(hostKeyValid(key, "test", 100_000 - 61_000), false);
+  assert.equal(hostKeyValid(key, "test", 100_000 + HOST_KEY_MAX_AGE_MS), true);
+  assert.equal(hostKeyValid(key, "test", 100_000 + HOST_KEY_MAX_AGE_MS + 1), false);
 });

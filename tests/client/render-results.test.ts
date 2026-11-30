@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { renderResults, renderSummaryCard } from "../../public/app/render-results.js";
 import { avatarImg } from "../../public/app/avatars.js";
-import { tiles } from "../../public/app/tiles.js";
+import { tiles, matchedTiles } from "../../public/app/tiles.js";
 import { renderFinale } from "../../public/app/render-finale.js";
 import { FINALE } from "../../public/app/finale.js";
 
@@ -315,4 +315,18 @@ test("style.css: with two rings the top three grow back to about the one-ring si
   const kf = css.match(/@keyframes fin-ring-up-2 \{([^\n]*)\}/)?.[1] ?? "";
   assert.match(kf, /to \{ translate: 0 -13vh; scale: 1\.25; \}/);
   assert.doesNotMatch(css.match(/@keyframes fin-ring-up \{([^\n]*)\}/)?.[1] ?? "x", /scale/);
+});
+
+test("Your game names the prompt beside the longest and rarest words and raises its tiles", () => {
+  const sum = (extra: object) => ({ id: "p2", nickname: "Jon", summary: { turnWords: 3, silentWords: 0, ghostWords: 0, longest: "nation", rarest: "accept", awards: [], ...extra } });
+  const card = renderSummaryCard(view({}, { me: sum({ longestPrompt: { text: "tio", type: "contains" }, rarestPrompt: { text: "cep", type: "starts" } }) }));
+  assert.ok(card.includes('Your longest<span class="yg-for"> · for "TIO"</span>'));
+  assert.ok(card.includes('Your rarest<span class="yg-for"> · starts with "CEP"</span>'));
+  assert.ok(card.includes(matchedTiles("nation", { text: "tio", type: "contains" })) && card.includes('class="tile matched">t<'));
+  const ends = renderSummaryCard(view({}, { me: sum({ longestPrompt: { text: "ion", type: "ends" } }) }));
+  assert.ok(ends.includes('· ends with "ION"'));
+  const none = renderSummaryCard(view({}, { me: sum({}) }));
+  assert.ok(!none.includes("yg-for") && !none.includes("matched") && none.includes(tiles("nation")), "an older server: today's heading, nothing raised");
+  const bad = renderSummaryCard(view({}, { me: sum({ longestPrompt: { text: "<b>", type: "contains" } }) }));
+  assert.ok(!bad.includes("<b>\"") && bad.includes("&lt;B&gt;"));
 });
