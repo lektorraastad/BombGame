@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tiles, matchRange, matchedTiles } from "../../public/app/tiles.js";
+import { tiles, matchRange, matchedTiles, matchedText, promptLabel, shortestFirst } from "../../public/app/tiles.js";
 import { esc } from "../../public/app/escape.js";
 import { esc as escFromPlayer } from "../../public/app/render-player.js";
 
@@ -75,4 +75,40 @@ test("matchedTiles with no match is plain tiles, and escapes", () => {
 test("esc moved to escape.js; render-player still exports the same function", () => {
   assert.equal(escFromPlayer, esc);
   assert.equal(esc(`<a href="x">'&'</a>`), "&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;");
+});
+
+test("matchedText highlights only the first match, as text", () => {
+  assert.equal(matchedText("appapp", { text: "app", type: "contains" }), '<span class="ptext"><b class="hit">app</b>app</span>');
+  assert.equal(matchedText("singing", { text: "ing", type: "ends" }), '<span class="ptext">sing<b class="hit">ing</b></span>');
+});
+
+test("matchedText escapes every character", () => {
+  const html = matchedText("<b>", { text: "b", type: "contains" });
+  assert.equal(html, '<span class="ptext">&lt;<b class="hit">b</b>&gt;</span>');
+});
+
+test("matchedText has no highlight when the word doesn't fit", () => {
+  const html = matchedText("<cat>", { text: "dog", type: "contains" });
+  assert.ok(!html.includes("<b"));
+  assert.equal(html, '<span class="ptext">&lt;cat&gt;</span>');
+});
+
+test("promptLabel for each prompt type, upper case and escaped", () => {
+  assert.equal(promptLabel({ text: "app", type: "contains" }), 'FOR "APP"');
+  assert.equal(promptLabel({ text: "app", type: "starts" }), 'STARTS WITH "APP"');
+  assert.equal(promptLabel({ text: "app", type: "ends" }), 'ENDS WITH "APP"');
+  assert.equal(promptLabel({ text: "<b>", type: "contains" }), 'FOR "&lt;B&gt;"');
+});
+
+test("promptLabel is empty for junk", () => {
+  assert.equal(promptLabel(null), "");
+  assert.equal(promptLabel(undefined), "");
+  assert.equal(promptLabel({ text: "", type: "contains" } as any), "");
+  assert.equal(promptLabel({ text: 5, type: "contains" } as any), "");
+  assert.equal(promptLabel({ text: "app", type: "nope" } as any), "");
+});
+
+test("shortestFirst drops junk and keeps equal lengths in order", () => {
+  assert.deepEqual(shortestFirst(["appropriate", "happen", 5, "", "apple", "appeal"]), ["apple", "happen", "appeal", "appropriate"]);
+  assert.deepEqual(shortestFirst([]), []);
 });
