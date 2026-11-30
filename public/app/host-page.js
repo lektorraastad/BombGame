@@ -75,6 +75,8 @@ const passBox = /** @type {HTMLInputElement} */ ($("passcode"));
 const rememberBox = /** @type {HTMLInputElement} */ ($("remember"));
 const rejoinCode = /** @type {HTMLInputElement} */ ($("rejoincode"));
 const rejoinPass = /** @type {HTMLInputElement} */ ($("rejoinpass"));
+/** The reconnect form's own Remember me: Create a room's box is hidden while this form is open. */
+const rejoinRemember = /** @type {HTMLInputElement} */ ($("rejoinremember"));
 
 /** Which start-page form sent the last hello, so its error shows under it. @type {"create" | "rejoin"} */
 let startForm = "create";
@@ -141,20 +143,21 @@ function connect(hello) {
 
 /**
  * How this computer proves it may host: its remembered key, or the passcode typed (and whether to
- * remember the computer). Null when the passcode box is empty.
+ * remember the computer, from the tick box beside it). Null when the passcode box is empty.
  * @param {string} passcode
+ * @param {boolean} remember
  */
-function credentials(passcode) {
+function credentials(passcode, remember) {
   const hostKey = readHostKey(store);
   if (hostKey) return { hostKey };
   if (!passcode) return null;
-  return { passcode, remember: rememberBox.checked };
+  return { passcode, remember };
 }
 
 $("createform").addEventListener("submit", (ev) => {
   ev.preventDefault();
   startForm = "create";
-  const cred = credentials(passBox.value);
+  const cred = credentials(passBox.value, rememberBox.checked);
   if (!cred) return void ($("createerror").textContent = "Type the host passcode");
   $("createerror").textContent = "Connecting…";
   /** @type {HTMLButtonElement} */ ($("createbtn")).disabled = true;
@@ -175,7 +178,7 @@ $("rejoinform").addEventListener("submit", (ev) => {
   startForm = "rejoin";
   const roomCode = cleanCode(rejoinCode.value);
   if (roomCode.length !== 4) return void ($("rejoinerror").textContent = "The room code has 4 letters");
-  const cred = credentials(rejoinPass.value);
+  const cred = credentials(rejoinPass.value, rejoinRemember.checked);
   if (!cred) return void ($("rejoinerror").textContent = "Type the host passcode");
   $("rejoinerror").textContent = "Connecting…";
   /** @type {HTMLButtonElement} */ ($("rejoinbtn")).disabled = true;
@@ -213,11 +216,13 @@ function onMessage(msg) {
     $("projector").hidden = false;
   } else if (msg.t === "view") {
     view = msg.view;
-    document.documentElement.dataset.theme = themeOf(view);
+    // A new room's first lobby view still has today's default theme while the remembered choices are
+    // on their way: the page takes the remembered theme at once, rather than flash Workshop first.
+    const sent = view.phase === "lobby" ? lobbyChoices(view) : null;
+    document.documentElement.dataset.theme = sent?.theme ?? themeOf(view);
     countdown.update(view);
     motion.view(view);
     sounds.view(view);
-    if (view.phase === "lobby") lobbyChoices(view);
     if (view.phase !== "playing" && view.phase !== "paused") disarmEnd();
     draw();
   } else if (msg.t === "error") {
@@ -238,16 +243,19 @@ function onMessage(msg) {
 /**
  * The remembered mode, setup and theme: a new room gets them with its first lobby view (only after
  * Create a room, never after a reconnect or refresh), and every lobby view keeps them up to date.
+ * Returns the choices it sent to the room, or null.
  * @param {any} v
  */
 function lobbyChoices(v) {
   if (fromCreate) {
     fromCreate = false;
-    const msg = choicesMessage(readChoices(store));
+    const choices = readChoices(store);
+    const msg = choicesMessage(choices);
     // The room still has today's defaults: they are not stored over the choices being sent.
-    if (msg && conn?.send(msg)) return;
+    if (msg && conn?.send(msg)) return choices;
   }
   if (v.setup) rememberChoices(store, v.setup, themeOf(v));
+  return null;
 }
 
 /** @param {string} s */

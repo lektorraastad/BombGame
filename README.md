@@ -146,7 +146,7 @@ Things that are fine during a lesson:
 
 - **A student refreshes the page or loses the connection for a moment.** They come back as the same player automatically.
 - **You refresh the projector.** The game carries on where it was.
-- **The projector tab closes or crashes.** Open `/host` again and click **Reconnect to a running room** under the button. Type the room code (it's also on the students' screens if you've forgotten it) and the passcode (not needed on a remembered computer), and click **Reconnect**. The game carries on where it was.
+- **The projector tab closes or crashes.** Open `/host` again and click **Reconnect to a running room** under the button. Type the room code (it's also on the students' screens if you've forgotten it) and the passcode (not needed on a remembered computer), tick **Remember me on this computer** only if it's your own, and click **Reconnect**. The game carries on where it was.
 - **A student joins after the game has started.** They see the emoji page, can pick their emoji, and join the next game.
 
 A room closes by itself after 30 minutes with no activity. Create a new one if that happens.

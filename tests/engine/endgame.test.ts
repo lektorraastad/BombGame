@@ -18,7 +18,7 @@ const ST_P = { text: "st", type: "contains" };
 const table = (t: Record<string, number | null>): Rarity => (w) => (w in t ? t[w] : 1);
 
 function setup(n: number, opts: { mode?: "classic" | "everyone"; rarity?: Rarity; settings?: Record<string, unknown>; prompts?: Prompt[] } = {}) {
-  const { deps } = makeDeps(11);
+  const { deps, clock } = makeDeps(11);
   const room = new Room({
     code: "ABCD",
     deps,
@@ -37,7 +37,7 @@ function setup(n: number, opts: { mode?: "classic" | "everyone"; rarity?: Rarity
   }
   room.updateSettings({ mode: opts.mode ?? "classic", startLives: 1, timerStyle: "visible", silentAnswers: true, comeback: false, ...opts.settings });
   assert.deepEqual(room.start(), { ok: true });
-  return { room, ids };
+  return { room, ids, clock };
 }
 
 const cur = (room: Room) => (room.modeView() as { current: PlayerId }).current;
@@ -316,6 +316,30 @@ test("a turn word keeps the prompt it answered, not the next one its answer deal
     const word = words[p.text].shift()!;
     const pid = turn(room, word);
     assert.deepEqual(room.promptOfWord(pid, word), { text: p.text, type: "contains" }, `${word} answered ${p.text}`);
+  }
+  assert.equal(seen.size, 2, "both prompts came up");
+});
+
+test("Everyone at once: each word keeps the prompt of its own round", async () => {
+  const NG: Prompt = { text: "ng", type: "contains", count: 480, common: 0 };
+  const { room, ids, clock } = setup(3, { mode: "everyone", prompts: [ST, NG], settings: { roundTime: 10 } });
+  const words: Record<string, string[]> = {
+    st: ["street", "strong", "story", "stand", "start", "storm", "stone", "stay", "still", "station"],
+    ng: ["ring", "sing", "king", "thing", "morning", "evening", "building", "walking", "playing", "reading"],
+  };
+  const seen = new Set<string>();
+  for (let round = 0; round < 3; round++) {
+    const p = room.prompt()!;
+    seen.add(p.text);
+    const played = ids.map((pid) => {
+      const word = words[p.text].shift()!;
+      assert.deepEqual(room.submit(pid, word), { ok: true, kind: "turn" });
+      return { pid, word };
+    });
+    // Everyone answered, so the bomb takes no life, and the next round deals a new prompt.
+    for (let t = 0; t < 30 && room.prompt()?.text === p.text; t++) await clock.advance(1000);
+    assert.notEqual(room.prompt()!.text, p.text, "a new prompt for the next round");
+    for (const { pid, word } of played) assert.deepEqual(room.promptOfWord(pid, word), { text: p.text, type: "contains" }, `${word} answered ${p.text}`);
   }
   assert.equal(seen.size, 2, "both prompts came up");
 });

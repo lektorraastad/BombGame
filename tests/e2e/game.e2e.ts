@@ -29,8 +29,9 @@ function wordFor(p: Prompt): string {
   const t = p.text.toLowerCase();
   const fits = (w: string) =>
     p.type === "contains" ? w.includes(t) : p.type === "starts" ? w.startsWith(t) : w.endsWith(t);
-  const found = KNOWN.find((w) => w.length >= 4 && w.length <= 9 && fits(w)) ?? KNOWN.find(fits);
-  assert.ok(found, `no known word for ${p.type} ${p.text}`);
+  // Every prompt the game deals has one (data/generated/prompts.json, checked on 30 November 2026).
+  const found = KNOWN.find((w) => w.length >= 4 && w.length <= 9 && fits(w));
+  assert.ok(found, `no known word of 4 to 9 letters for ${p.type} ${p.text}`);
   return found;
 }
 
@@ -90,7 +91,9 @@ async function nameFacts(page: any, circleSel: string): Promise<{ name: string; 
 /**
  * Names cut with "…" where they shouldn't be: only a long name with another long name as a near
  * neighbour round the circle (the next seat or the one after, which is the next seat on the same
- * ring with two rings) may be cut, to stay clear of it. `facts` are in seat order.
+ * ring with two rings) may be cut, to stay clear of it. `facts` are in seat order. This is a
+ * looser test than the page's own rule (seatRooms in public/app/render-circle.js pairs long names
+ * at a similar height, on either ring): if that rule changes, check this one still agrees.
  */
 function badCuts(facts: { name: string; cut: boolean }[]): string[] {
   const n = facts.length;
@@ -186,6 +189,55 @@ async function settings(host: any, code: string, values: Record<string, unknown>
     { code, values },
   );
   assert.deepEqual(res, { t: "result", ok: true });
+}
+
+/** Sends a host command over a control connection, as settings() does. */
+async function command(host: any, code: string, cmd: string): Promise<void> {
+  const res = await host.evaluate(
+    ({ code, cmd }: { code: string; cmd: string }) =>
+      new Promise((resolve) => {
+        const ws = new WebSocket(location.origin.replace(/^http/, "ws") + "/api/ws");
+        const hostToken = sessionStorage.getItem("bomb.hostToken");
+        ws.onopen = () => ws.send(JSON.stringify({ t: "control", code, token: crypto.randomUUID(), hostToken }));
+        ws.onmessage = (ev) => {
+          const m = JSON.parse(String(ev.data));
+          if (m.t === "welcome") ws.send(JSON.stringify({ t: "cmd", cmd }));
+          else if (m.t === "result" || m.t === "error") {
+            ws.close();
+            resolve(m);
+          }
+        };
+      }),
+    { code, cmd },
+  );
+  assert.deepEqual(res, { t: "result", ok: true }, cmd);
+}
+
+/**
+ * Skips prompts, as the control panel's Skip does, until `choose` finds what the test needs for one,
+ * so no test depends on the random prompt having it. `current` reads the prompt being answered (the
+ * projector's, or a player's view). Recent prompts are never dealt again, so each skip brings new
+ * letters. Returns that prompt and what `choose` found for it; fails naming every prompt tried.
+ */
+async function promptWith<T>(
+  host: any, code: string, current: () => Promise<Prompt> | Prompt, choose: (p: Prompt) => T | undefined, what: string,
+): Promise<{ prompt: Prompt; found: T }> {
+  const tried: string[] = [];
+  for (let k = 0; k < 20; k++) {
+    const prompt = await current();
+    const found = choose(prompt);
+    if (found !== undefined) return { prompt, found };
+    tried.push(`${prompt.type} "${prompt.text}"`);
+    await command(host, code, "skip");
+    const deadline = Date.now() + WAIT;
+    for (;;) {
+      const now = await current();
+      if (now.text !== prompt.text || now.type !== prompt.type) break;
+      assert.ok(Date.now() < deadline, `no new prompt after skipping ${prompt.type} "${prompt.text}"`);
+      await host.waitForTimeout(25);
+    }
+  }
+  assert.fail(`${what}: none of 20 prompts had one (${tried.join(", ")})`);
 }
 
 /**
@@ -486,21 +538,19 @@ async function spotlightRoom(typed: string, names = SPOT_NAMES, extra: Record<st
   const used = new Set<string>();
   /** Each seat's word and its letters, for failure messages. */
   const words: string[] = [];
-  const pick = (p: Prompt, wantLong: boolean) => {
+  /** A new word for the prompt, or undefined (then Skip deals another). */
+  const choose = (p: Prompt, wantLong: boolean) => {
     const t = p.text.toLowerCase();
     const fits = (w: string) => w.includes(t) && !used.has(w);
     const longWord = wantLong ? KNOWN.filter((x) => x.length >= 10 && x.length <= 12 && fits(x)).sort((a, b) => b.length - a.length)[0] : undefined;
     // Never longer than 12 letters: the longest these layouts promise (a longer word once came in
     // through an uncapped last resort and reached past the circle).
-    const w = longWord ?? KNOWN.find((x) => x.length >= 7 && x.length <= 9 && fits(x)) ?? KNOWN.find((x) => x.length >= 4 && x.length <= 10 && fits(x))
+    return longWord ?? KNOWN.find((x) => x.length >= 7 && x.length <= 9 && fits(x)) ?? KNOWN.find((x) => x.length >= 4 && x.length <= 10 && fits(x))
       ?? KNOWN.find((x) => x.length <= 12 && fits(x));
-    assert.ok(w, `no word of 12 letters or fewer for ${t}`);
-    used.add(w);
-    return w;
   };
   const play = async (bot: Awaited<ReturnType<typeof wsPlayer>> | null, name: string) => {
-    const prompt = await projectorPrompt(host);
-    const word = pick(prompt, long.has(name));
+    const { prompt, found: word } = await promptWith(host, code, () => projectorPrompt(host), (p) => choose(p, long.has(name)), `a new word of 12 letters or fewer for ${name}`);
+    used.add(word);
     words.push(`${name}: ${word} (${prompt.text})`);
     if (bot) bot.send({ t: "submit", word });
     else {
@@ -780,8 +830,8 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       }
     }
     for (const p of players) await p.setViewportSize(LAPTOP);
-    // Easy "contains" prompts only: each has a known word of 11 letters or more, for the long-word
-    // check below. (Some harder prompts, or "starts"/"ends" ones, have none longer than 9 or 10.)
+    // Easy "contains" prompts only: most have a known word of 11 letters or more, for the long-word
+    // check below, and Skip deals another when one hasn't.
     await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60, liveTyping: true, band: "easy", promptTypes: ["contains"] });
     await startGame(host);
 
@@ -821,8 +871,11 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
 
     // A long last word stays one row of tiles on every student's circle.
     await on.fill("#word", "");
-    const word = longWordFor(await projectorPrompt(host));
-    assert.ok(word.length >= 11, word);
+    const { prompt: longPrompt, found: word } = await promptWith(host, code, () => projectorPrompt(host), (p) => {
+      const w = longWordFor(p);
+      return w.length >= 11 ? w : undefined;
+    }, "a known word of 11 letters or more");
+    assert.ok(word.length >= 11, `${word} for ${longPrompt.text}`);
     await on.fill("#word", word);
     await on.press("#word", "Enter");
     for (const p of players) {
@@ -942,7 +995,12 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     await host.context().close(); // the projector tab crashed: its host token is gone
 
     const again = await newPage("/host");
+    // A tick in Create a room's box, which hides once the reconnect form opens, is not the reconnect's
+    // choice: the reconnect form has its own Remember me, off until ticked.
+    await again.check("#remember");
     await again.click("#reconnect-link");
+    assert.equal(await again.locator("#rejoinremember").isVisible(), true, "the reconnect form has its own Remember me");
+    assert.equal(await again.locator("#rejoinremember").isChecked(), false, "Remember me is off by default");
     // A wrong passcode is refused and leaves the form usable.
     await again.fill("#rejoincode", code.toLowerCase());
     await again.fill("#rejoinpass", "wrong");
@@ -955,6 +1013,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     assert.equal((await again.locator(".seat .name").allTextContents()).sort().join(), "Ann,Ben");
     assert.equal(await again.locator("#start").isHidden(), true);
     assert.equal(await again.locator("#rejoinpass").inputValue(), "");
+    assert.equal(await again.evaluate(() => localStorage.getItem("wordfire.hostKey")), null, "an unticked reconnect remembers nothing");
 
     // The game still plays, and the new tab can open the overlay with the host token it was given.
     const on = await playerOnTurn(players);
@@ -1074,18 +1133,35 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     // compare the drawn parts (seatPartProblems), as the spotlight tests do.
     const used = new Set<string>();
     const longPlayed: string[] = [];
-    const pick = (p: Prompt) => {
+    const fitsFor = (p: Prompt) => {
       const t = p.text.toLowerCase();
-      const fits = (w: string) => /^[a-z]+$/.test(w) && w.includes(t) && !used.has(w);
-      const longest = KNOWN.filter((x) => x.length >= 13 && x.length <= 16 && fits(x)).sort((a, b) => b.length - a.length)[0];
+      return (w: string) => /^[a-z]+$/.test(w) && w.includes(t) && !used.has(w);
+    };
+    const longestFor = (p: Prompt) => KNOWN.filter((x) => x.length >= 13 && x.length <= 16 && fitsFor(p)(x)).sort((a, b) => b.length - a.length)[0];
+    const has15 = () => longPlayed.some((w) => w.indexOf(" ") >= 15);
+    const pick = (p: Prompt) => {
+      const fits = fitsFor(p);
+      const longest = longestFor(p);
       // Four long words, and one of 15 or 16 letters as soon as a prompt allows it (even after the four).
-      const want = longPlayed.length < 4 || (longest?.length >= 15 && !longPlayed.some((w) => w.indexOf(" ") >= 15));
+      const want = longPlayed.length < 4 || (longest?.length >= 15 && !has15());
       const long = want ? longest : undefined;
       if (long) longPlayed.push(`${long} (${p.text})`);
-      const w = long ?? KNOWN.find((x) => x.length >= 4 && x.length <= 10 && fits(x)) ?? KNOWN.find((x) => x.length <= 12 && fits(x));
-      assert.ok(w, `no word for ${t}`);
+      const w = long ?? KNOWN.find((x) => x.length >= 4 && x.length <= 10 && fits(x));
+      assert.ok(w, `no word of 4 to 10 letters for ${p.text}`);
       used.add(w);
       return w;
+    };
+    /**
+     * The prompt for turn k, one with a new word of 4 to 10 letters; and when the long words still
+     * missing need this turn (four of them, and one of 15 or 16 letters by the last turn), one with
+     * such a word. Skip deals prompts until one has.
+     */
+    const promptFor = async (k: number) => {
+      const left = NAMES.length - k;
+      const need = longPlayed.length + left <= 4 ? 13 : left === 1 && !has15() ? 15 : 0;
+      const suits = (p: Prompt) => need ? longestFor(p)?.length >= need : KNOWN.some((x) => x.length >= 4 && x.length <= 10 && fitsFor(p)(x));
+      const what = need ? `a word of ${need} to 16 letters` : "a new word of 4 to 10 letters";
+      return (await promptWith(host, code, () => projectorPrompt(host), (p) => (suits(p) ? p : undefined), what)).prompt;
     };
     const played = new Set<string>();
     /** Who is on: a bot that hasn't played yet (bots' views can lag a moment behind), or the student. */
@@ -1101,7 +1177,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     };
     for (let k = 0; k < NAMES.length; k++) {
       const { bot, name } = await whoIsOn();
-      const word = pick(await projectorPrompt(host));
+      const word = pick(await promptFor(k));
       played.add(name);
       if (bot) bot.send({ t: "submit", word });
       else {
@@ -1129,7 +1205,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       assert.equal(l.ring1, 12);
       assert.equal(await host.locator("#projector .seat .last-word").count(), 23, "every seat but the typing one shows a word");
       assert.deepEqual(seatPartProblems(l), [], `projector ${viewport.width}×${viewport.height} (long words: ${longPlayed})`);
-      assert.deepEqual(await splitNameWords(host, "#projector"), [], "a long name wraps at its space");
+      assert.deepEqual(await splitNameWords(host, "#projector"), [], "no word of a name is split across lines");
       const c = await countdownClearance(host, "#projector");
       assert.ok(c.clear >= 1, `projector ${viewport.width}: "${c.text}" is ${(-c.clear).toFixed(1)} px over the rim`);
     }
@@ -1139,7 +1215,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     assert.equal(l.seats, 24);
     assert.equal(l.ring1, 12);
     assert.deepEqual(seatPartProblems(l), [], `student 1366×768 (long words: ${longPlayed})`);
-    assert.deepEqual(await splitNameWords(student, "main .circle"), [], "a long name wraps at its space");
+    assert.deepEqual(await splitNameWords(student, "main .circle"), [], "no word of a name is split across lines");
     const c = await countdownClearance(student, "main .circle");
     assert.ok(c.clear >= 1, `student: "${c.text}" is ${(-c.clear).toFixed(1)} px over the rim`);
   });
@@ -1336,16 +1412,15 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       await settings(host, code, { mode: "everyone", roundTime: 60, promptTypes: ["contains"] });
       await startGame(host);
       await host.locator("#projector .p-round").waitFor({ timeout: WAIT });
-      // Half the class answers, so seats carry their ✓ and word.
-      const prompt = await projectorPrompt(host);
-      const used = new Set<string>();
-      for (const b of bots.slice(0, Math.floor(n / 2))) {
-        const t = prompt.text.toLowerCase();
-        const w = KNOWN.find((x) => x.length >= 4 && x.length <= 9 && x.includes(t) && !used.has(x));
-        assert.ok(w, `no word for ${t}`);
-        used.add(w);
-        b.send({ t: "submit", word: w });
-      }
+      // Half the class answers, so seats carry their ✓ and word: a different word of 4 to 9 letters
+      // each, for a prompt that has enough of them.
+      const half = Math.floor(n / 2);
+      const { found: words } = await promptWith(host, code, () => projectorPrompt(host), (p) => {
+        const t = p.text.toLowerCase();
+        const fit = KNOWN.filter((x) => x.length >= 4 && x.length <= 9 && x.includes(t)).slice(0, half);
+        return fit.length === half ? fit : undefined;
+      }, `${half} words of 4 to 9 letters`);
+      for (const [i, b] of bots.slice(0, half).entries()) b.send({ t: "submit", word: words[i] });
       await host.locator("#projector .seat .answered").nth(Math.floor(n / 2) - 1).waitFor({ timeout: WAIT });
       for (const viewport of [{ width: 1920, height: 1080 }, { width: 1280, height: 720 }]) {
         await host.setViewportSize(viewport);
@@ -1557,31 +1632,43 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const used = new Set<string>();
     const usedBy = new Map<number, Set<string>>();
     const view = () => bots[0].view();
-    const pick = (p: Prompt, i: number) => {
+    /**
+     * A word for each player at `who`, in order, for this prompt, or undefined when one has none
+     * (then Skip deals another prompt). Changes nothing. A spread of lengths, as a class plays:
+     * mostly 4 to 8 letters, now and then a long one, never more than 13; a word another student
+     * already played when the prompt has no new one left.
+     */
+    const wordsFor = (p: Prompt, who: number[]) => {
       const t = p.text.toLowerCase();
-      const mine = usedBy.get(i) ?? usedBy.set(i, new Set()).get(i)!;
-      const fits = (w: string) => /^[a-z]+$/.test(w) && w.includes(t) && !mine.has(w);
-      const ok = (w: string) => fits(w) && !used.has(w);
-      // A spread of lengths, as a class plays: mostly 4 to 8 letters, now and then a long one.
-      // A word another student already played, when the prompt has no new one left.
-      const want = i % 9 === 4 ? [10, 13] : [4, 8];
-      const w = KNOWN.find((x) => ok(x) && x.length >= want[0] && x.length <= want[1]) ?? KNOWN.find(ok) ?? KNOWN.find(fits);
-      assert.ok(w, `no word for ${t}`);
-      used.add(w);
-      mine.add(w);
-      return w;
+      const taken = new Set(used);
+      const out: string[] = [];
+      for (const i of who) {
+        const mine = usedBy.get(i);
+        const fits = (w: string) => /^[a-z]+$/.test(w) && w.length >= 4 && w.length <= 13 && w.includes(t) && !mine?.has(w);
+        const ok = (w: string) => fits(w) && !taken.has(w);
+        const want = i % 9 === 4 ? [10, 13] : [4, 8];
+        const w = KNOWN.find((x) => ok(x) && x.length >= want[0] && x.length <= want[1]) ?? KNOWN.find(ok) ?? KNOWN.find(fits);
+        if (!w) return undefined;
+        taken.add(w);
+        out.push(w);
+      }
+      return out;
     };
     /** One round: the players at `who` answer (and the ghost at `ghost`); the round ends with a skip or the bomb. */
     const round = async (who: number[], end: "skip" | "explode" | "none", ghost?: number) => {
-      const prompt = view().prompt as Prompt;
-      for (const i of who) {
-        const w = pick(prompt, i);
-        seen.push(w);
-        bots[i].send({ t: "submit", word: w });
+      const answering = ghost === undefined ? who : [...who, ghost];
+      const { found: words } = await promptWith(host, code, () => view().prompt as Prompt, (p) => wordsFor(p, answering), `words for ${answering.length} players`);
+      for (const [k, i] of answering.entries()) {
+        used.add(words[k]);
+        (usedBy.get(i) ?? usedBy.set(i, new Set()).get(i)!).add(words[k]);
+      }
+      for (const [k, i] of who.entries()) {
+        seen.push(words[k]);
+        bots[i].send({ t: "submit", word: words[k] });
       }
       await host.waitForFunction((k: number) => document.querySelectorAll("#projector .seat .answered").length >= k, who.length, { timeout: WAIT });
       if (ghost !== undefined) {
-        bots[ghost].send({ t: "submit", word: pick(prompt, ghost) });
+        bots[ghost].send({ t: "submit", word: words[who.length] });
         const deadline = Date.now() + WAIT;
         while (!(Number(bots[ghost].view()?.me?.activity?.ghostPoints) > 0) && Date.now() < deadline) await host.waitForTimeout(25);
       }
@@ -1623,28 +1710,6 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
 
   /** Each word once, in the wall's alphabetical order. */
   const alphabetical = (words: string[]) => [...new Set(words)].sort((a, b) => a.localeCompare(b, "en"));
-
-  /** Sends a host command over a control connection, as settings() does. */
-  async function command(host: any, code: string, cmd: string): Promise<void> {
-    const res = await host.evaluate(
-      ({ code, cmd }: { code: string; cmd: string }) =>
-        new Promise((resolve) => {
-          const ws = new WebSocket(location.origin.replace(/^http/, "ws") + "/api/ws");
-          const hostToken = sessionStorage.getItem("bomb.hostToken");
-          ws.onopen = () => ws.send(JSON.stringify({ t: "control", code, token: crypto.randomUUID(), hostToken }));
-          ws.onmessage = (ev) => {
-            const m = JSON.parse(String(ev.data));
-            if (m.t === "welcome") ws.send(JSON.stringify({ t: "cmd", cmd }));
-            else if (m.t === "result" || m.t === "error") {
-              ws.close();
-              resolve(m);
-            }
-          };
-        }),
-      { code, cmd },
-    );
-    assert.deepEqual(res, { t: "result", ok: true }, cmd);
-  }
 
   /** A control window (/control) on its own laptop, signed in with the passcode. */
   async function controlWindow(code: string, viewport = { width: 1366, height: 768 }, perms: string[] = []): Promise<any> {
@@ -1860,9 +1925,10 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
         const v = b.view();
         const on = Boolean(v?.phase === "playing" && v.me?.isOn === true && v.prompt);
         if (on && !wasOn[i] && (i === 0 || turns[i] === 0)) {
-          const t = String(v.prompt.text).toLowerCase();
-          const w = KNOWN.find((x) => /^[a-z]+$/.test(x) && x.length >= 4 && x.length <= 9 && x.includes(t) && !used.has(x));
-          assert.ok(w, `no word for ${t}`);
+          const { found: w } = await promptWith(host, code, () => b.view().prompt as Prompt, (p) => {
+            const t = p.text.toLowerCase();
+            return KNOWN.find((x) => /^[a-z]+$/.test(x) && x.length >= 4 && x.length <= 9 && x.includes(t) && !used.has(x));
+          }, "a new word of 4 to 9 letters");
           used.add(w);
           b.send({ t: "submit", word: w });
         }
@@ -1988,16 +2054,20 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     await startGame(host);
     const used = new Set<string>();
     const mine = new Map<string, { turn: string[]; silent: string[] }>([["Cat", { turn: [], silent: [] }], ["Dan", { turn: [], silent: [] }]]);
-    const pick = (p: Prompt, min: number, max: number) => {
+    /**
+     * New words for the prompt: one of 11 to 16 letters for each silent answer (the silent words are
+     * the longest), then one of 4 to 7 for the turn; undefined when it hasn't them all (then Skip
+     * deals another prompt). Changes nothing.
+     */
+    const wordsFor = (p: Prompt, silentCount: number) => {
       const t = p.text.toLowerCase();
-      const w = KNOWN.find((x) => x.includes(t) && !used.has(x) && x.length >= min && x.length <= max) ?? KNOWN.find((x) => x.includes(t) && !used.has(x));
-      assert.ok(w, `no word for ${t}`);
-      used.add(w);
-      return w;
+      const fresh = (min: number, max: number) => KNOWN.filter((x) => x.includes(t) && !used.has(x) && x.length >= min && x.length <= max);
+      const silent = fresh(11, 16).slice(0, silentCount);
+      const turn = fresh(4, 7)[0];
+      return silent.length === silentCount && turn ? { silent, turn } : undefined;
     };
     // Six turns. Before each, a waiting laptop student answers silently: Cat on every turn, Dan once.
     for (let k = 0; k < 6; k++) {
-      const prompt = await projectorPrompt(host);
       // Who is on, from the projector (it drew the last word and the new turn in one view).
       const onName = ((await host.locator("#projector .seat.on .name").allTextContents())[0] ?? "").trim();
       const ready = onName === "Ann" || (onName && (await laptops.get(onName)!.locator("main.turn-on").count()) > 0);
@@ -2006,9 +2076,12 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
         k--;
         continue;
       }
-      for (const [name, page] of laptops) {
-        if (name === onName || (name === "Dan" && mine.get("Dan")!.silent.length > 0)) continue;
-        const w = pick(prompt, 11, 16); // the silent words are the longest
+      const silentNames = [...laptops.keys()].filter((name) => name !== onName && !(name === "Dan" && mine.get("Dan")!.silent.length > 0));
+      const { found: words } = await promptWith(host, code, () => projectorPrompt(host), (p) => wordsFor(p, silentNames.length), `${silentNames.length} words of 11 to 16 letters and one of 4 to 7`);
+      for (const w of [...words.silent, words.turn]) used.add(w);
+      for (const [j, name] of silentNames.entries()) {
+        const page = laptops.get(name)!;
+        const w = words.silent[j];
         const score = (await page.locator(".corner .score").textContent()).trim();
         await page.fill("#word", w);
         await page.press("#word", "Enter");
@@ -2016,7 +2089,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
         await page.locator(".corner .score", { hasNotText: new RegExp(`^${score}$`) }).waitFor({ timeout: WAIT });
         mine.get(name)!.silent.push(w);
       }
-      const word = pick(prompt, 4, 7);
+      const word = words.turn;
       if (onName === "Ann") bot.send({ t: "submit", word });
       else {
         const page = laptops.get(onName)!;
@@ -2160,6 +2233,12 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     assert.equal(await back.locator("#signin-first").isHidden(), true);
     assert.equal(await back.locator("#forget-link").isVisible(), true);
     assert.equal(await back.locator("#join-link").isHidden(), true);
+    // A remembered computer's reconnect form asks for neither the passcode nor Remember me.
+    await back.click("#reconnect-link");
+    await back.locator("#rejoincode").waitFor({ timeout: WAIT });
+    assert.equal(await back.locator("#rejoinpass").isHidden(), true);
+    assert.equal(await back.locator("#rejoinremember").isHidden(), true);
+    await back.click("#reconnect-link");
     await back.click("#createbtn");
     const code = (await back.locator(".p-code").textContent({ timeout: WAIT })).trim();
     // The control window on the same computer needs only the room code.
@@ -2178,6 +2257,15 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     assert.equal(await forget.evaluate(() => localStorage.getItem("wordfire.hostKey")), null);
     await forget.click("#createbtn");
     await forget.locator("#createerror", { hasText: "Type the host passcode" }).waitFor({ timeout: WAIT });
+    // Reconnect's own Remember me, ticked: the computer is remembered again.
+    await forget.click("#reconnect-link");
+    await forget.fill("#rejoincode", code);
+    await forget.fill("#rejoinpass", PASSCODE);
+    await forget.check("#rejoinremember");
+    await forget.click("#rejoinbtn");
+    await forget.locator(".p-code").waitFor({ timeout: WAIT });
+    const again = await forget.evaluate(() => localStorage.getItem("wordfire.hostKey"));
+    assert.ok(typeof again === "string" && again.length > 0, "a ticked reconnect remembers the computer");
 
     // HOST_PASSCODE changed in Netlify: a key made with the old one is refused, and the computer
     // signs in again with the new passcode.
@@ -2254,12 +2342,22 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
 
     // A new room in the same browser starts with the same choices.
     const next = await newTab(host, "/host");
+    // The theme the page has at each draw of the projector: the remembered one from the first draw,
+    // never a moment of Workshop first.
+    await next.evaluate(() => {
+      const w = window as any;
+      w.drawnThemes = [];
+      new MutationObserver(() => w.drawnThemes.push(document.documentElement.dataset.theme))
+        .observe(document.getElementById("projector")!, { childList: true });
+    });
     await next.fill("#passcode", PASSCODE);
     await next.click("#createbtn");
     await next.locator(".p-code").waitFor({ timeout: WAIT });
     await pressed(next, '[data-mode="everyone"]');
     await pressed(next, '[data-preset="gentle"]');
     await next.waitForFunction(() => document.documentElement.dataset.theme === "enamel", null, { timeout: WAIT });
+    const drawn: string[] = await next.evaluate(() => (window as any).drawnThemes);
+    assert.ok(drawn.length > 0 && drawn.every((t) => t === "enamel"), `the lobby drew in ${drawn}`);
     // And another browser starts on the defaults.
     const { host: fresh } = await hostRoom();
     await pressed(fresh, '[data-mode="classic"]');
