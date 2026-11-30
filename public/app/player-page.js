@@ -269,8 +269,12 @@ function replaceAround(root, html, oldBox) {
   const at = kids.indexOf(newWrap);
   oldWrap.before(...kids.slice(0, at));
   oldWrap.after(...kids.slice(at + 1));
+  // The new screen's class (main.turn-on starts the turn's pulse as it appears), its turn marker, and
+  // the box's class and placeholder (calm and "Answer silently..." while waiting, glowing on the turn).
   oldMain.className = newMain.className;
+  oldMain.toggleAttribute("data-turn-start", newMain.hasAttribute("data-turn-start"));
   oldBox.className = /** @type {HTMLInputElement} */ (newBox).className;
+  oldBox.placeholder = /** @type {HTMLInputElement} */ (newBox).placeholder;
   // Outside <main> (the banner, the top bar): replaced.
   for (const n of [...root.childNodes]) if (n !== oldMain) n.remove();
   const outside = [...tpl.content.childNodes];

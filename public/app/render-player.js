@@ -31,6 +31,7 @@ import { renderFinale } from "./render-finale.js";
  *   win?: import("./render-projector.js").WinMoment,
  *   finale?: { elapsedMs: number } | null,  // motion.finale(): the finale's clock on the results; null for its end picture
  *   pick?: import("./render-lobby.js").Pick | null,  // the emoji page's arrow swinging to a new pick
+ *   escHint?: boolean,  // the refused word is back in the box on the student's turn: "Esc to clear" beside the message
  * }} PlayerUi
  */
 
@@ -46,11 +47,11 @@ export { renderPicker } from "./render-lobby.js";
 // esc lives in escape.js; it is re-exported here so older imports keep working.
 export { esc };
 
-/** How a refused word missed the prompt. (The prompt type itself is on the bomb.) @type {Record<string, { no: string }>} */
+/** How a refused word missed the prompt: what the word needs. @type {Record<string, { no: string }>} */
 const PROMPT_WORDING = {
-  contains: { no: "Doesn't contain" },
-  starts: { no: "Doesn't start with" },
-  ends: { no: "Doesn't end with" },
+  contains: { no: "Needs" },
+  starts: { no: "Must start with" },
+  ends: { no: "Must end with" },
 };
 
 /** @type {Record<string, string>} */
@@ -60,8 +61,8 @@ const REASONS = {
   paused: "The game is paused",
   empty: "Type a word first",
   "too-long": "That word is too long",
-  "bad-characters": "Use only letters (A to Z)",
-  "not-a-word": "Not a word in our dictionary",
+  "bad-characters": "English letters (A–Z) only",
+  "not-a-word": "Not in our dictionary. Check the spelling",
   "doesnt-match": "That word doesn't fit the letters",
   used: "Already used",
   blocked: "Let's keep it friendly. Try another word",
@@ -102,7 +103,7 @@ const REASONS = {
  */
 export function reasonText(reason, prompt) {
   if (reason === "doesnt-match" && prompt && PROMPT_WORDING[prompt.type]) {
-    return `${PROMPT_WORDING[prompt.type].no} ${prompt.text.toUpperCase()}`;
+    return `${PROMPT_WORDING[prompt.type].no} "${prompt.text.toUpperCase()}"`;
   }
   return (reason && REASONS[reason]) || "Something went wrong. Try again";
 }
@@ -110,8 +111,11 @@ export function reasonText(reason, prompt) {
 /** @param {number} n */
 const hearts = (n) => "❤".repeat(Math.max(0, Math.min(n, 10)));
 
-/** @param {ResultInfo | undefined} r @param {PromptInfo | null} prompt */
-export function resultLine(r, prompt) {
+/**
+ * @param {ResultInfo | undefined} r @param {PromptInfo | null} prompt
+ * @param {boolean} [escHint] a refusal gets a small "Esc to clear" beside it (the student's own turn only)
+ */
+export function resultLine(r, prompt, escHint = false) {
   if (!r) return `<div class="result" aria-live="polite"></div>`;
   if (r.ok) {
     // A new emoji shows in the picker itself, so it needs no message.
@@ -119,7 +123,8 @@ export function resultLine(r, prompt) {
     const text = r.kind === "ghost" ? "✓ +1 ghost point" : "✓ +1 point";
     return `<div class="result good" aria-live="polite">${text}</div>`;
   }
-  return `<div class="result bad" aria-live="polite">✗ ${esc(reasonText(r.reason, prompt))}</div>`;
+  const hint = escHint ? `<span class="esc-hint">Esc to clear</span>` : "";
+  return `<div class="result bad" aria-live="polite">✗ ${esc(reasonText(r.reason, prompt))}${hint}</div>`;
 }
 
 /**
@@ -152,16 +157,15 @@ function turnLine(view) {
   return `<div class="yourturn">Everyone answers</div>`;
 }
 
-const WORD_BOX =
-  `<input id="word" class="word{cls}" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="40" placeholder="type a word..." aria-label="Your word">`;
-
 /**
  * The text box: the real input on top, its text see-through, over a mirror the page fills with the
- * typed letters as tiles (wordTiles) on every keystroke.
- * @param {boolean} mine
+ * typed letters as tiles (wordTiles) on every keystroke. On the student's turn it glows (my-turn);
+ * waiting and as a ghost it is calm, and its placeholder says what to do.
+ * @param {"my-turn" | "calm"} state @param {string} placeholder
  */
-const wordBox = (mine) =>
-  `<div class="wordbox"><div id="word-tiles" class="word-tiles" aria-hidden="true"></div>${WORD_BOX.replace("{cls}", mine ? " my-turn" : "")}</div>`;
+const wordBox = (state, placeholder) =>
+  `<div class="wordbox"><div id="word-tiles" class="word-tiles" aria-hidden="true"></div>`
+  + `<input id="word" class="word ${state}" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="40" placeholder="${placeholder}" aria-label="Your word"></div>`;
 
 /**
  * What the text box shows: the typed letters as tiles, with a steady caret where the cursor is.
@@ -194,12 +198,14 @@ export function renderPlayer(view, ui) {
 }
 
 /**
- * The student's own hearts (when they have any left to show) and score, for the top corner.
- * @param {any} me @param {boolean} withHearts
+ * The student's own hearts (when they have any left to show) and score, for the top corner. A ghost's
+ * corner shows their ghost points in place of the frozen score.
+ * @param {any} me @param {boolean} withHearts @param {number} [ghostPoints]
  */
-function corner(me, withHearts) {
+function corner(me, withHearts, ghostPoints) {
   const lives = withHearts ? `<span class="lives" aria-label="${esc(me.lives)} lives">${hearts(me.lives)}</span>` : "";
-  return `<div class="corner">${lives}<span class="score">Score <b>${esc(me.score)}</b></span></div>`;
+  const score = ghostPoints === undefined ? `Score <b>${esc(me.score)}</b>` : `Ghost points <b>${esc(ghostPoints)}</b>`;
+  return `<div class="corner">${lives}<span class="score">${score}</span></div>`;
 }
 
 /**
@@ -239,13 +245,15 @@ function screen(view, ui) {
     const more = need - have;
     const pips = Array.from({ length: need }, (_, i) => (i < have ? `<i class="on"></i>` : `<i></i>`)).join("");
     const left = more <= 0 ? "" : more === 1 ? " 1 more word" : ` ${more} more words`;
-    const comeback = a.comebackAvailable
-      ? `<span class="pill">Comeback <span class="pips">${pips}</span>${left}</span>`
-      : `<span class="pill">Comeback not available</span>`;
-    return `<main class="ghost">${paused}${corner(me, false)}${arena(view, ui)}`
+    // At most one small pill under the box: none with comebacks off in the settings, the pips while a
+    // comeback is possible, and "Comebacks closed" once it isn't (used, or too few players left).
+    const pill = a.comebackOn !== true ? ""
+      : a.comebackAvailable ? `<span class="pill">Comeback <span class="pips">${pips}</span>${left}</span>`
+      : `<span class="pill">Comebacks closed</span>`;
+    const comeback = pill ? `<div class="comeback">${pill}</div>` : "";
+    return `<main class="ghost">${paused}${corner(me, false, num(a.ghostPoints))}${arena(view, ui)}`
       + `<div class="status"><span class="ghost-tag">Ghost</span><span class="ghost-say">You're out, but keep answering for ghost points</span></div>`
-      + `${wordBox(false)}${resultLine(ui.lastResult, prompt)}`
-      + `<div class="ghostscore"><span class="pill">Ghost points <b>${esc(num(a.ghostPoints))}</b></span>${comeback}</div></main>`;
+      + `${wordBox("calm", "Answer silently...")}${resultLine(ui.lastResult, prompt)}${comeback}</main>`;
   }
 
   if (!me.alive) {
@@ -254,14 +262,16 @@ function screen(view, ui) {
   }
 
   if (me.isOn) {
-    return `<main class="turn-on">${paused}${corner(me, true)}${arena(view, ui)}`
-      + `<div class="status"><div class="yourturn">Your turn!</div></div>`
-      + `${wordBox(true)}${resultLine(ui.lastResult, prompt)}${letters}</main>`;
+    // data-turn-start marks the start of a turn; the pulse itself runs in CSS as main.turn-on appears.
+    return `<main class="turn-on" data-turn-start>${paused}${corner(me, true)}${arena(view, ui)}`
+      + `<div class="status"><div class="yourturn">YOUR TURN!</div></div>`
+      + `${wordBox("my-turn", "type a word...")}${resultLine(ui.lastResult, prompt, ui.escHint === true)}${letters}</main>`;
   }
   const hint = me.canAnswerSilently ? "You can answer silently for points" : "Wait for your turn";
+  const placeholder = me.canAnswerSilently ? "Answer silently..." : "Wait for your turn";
   return `<main class="waiting">${paused}${corner(me, true)}${arena(view, ui)}`
     + `<div class="status">${turnLine(view)}<p class="hint">${hint}</p></div>`
-    + `${wordBox(false)}${resultLine(ui.lastResult, prompt)}${letters}</main>`;
+    + `${wordBox("calm", placeholder)}${resultLine(ui.lastResult, prompt)}${letters}</main>`;
 }
 
 /**

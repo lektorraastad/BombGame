@@ -350,9 +350,10 @@ main.turn-on, main.waiting, main.ghost, main.out {
 .status { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 16px; min-height: 42px; margin-top: 4px; }
 .status .hint { margin: 0; }
 .yourturn { font-size: 26px; font-family: var(--font-display); font-weight: 800; line-height: 1.15; }
-/* Your turn: a tile ringed in the turn colour, not colour alone. */
+/* Your turn: a large, bold tile ringed in the turn colour, not colour alone. */
 .turn-on .yourturn {
-  background: var(--tile); color: var(--tile-ink); border: 4px solid var(--turn); border-radius: 12px; padding: 2px 14px;
+  background: var(--tile); color: var(--tile-ink); border: 4px solid var(--turn); border-radius: 12px; padding: 2px 18px;
+  font-size: 34px; font-weight: 900; letter-spacing: 0.04em;
 }
 /* Ghost: a quiet dashed label, as a knocked-out seat has, and what it means. */
 .ghost-tag {
@@ -378,7 +379,17 @@ main.turn-on, main.waiting, main.ghost, main.out {
   position: relative; z-index: 1; display: block; height: 62px; background: transparent; color: transparent; caret-color: transparent;
 }
 #word::placeholder { color: var(--muted); opacity: 1; }
-.word.my-turn { border-color: var(--turn); box-shadow: 0 0 0 5px var(--turn); }
+/* Waiting and as a ghost the box is calm: a muted border on a surface nearer the stage. On the
+   student's turn it glows in the highlight colour on a brighter surface, and pulses once as the turn
+   begins (turn-pulse, with the moments below). */
+.word.calm { border-color: color-mix(in srgb, var(--muted) 50%, transparent); }
+.wordbox:has(> .word.calm) { background: color-mix(in srgb, var(--panel) 55%, var(--stage)); }
+.wordbox:has(> .word.my-turn) { background: color-mix(in srgb, var(--panel) 82%, var(--names)); }
+.word.my-turn {
+  border-color: var(--spark);
+  box-shadow: 0 0 0 calc(3px + 4px * var(--turn-pulse)) var(--spark),
+    0 0 calc(18px + 26px * var(--turn-pulse)) calc(2px + 8px * var(--turn-pulse)) color-mix(in srgb, var(--spark) 55%, transparent);
+}
 main.turn-on .result, main.waiting .result, main.ghost .result { min-height: 1.4em; margin-top: 6px; font-size: 22px; }
 /* The result of your last word: a small label, by shape as well as colour (the tick or cross). */
 main.turn-on .result:not(:empty), main.waiting .result:not(:empty), main.ghost .result:not(:empty) {
@@ -386,6 +397,11 @@ main.turn-on .result:not(:empty), main.waiting .result:not(:empty), main.ghost .
   background: var(--panel); border: 2px solid var(--answered); color: var(--answered);
 }
 main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main.ghost .result.bad:not(:empty) { border-color: var(--refusal); color: var(--refusal); }
+/* Beside a refusal on the student's turn: how to empty the box. */
+.result .esc-hint {
+  margin-left: 4px; padding-left: 10px; border-left: 2px solid color-mix(in srgb, var(--muted) 50%, transparent);
+  color: var(--muted); font-size: 15px; font-weight: 500;
+}
 /* The bonus letters as small tiles. */
 .letters { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 10px; }
 .letters-k { color: var(--muted); font-size: 15px; white-space: nowrap; }
@@ -396,15 +412,15 @@ main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main
   font-weight: 800; font-size: 13px; color: var(--muted); border: 2px solid color-mix(in srgb, var(--muted) 45%, transparent);
 }
 .lt.got { background: var(--spark); color: var(--tile-ink); border-color: var(--tile-ink); box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--spark) 68%, var(--tile-ink)); }
-.ghostscore { margin-top: 10px; display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
-.ghostscore .pill {
+/* A ghost's one small comeback pill, under the box (the ghost points are in the corner). */
+.comeback { margin-top: 10px; display: flex; align-items: center; justify-content: center; }
+.comeback .pill {
   display: inline-flex; align-items: baseline; gap: 8px; background: var(--panel); border: 2px solid color-mix(in srgb, var(--muted) 40%, transparent);
   border-radius: 999px; padding: 4px 14px 5px; font-size: 16px; color: var(--muted);
 }
-.ghostscore .pill b { font-family: var(--font-display); font-weight: 800; font-size: 20px; color: var(--names); line-height: 1; }
-.ghostscore .pips { display: inline-flex; gap: 5px; align-self: center; }
-.ghostscore .pips i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--muted); }
-.ghostscore .pips i.on { background: var(--answered); border-color: var(--answered); }
+.comeback .pips { display: inline-flex; gap: 5px; align-self: center; }
+.comeback .pips i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--muted); }
+.comeback .pips i.on { background: var(--answered); border-color: var(--answered); }
 /* Out, with no activity: the live circle, then two lines. */
 .outmsg { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 4px 0 26px; }
 .gamepage .outmsg h1 { font-size: 30px; margin: 0; color: var(--names); }
@@ -1237,6 +1253,19 @@ main:not(.p-lobby) .circle .seat:not(.small) > .spark { font-size: 1.5em; }
     0% { transform: translate(-50%, -50%) scale(0.3) rotate(0deg); opacity: 1; }
     45% { transform: translate(calc(-50% + var(--bx)), calc(-50% + var(--by))) scale(1) rotate(var(--spin)); opacity: 1; }
     100% { transform: translate(calc(-50% + var(--bx) * 1.1), calc(-50% + var(--by) + 3em)) scale(0.9) rotate(calc(var(--spin) * 1.6)); opacity: 0; }
+  }
+}
+
+/* The laptop's turn begins (400 ms): main.turn-on swells --turn-pulse once, and the glow of
+   the box (.word.my-turn) follows it. The page keeps <main> between draws and only swaps its class, so
+   the pulse runs as the class appears, not on every draw. With reduced motion the glow simply stays. */
+@property --turn-pulse { syntax: "<number>"; inherits: true; initial-value: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  main.turn-on { animation: turn-pulse 400ms ease-out 1; }
+  @keyframes turn-pulse {
+    0% { --turn-pulse: 0; }
+    35% { --turn-pulse: 1; }
+    100% { --turn-pulse: 0; }
   }
 }
 
