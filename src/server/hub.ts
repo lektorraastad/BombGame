@@ -1,6 +1,6 @@
 // The hub: rooms, connections and the messages between them, with no network code.
 // Adapters (Netlify, the local dev server) call connect() for each socket and pass its text in.
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { Band, EngineDeps, PromptType } from "../engine/types.ts";
 import type { WordChecker } from "../engine/words.ts";
 import type { Rarity } from "../engine/rarity.ts";
@@ -11,7 +11,7 @@ import { createRoom } from "../engine/registry.ts";
 import { controlView, playerView, projectorView } from "../engine/views.ts";
 import { validate } from "./protocol.ts";
 import type { ClientMsg, Role, ServerMsg } from "./protocol.ts";
-import { AttemptLimiter, passcodeMatches } from "./passcode.ts";
+import { AttemptLimiter, passcodeMatches, makeHostKey, hostKeyValid } from "./passcode.ts";
 
 export type Conn = { send(text: string): void; close(code: number, reason: string): void };
 export type ConnHandle = { message(text: string): void; closed(): void };
@@ -260,7 +260,8 @@ export class Hub {
 
   private create(c: Client, msg: Extract<ClientMsg, { t: "create" }>): void {
     if (c.room) return this.send(c, { t: "error", reason: "already-joined" });
-    if (!this.passcodeOk(c, msg.passcode)) return;
+    const extra = this.credentials(c, msg);
+    if (!extra) return;
     if (this.rooms.size >= MAX_ROOMS) return this.send(c, { t: "error", reason: "server-full" });
 
     const code = makeRoomCode(this.deps.random, new Set(this.rooms.keys()));
@@ -277,18 +278,19 @@ export class Hub {
     this.rooms.set(code, hr);
     this.log("room-created", this.rooms.size);
     this.touch(hr);
-    this.bind(c, hr, "host", null, { hostToken: hr.hostToken });
+    this.bind(c, hr, "host", null, { hostToken: hr.hostToken, ...extra });
   }
 
   private host(c: Client, msg: Extract<ClientMsg, { t: "host" }>): void {
     if (c.room) return this.send(c, { t: "error", reason: "already-joined" });
-    if ("passcode" in msg) {
-      // A projector tab that crashed or was closed: reattach with the passcode, through the same limiter as create.
-      if (!this.passcodeOk(c, msg.passcode)) return;
+    if ("passcode" in msg || "hostKey" in msg) {
+      // A projector tab that crashed or was closed: reattach with the passcode or host key, through the same limiter as create.
+      const extra = this.credentials(c, msg);
+      if (!extra) return;
       const hr = this.rooms.get(msg.code);
       if (!hr) return this.send(c, { t: "error", reason: "no-room" });
       this.touch(hr);
-      this.bind(c, hr, "host", null, { hostToken: hr.hostToken });
+      this.bind(c, hr, "host", null, { hostToken: hr.hostToken, ...extra });
       return;
     }
     const hr = this.rooms.get(msg.code);
@@ -300,12 +302,13 @@ export class Hub {
 
   private control(c: Client, msg: Extract<ClientMsg, { t: "control" }>): void {
     if (c.room) return this.send(c, { t: "error", reason: "already-joined" });
-    if ("passcode" in msg) {
-      if (!this.passcodeOk(c, msg.passcode)) return;
+    if ("passcode" in msg || "hostKey" in msg) {
+      const extra = this.credentials(c, msg);
+      if (!extra) return;
       const hr = this.rooms.get(msg.code);
       if (!hr) return this.send(c, { t: "error", reason: "no-room" });
       this.touch(hr);
-      this.bind(c, hr, "control", null, { hostToken: hr.hostToken });
+      this.bind(c, hr, "control", null, { hostToken: hr.hostToken, ...extra });
       return;
     }
     const hr = this.rooms.get(msg.code);
@@ -417,7 +420,34 @@ export class Hub {
     return true;
   }
 
-  private bind(c: Client, hr: HubRoom, role: Role, pid: PlayerId | null, extra: { pid?: string; hostToken?: string }): void {
+  /** Checks a host key, sending the error itself. A wrong key counts towards the same limits as a wrong passcode. */
+  private keyOk(c: Client, key: string): boolean {
+    if (this.passcode === undefined) {
+      this.send(c, { t: "error", reason: "no-passcode-set" });
+      return false;
+    }
+    if (this.limiter.blocked(c.id, this.deps.now())) {
+      this.send(c, { t: "error", reason: "too-many-attempts" });
+      return false;
+    }
+    if (!hostKeyValid(key, this.passcode, this.deps.now())) {
+      this.limiter.fail(c.id, this.deps.now());
+      this.log("wrong-host-key");
+      this.send(c, { t: "error", reason: "bad-host-key" });
+      return false;
+    }
+    return true;
+  }
+
+  /** Checks the passcode or host key in a message. Returns the extra welcome fields (a new host key when asked to remember), or null after sending the error. */
+  private credentials(c: Client, msg: { passcode: string; remember?: true } | { hostKey: string } | object): { hostKey?: string } | null {
+    if ("hostKey" in msg && typeof msg.hostKey === "string") return this.keyOk(c, msg.hostKey) ? {} : null;
+    if (!("passcode" in msg) || typeof msg.passcode !== "string" || !this.passcodeOk(c, msg.passcode)) return null;
+    const remember = "remember" in msg && msg.remember === true;
+    return remember ? { hostKey: makeHostKey(this.passcode as string, this.deps.now(), randomBytes(16)) } : {};
+  }
+
+  private bind(c: Client, hr: HubRoom, role: Role, pid: PlayerId | null, extra: { pid?: string; hostToken?: string; hostKey?: string }): void {
     c.room = hr;
     c.role = role;
     c.pid = pid;

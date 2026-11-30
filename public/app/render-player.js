@@ -62,6 +62,7 @@ const REASONS = {
   "bad-message": "Something went wrong. Try again",
   "no-passcode-set": "The host hasn't set a passcode yet",
   "wrong-passcode": "Wrong passcode",
+  "bad-host-key": "This computer isn't remembered any more. Type the passcode",
   "too-many-attempts": "Too many tries. Wait a minute",
   "server-full": "The server is full right now",
   "no-room": "No game with that code",

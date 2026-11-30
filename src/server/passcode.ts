@@ -1,11 +1,38 @@
 // The host passcode check and the limit on how often it may be tried.
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 /** Constant time: both sides are hashed first, so the buffers always have equal length. */
 export function passcodeMatches(given: string, expected: string): boolean {
   const a = createHash("sha256").update(given, "utf8").digest();
   const b = createHash("sha256").update(expected, "utf8").digest();
   return timingSafeEqual(a, b);
+}
+
+/** A remembered host computer stops being trusted after a year. */
+export const HOST_KEY_MAX_AGE_MS = 365 * 24 * 3600 * 1000;
+/** A key may be a little "from the future" because two servers' clocks differ. */
+const HOST_KEY_SKEW_MS = 60_000;
+
+/** The key's mac is made with a secret that comes from the passcode, so changing the passcode ends every key. */
+function hostKeyMac(passcode: string, text: string): string {
+  const secret = createHash("sha256").update("wordfire host key\n" + passcode, "utf8").digest();
+  return createHmac("sha256", secret).update(text, "utf8").digest("base64url");
+}
+
+/** A stateless key the browser can send instead of the passcode: v1.<issued, base 36>.<random>.<mac>. */
+export function makeHostKey(passcode: string, now: number, random: Buffer): string {
+  const text = `v1.${now.toString(36)}.${random.toString("base64url")}`;
+  return `${text}.${hostKeyMac(passcode, text)}`;
+}
+
+export function hostKeyValid(key: string, passcode: string, now: number): boolean {
+  const parts = key.split(".");
+  if (parts.length !== 4 || parts[0] !== "v1" || !/^[0-9a-z]+$/.test(parts[1])) return false;
+  const issued = parseInt(parts[1], 36);
+  if (!Number.isFinite(issued) || issued > now + HOST_KEY_SKEW_MS || now - issued > HOST_KEY_MAX_AGE_MS) return false;
+  const given = Buffer.from(parts[3], "utf8");
+  const expected = Buffer.from(hostKeyMac(passcode, parts.slice(0, 3).join(".")), "utf8");
+  return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
 const WINDOW_MS = 60_000;
