@@ -68,7 +68,7 @@ input {
 input::placeholder { color: var(--tile-ink); opacity: 0.5; }
 /* Not the turn colour: that on a text box means "your turn". */
 input:focus-visible { outline: 4px solid var(--muted); outline-offset: 2px; }
-#rejoincode, #controlform #code { text-transform: uppercase; letter-spacing: 0.3em; text-align: center; font-family: var(--font-display); font-weight: 800; }
+#controlform #code { text-transform: uppercase; letter-spacing: 0.3em; text-align: center; font-family: var(--font-display); font-weight: 800; }
 
 /* Buttons are tiles too, with a shaded bottom edge in place of a shadow. */
 button {
@@ -79,7 +79,6 @@ button {
 button:active:not(:disabled) { transform: translateY(2px); box-shadow: inset 0 -2px 0 var(--tile-edge); }
 button:disabled { cursor: default; }
 .error { color: var(--refusal); min-height: 1.5em; font-weight: 600; }
-.hostlink { margin-top: 32px; text-align: center; }
 .joinpage h2 { font-size: 26px; margin: 40px 0 0; }
 
 /* ---- The student join page (index.html, join-form.js) ----
@@ -87,8 +86,9 @@ button:disabled { cursor: default; }
    the word "word" and one line), the form on a panel on the right. Always the Workshop theme.
    Everything scales with the window's height (the mockup's sizes, drawn at 1366x700, are the
    largest), so the page fits 1366x768 and 1366x620 without scrolling. Under 900px wide the halves
-   stack, the form first. The rules above for host.html and control.html stay as they are. */
-#join.joinpage {
+   stack, the form first. The host's sign-in page (host.html) is the same, with its own card; the
+   rules above for control.html stay as they are. */
+:is(#join, .hostpage).joinpage {
   max-width: none; min-height: 100vh; min-height: 100dvh; margin: 0; padding: 16px 7vw; overflow: clip;
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; column-gap: 5vw;
 }
@@ -97,7 +97,7 @@ button:disabled { cursor: default; }
   content: ""; position: absolute; z-index: -1; inset: -120px -160px;
   background: radial-gradient(ellipse 46% 50% at 50% 52%, var(--stage-light), transparent);
 }
-#join .joinlogo { margin: 0 0 clamp(20px, 7.4vh, 52px); line-height: 0; }
+:is(#join, .hostpage) .joinlogo { margin: 0 0 clamp(20px, 7.4vh, 52px); line-height: 0; }
 .joinlogo .logo { height: clamp(44px, 9.1vh, 64px); }
 .joinbomb { --bomb-size: clamp(150px, 34vh, 240px); display: flex; flex-direction: column; align-items: center; }
 .joinbomb .p-ask { font-size: 5.5cqw; }
@@ -134,16 +134,16 @@ button:disabled { cursor: default; }
   background: var(--tile); color: var(--tile-ink); border: 4px solid var(--tile-ink);
   box-shadow: inset 0 -8px 0 var(--tile-edge); padding-bottom: 8px;
 }
-#join #code {
+:is(#join #code, #rejoincode) {
   position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 16px;
   background: transparent; color: transparent; caret-color: transparent; font-size: 16px;
 }
-#join #code::selection { background: transparent; }
+#join #code::selection, #rejoincode::selection { background: transparent; }
 /* The next slot shows where the focus is; with all four letters typed, the box's outline does. */
-.codebox:has(.slot.next) #code:focus-visible { outline: none; }
+.codebox:has(.slot.next) :is(#code, #rejoincode):focus-visible { outline: none; }
 
-/* The name: a name plate, cream and fully rounded, the name in Rubik. */
-#join #nick {
+/* The name (and the host passcode): a name plate, cream and fully rounded, the name in Rubik. */
+:is(#join #nick, .hostpage input[type="password"]) {
   display: block; height: clamp(48px, 9.1vh, 64px); padding: 0 28px; margin-bottom: clamp(14px, 3.7vh, 26px);
   border: 0; border-radius: 999px; background: var(--plate); color: var(--plate-ink); caret-color: var(--turn);
   font-family: var(--font-display); font-weight: 800; font-size: clamp(22px, 4.3vh, 30px);
@@ -151,20 +151,37 @@ button:disabled { cursor: default; }
 }
 #join #nick::placeholder { color: var(--plate-ink); opacity: 0.5; font-family: var(--font-read); font-weight: 400; font-size: clamp(18px, 3.4vh, 24px); }
 
-/* "Join the game": a tile in the spark colour, with a darker bottom edge. */
-#join #joinbtn {
+/* "Join the game" (and "Create a room", "Reconnect"): a tile in the spark colour, with a darker bottom edge. */
+:is(#join #joinbtn, .hostpage .spark-button) {
   --edge: color-mix(in srgb, var(--spark) 68%, var(--tile-ink));
   height: clamp(52px, 10vh, 70px); margin: 0; padding: 0 0 8px; border-radius: 16px; border: 4px solid var(--tile-ink);
   background: var(--spark); color: var(--tile-ink); font-size: clamp(24px, 4.6vh, 32px);
   box-shadow: inset 0 -8px 0 var(--edge);
 }
-#join #joinbtn:active { box-shadow: inset 0 -4px 0 var(--edge); }
+:is(#join #joinbtn, .hostpage .spark-button):active { box-shadow: inset 0 -4px 0 var(--edge); }
 /* Errors under the button, in today's words; no space kept for one until there is one. */
-#join #joinerror { min-height: 0; margin: 0; font-size: clamp(16px, 2.6vh, 18px); }
-#join #joinerror:not(:empty) { margin-top: 12px; }
+#join #joinerror, .hostpage .error { min-height: 0; margin: 0; font-size: clamp(16px, 2.6vh, 18px); }
+:is(#join #joinerror, .hostpage .error):not(:empty) { margin-top: 12px; }
+
+/* The host's card: the "For teachers" tag, the Remember me tick box, and the links under the button. */
+/* Positioned, so it lies above the glow behind the example (.join-show::before), which reaches under its left edge. */
+.host-card { position: relative; }
+.host-tag {
+  display: inline-block; margin: 0 0 clamp(10px, 2.3vh, 16px); padding: 4px 14px 5px; border-radius: 999px;
+  background: var(--tile); color: var(--tile-ink); font-family: var(--font-display); font-weight: 800;
+  font-size: clamp(14px, 2.3vh, 16px); letter-spacing: 0.12em; text-transform: uppercase;
+}
+.hostpage .remember { display: flex; align-items: center; gap: 12px; margin: 0 0 clamp(14px, 3.4vh, 24px); font-weight: 400; font-size: clamp(16px, 2.9vh, 20px); cursor: pointer; }
+.hostpage .remember input { width: 26px; height: 26px; margin: 0; padding: 0; accent-color: var(--spark); cursor: pointer; }
+.hostpage .host-welcome { margin: 0 0 8px; font-size: clamp(22px, 4vh, 28px); color: var(--names); }
+#rejoinform .host-welcome { margin-bottom: clamp(14px, 3.4vh, 24px); }
+.host-note { margin: 0 0 clamp(14px, 3.4vh, 24px); color: var(--muted); font-size: clamp(16px, 2.9vh, 20px); }
+.host-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin: clamp(14px, 3.4vh, 24px) 0 0; font-size: clamp(14px, 2.3vh, 16px); }
+.host-links a { color: var(--names); text-underline-offset: 4px; }
+.host-links a.quiet { color: var(--muted); }
 
 @media (max-width: 899px) {
-  #join.joinpage { grid-template-columns: minmax(0, 1fr); align-content: start; row-gap: 40px; padding: 24px 16px 40px; }
+  :is(#join, .hostpage).joinpage { grid-template-columns: minmax(0, 1fr); align-content: start; row-gap: 40px; padding: 24px 16px 40px; }
   .join-card { order: -1; justify-self: center; }
 }
 @media (max-width: 480px) {
@@ -567,10 +584,11 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
 }
 
 /* ---- Host screen: the projector ---- */
-.hostbody { overflow: hidden; }
+/* No scrolling while the projector shows; the sign-in card may scroll on a small window. */
+.hostbody:has(> #projector:not([hidden])) { overflow: hidden; }
 .projector {
   position: fixed; inset: 0; display: flex; flex-direction: column; align-items: stretch; text-align: center;
-  /* The bottom padding keeps the game clear of the toolbar in the corner. */
+  /* The bottom padding leaves a little room at the foot of the screen, where the host bar shows. */
   padding: 2vh 3vw calc(2vh + 48px); container-type: size;
 }
 /* The overlay takes the right-hand side; the game moves into the space left of it. */
@@ -634,7 +652,7 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
 /* Two rings with a countdown: the stack is taller than the small bomb's body, so it moves up (the
    label may sit over the top of the rim) and the number stays on the bomb. */
 .circle:has(.seat.small) .circle-centre:has([data-countdown]) .p-ask { font-size: 5cqw; margin-top: -12cqw; }
-/* Moved down a little, into the space above the toolbar, so a bottom seat's two-line name (which
+/* Moved down a little, into the space at the foot of the screen, so a bottom seat's two-line name (which
    can reach about 17px below the circle at 1920x1080) stays clear of it. */
 .p-examples { flex: none; min-height: 1.35em; font-size: 2.8vh; color: var(--muted); position: relative; top: 2vh; }
 /* With one ring the examples show under the bomb instead (the moments, below), and the line is
@@ -713,7 +731,7 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
   width: auto; margin: 0; padding: calc(0.4 * var(--cu)) calc(1.42 * var(--cu)) calc(0.6 * var(--cu)); font-size: calc(2.1 * var(--cu)); white-space: nowrap;
   background: none; color: var(--names); border: calc(0.3 * var(--cu)) solid transparent; border-radius: calc(1 * var(--cu)); box-shadow: none;
 }
-.p-seg button[aria-pressed="true"] { background: var(--tile); color: var(--tile-ink); border-color: var(--tile-edge); box-shadow: inset 0 -calc(0.5 * var(--cu)) 0 var(--tile-edge); }
+.p-seg button[aria-pressed="true"] { background: var(--tile); color: var(--tile-ink); border-color: var(--tile-edge); box-shadow: inset 0 calc(-0.5 * var(--cu)) 0 var(--tile-edge); }
 .p-seg button:focus-visible, .p-corner.right button:focus-visible { outline: 3px solid var(--spark); outline-offset: 2px; }
 .p-setup-line { margin: calc(0.6 * var(--cu)) 0 0 calc(0.53 * var(--cu)); font-size: calc(1.7 * var(--cu)); color: var(--muted); white-space: nowrap; }
 .p-corner .p-count, .p-corner .p-locked { margin: 0; }
@@ -864,21 +882,49 @@ main.results { display: flex; flex-direction: column; align-items: center; text-
   background: var(--refusal); color: var(--tile-ink); font-weight: 600; padding: 6px 14px; border-radius: 10px;
 }
 
-.toolbar { position: fixed; right: 10px; bottom: 10px; z-index: 7; display: flex; gap: 8px; opacity: 0.4; transition: opacity 0.2s; }
-.toolbar:hover, .toolbar:focus-within { opacity: 1; }
-.toolbar button {
-  width: auto; margin: 0; font-family: var(--font-read); font-size: 15px; font-weight: 600; padding: 8px 12px; background: var(--panel); color: var(--names);
-  border: 2px solid var(--muted); box-shadow: none;
+/* ---- The host bar (host-bar.js): bottom centre during a game, top centre after it ----
+   It shows when the mouse moves and hides after HIDE_MS. Centred on the projector's box, so with
+   the ⚙ overlay open it sits in the game's half. --bar-h is its height with its gap to the edge. */
+:root { --bar-h: 9vh; }
+.host-bar {
+  position: fixed; z-index: 7; bottom: 1.6vh; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 1vh; padding: 1.1vh 1.4vh; white-space: nowrap;
+  background: color-mix(in srgb, var(--panel) 92%, transparent); border: 0.2vh solid color-mix(in srgb, var(--muted) 55%, transparent);
+  border-radius: 1.8vh; box-shadow: 0 0.6vh 2vh color-mix(in srgb, var(--stage) 60%, black);
 }
-.toolbar button[aria-pressed="true"] { background: var(--refusal); color: var(--tile-ink); border-color: var(--tile-ink); }
+.host-bar.top { bottom: auto; top: 1.6vh; }
+.overlay-open .host-bar { left: calc((100vw - var(--overlay-w)) / 2); }
+.host-bar button {
+  width: auto; margin: 0; padding: 0.8vh 2.2vh 1.1vh; font-size: max(2.6vh, 16px); border-width: 0.3vh; border-radius: 1.2vh;
+  box-shadow: inset 0 -0.5vh 0 var(--tile-edge);
+}
+.host-bar button[data-cmd="end"]:not(.armed) { background: none; color: var(--names); border-color: var(--names); box-shadow: none; }
+.host-bar button.armed { background: var(--refusal); color: var(--tile-ink); border-color: var(--tile-ink); box-shadow: inset 0 -0.5vh 0 color-mix(in srgb, var(--refusal) 68%, var(--tile-ink)); }
+/* More settings and Sound: smaller, quieter, after a thin line. */
+.host-bar button[data-more] { margin-left: 1.4vh; position: relative; }
+.host-bar button[data-more]::before { content: ""; position: absolute; left: -1.9vh; top: 10%; bottom: 10%; border-left: 0.2vh solid color-mix(in srgb, var(--muted) 55%, transparent); }
+.host-bar button:is([data-more], [data-sound]) {
+  padding: 0.8vh 1.6vh; font-family: var(--font-read); font-weight: 600; font-size: max(1.9vh, 14px);
+  background: none; color: var(--names); border: 0.2vh solid var(--muted); box-shadow: none;
+}
+.host-bar button:focus-visible { outline: 3px solid var(--spark); outline-offset: 2px; }
+.host-bar.hidden { opacity: 0; transform: translate(-50%, 12px); pointer-events: none; }
+.host-bar.top.hidden { transform: translate(-50%, -12px); }
+@media (prefers-reduced-motion: no-preference) {
+  .host-bar { transition: opacity 250ms ease, transform 250ms ease; }
+}
+/* With more than 20 seats the example words are on the bottom line, where the bar shows: they move
+   up above it while it does. */
+body.bar-shown .p-examples { transform: translateY(calc(-1 * var(--bar-h))); }
 .overlay {
   position: fixed; top: 0; right: 0; bottom: 0; z-index: 8; width: var(--overlay-w); overflow-y: auto;
   background: var(--panel); border-left: 4px solid var(--muted); padding: 0 14px 70px;
 }
 .overlay-bar {
   position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center;
-  background: var(--panel); padding: 10px 0; font-family: var(--font-display); font-weight: 800; font-size: 20px; z-index: 1;
+  background: var(--panel); padding: 10px 0; font-family: var(--font-display); font-weight: 800; font-size: 20px; z-index: 1; gap: 12px;
 }
+.overlay-bar #overlay-window { margin-left: auto; font-family: var(--font-read); font-weight: 600; font-size: 16px; color: var(--names); text-underline-offset: 4px; }
 .overlay-bar button { width: auto; margin: 0; font-size: 16px; padding: 6px 14px; border-width: 3px; box-shadow: inset 0 -3px 0 var(--tile-edge); }
 
 /* ---- Control panel (control page and overlay) ---- */

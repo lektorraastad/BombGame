@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="workshop">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,35 +8,50 @@
   <link rel="stylesheet" href="/app/style.css">
 </head>
 <body class="hostbody">
-  <div id="start" class="joinpage">
-    <h1>Host a game</h1>
-    <form id="createform" autocomplete="off">
-      <label for="passcode">Host passcode</label>
-      <input id="passcode" name="passcode" type="password" autocomplete="current-password" required>
-      <button id="createbtn" type="submit">Create room</button>
-      <p id="createerror" class="error" role="alert"></p>
-    </form>
-    <h2>Reconnect to a running room</h2>
-    <p class="hint">If the projector tab was closed or crashed, type the room code and the passcode to get the game back.</p>
-    <form id="rejoinform" autocomplete="off">
-      <label for="rejoincode">Room code</label>
-      <input id="rejoincode" name="rejoincode" type="text" maxlength="4" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="ABCD" required>
-      <label for="rejoinpass">Host passcode</label>
-      <input id="rejoinpass" name="rejoinpass" type="password" autocomplete="current-password" required>
-      <button id="rejoinbtn" type="submit">Reconnect</button>
-      <p id="rejoinerror" class="error" role="alert"></p>
-    </form>
-    <p class="hostlink"><a href="/">Join as a player</a></p>
+  <div id="start" class="joinpage hostpage">
+    <div class="join-show">
+      <h1 id="joinlogo" class="joinlogo"></h1>
+      <div id="joinbomb" class="joinbomb"></div>
+      <p class="join-line">Open this page on the screen the class can see.</p>
+    </div>
+    <div class="join-card host-card">
+      <p class="host-tag">For teachers</p>
+      <form id="createform" autocomplete="off" novalidate>
+        <div id="signin-first">
+          <div class="join-label"><label for="passcode">Host passcode</label></div>
+          <input id="passcode" name="passcode" type="password" autocomplete="current-password">
+          <label class="remember"><input id="remember" type="checkbox"> Remember me on this computer</label>
+        </div>
+        <div id="signin-back" hidden>
+          <h2 class="host-welcome">Welcome back</h2>
+          <p class="host-note">This computer is remembered, so you don't need the passcode.</p>
+        </div>
+        <button id="createbtn" class="spark-button" type="submit">Create a room</button>
+        <p id="createerror" class="error" role="alert"></p>
+      </form>
+      <form id="rejoinform" autocomplete="off" novalidate hidden>
+        <h2 class="host-welcome">Reconnect to a running room</h2>
+        <div class="join-label"><label for="rejoincode">Room code</label><span class="join-hint">It's on the big screen</span></div>
+        <div class="codebox"><div id="rejoin-slots" class="code-slots" aria-hidden="true"></div><input id="rejoincode" name="rejoincode" type="text" maxlength="4" autocapitalize="characters" autocorrect="off" spellcheck="false"></div>
+        <div id="rejoinpass-row">
+          <div class="join-label"><label for="rejoinpass">Host passcode</label></div>
+          <input id="rejoinpass" name="rejoinpass" type="password" autocomplete="current-password">
+        </div>
+        <button id="rejoinbtn" class="spark-button" type="submit">Reconnect</button>
+        <p id="rejoinerror" class="error" role="alert"></p>
+      </form>
+      <p class="host-links">
+        <a id="reconnect-link" href="#">Reconnect to a running room</a>
+        <a id="join-link" class="quiet" href="/">Join as a player</a>
+        <a id="forget-link" class="quiet" href="#" hidden>Forget this computer</a>
+      </p>
+    </div>
   </div>
   <div id="projector" class="projector" hidden></div>
+  <div id="hostbar"></div>
   <div id="netstatus" class="netstatus" hidden></div>
-  <div id="toolbar" class="toolbar" hidden>
-    <button id="overlaybtn" type="button">⚙ Control (overlay)</button>
-    <button id="windowbtn" type="button">Open control window</button>
-    <button id="soundbtn" type="button">Sound: Normal</button>
-  </div>
   <div id="overlay" class="overlay" hidden>
-    <div class="overlay-bar"><span>Control</span><button id="overlayclose" type="button">Close</button></div>
+    <div class="overlay-bar"><span>Control</span><a id="overlay-window" href="#">Open in its own window</a><button id="overlayclose" type="button">Close</button></div>
     <div id="overlaybody"><p>Connecting…</p></div>
   </div>
   <script type="module" src="/app/host-page.js"></script>
