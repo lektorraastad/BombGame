@@ -524,11 +524,18 @@ main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main
    32px up to 16 seats and at least 20px beyond (Roy's choice for big games). Each floor is also a
    share of the seat's size (0.79 of the 40.8px names, 0.85 of the 23.8px two-ring names), whichever
    is smaller: when the ⚙ overlay narrows the circle the floor shrinks with the names, so a long name
-   at a side seat still steps down and stays on the screen. The lobby and the laptops just take the
-   steps. */
+   at a side seat still steps down and stays on the screen. The laptops just take the steps. */
 main:not(.p-lobby) :is(.p-ring, .p-finale) .circle:not(.compact) .seat .name.long-2 { font-size: max(0.8em, min(20px, 0.85em)); }
 main:not(.p-lobby) :is(.p-ring, .p-finale) .circle:not(.compact) .seat .name.long-3 { font-size: max(0.7em, min(20px, 0.85em)); }
 main:not(.p-lobby) :is(.p-ring, .p-finale) .circle:not(.compact):not(:has(> .seat:nth-child(17))) .seat .name.long-3 { font-size: max(0.7em, min(32px, 0.79em)); }
+/* The projector's lobby keeps the same floors: 32px up to 16 seats (0.89 of the 36.1px names with 10
+   or fewer; with 11 to 16 the names are 28.3px, so the floor is 0.89 of that) and 20px beyond (0.92
+   of the 21.9px two-ring names, where 0.9 would put an 11 to 12 letter name below a longer one). */
+main.p-lobby .p-ring .circle .seat .name.long-1 { font-size: max(0.9em, min(20px, 0.92em)); }
+main.p-lobby .p-ring .circle .seat .name.long-2 { font-size: max(0.8em, min(20px, 0.92em)); }
+main.p-lobby .p-ring .circle .seat .name.long-3 { font-size: max(0.7em, min(20px, 0.92em)); }
+main.p-lobby .p-ring .circle:not(:has(> .seat:nth-child(17))) .seat .name.long-2 { font-size: max(0.8em, min(32px, 0.89em)); }
+main.p-lobby .p-ring .circle:not(:has(> .seat:nth-child(17))) .seat .name.long-3 { font-size: max(0.7em, min(32px, 0.89em)); }
 .circle .seat .lives { font-size: 0.75em; color: var(--lives); letter-spacing: 0.05em; line-height: 1; white-space: nowrap; }
 .circle .seat .away { font-size: 0.65em; color: var(--muted); }
 /* Answered (Everyone at once): a ✓ badge on the emoji's corner, shape as well as colour. Placed in

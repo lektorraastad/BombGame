@@ -100,6 +100,13 @@ test("names are escaped", () => {
   assert.ok(html.includes(`<span class="name">${esc(`"'`)}</span>`));
 });
 
+test("a seat's 16-character name gets the long class, so it stays on one line as in the game", () => {
+  const html = renderFinale(results(6, { 0: 1, 1: 2 }, { 3: "Kristian Johnsen", 4: "Christoffer" }), { elapsedMs: null, compact: false });
+  assert.ok(html.includes('<span class="name long-3">Kristian Johnsen</span>'), html);
+  assert.ok(html.includes('<span class="name long-1">Christoffer</span>'));
+  assert.ok(html.includes('<span class="name">p5</span>'));
+});
+
 test("two winners: both gnames place 1, side by side", () => {
   const html = renderFinale(results(10, { 2: 1, 7: 1, 5: 3 }), { elapsedMs: null, compact: false, aspect: 1.8 });
   const ones = gnames(html).filter((g) => g.place === "1");

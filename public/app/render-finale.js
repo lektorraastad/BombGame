@@ -11,6 +11,7 @@ import { esc } from "./escape.js";
 import { renderBomb } from "./bomb.js";
 import { avatarImg } from "./avatars.js";
 import { tiles } from "./tiles.js";
+import { nameClass } from "./render-circle.js";
 import { seatPosition, seatedPlayers, ONE_RING_MAX } from "./circle-geometry.js";
 import { FINALE, lapPlan, fusePath, seatPlacesOf } from "./finale.js";
 
@@ -213,7 +214,7 @@ export function renderFinale(view, opts) {
       }
       const data = place ? ` data-place="${place}"` : "";
       const lives = `<span class="lives">${p.alive ? hearts(p.lives) : "out"}</span>`;
-      return `<div class="${cls}"${data} style="${style}">${avatarImg(p.avatar)}<span class="name">${esc(p.nickname)}</span>${lives}${tile}</div>`;
+      return `<div class="${cls}"${data} style="${style}">${avatarImg(p.avatar)}<span class="${nameClass(p.nickname)}">${esc(p.nickname)}</span>${lives}${tile}</div>`;
     })
     .join("");
 

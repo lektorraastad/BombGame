@@ -194,6 +194,14 @@ test("style.css: seat names stay on one line, shrink by length and are cut with 
   assert.ok(!/A long name wraps/.test(CSS), "the old wrap rule's comment is gone");
 });
 
+test("style.css: in the projector's lobby a long name keeps the game's floors, 32px up to 16 seats and 20px beyond", () => {
+  const lobby = [...CSS.matchAll(/\n(main\.p-lobby [^{\n]*\.name\.long-[123]) \{([^}]*)\}/g)].map((m) => ({ sel: m[1], body: m[2] }));
+  const upTo16 = lobby.filter((r) => r.sel.includes(":not(:has(> .seat:nth-child(17)))"));
+  const beyond = lobby.filter((r) => !r.sel.includes("nth-child(17)"));
+  assert.ok(upTo16.length > 0 && upTo16.every((r) => /max\(0\.[78]em, min\(32px, [\d.]+em\)\)/.test(r.body)), JSON.stringify(upTo16));
+  assert.ok(beyond.length > 0 && beyond.every((r) => /max\(0\.[789]em, min\(20px, [\d.]+em\)\)/.test(r.body)), JSON.stringify(beyond));
+});
+
 test("style.css: tiles use the tile colours and Rubik 800; matched tiles are raised and spark", () => {
   const tile = CSS.match(/\n\.tile \{([^}]*)\}/)?.[1] ?? "";
   for (const v of ["var(--tile)", "var(--tile-ink)", "var(--tile-edge)", "var(--font-display)", "font-weight: 800"]) assert.ok(tile.includes(v), v);
