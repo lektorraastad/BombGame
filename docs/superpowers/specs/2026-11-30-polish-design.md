@@ -52,13 +52,18 @@ The combined peak is about 0.43 (measured on Gemini's file), with no clipping, a
 ### 4.2 Names on one line
 - A name never wraps: seats on the projector and the laptops, the lobby, and the name at the top left of a laptop.
 - A long name gets smaller text, in steps by its length (names are 2 to 16 characters), down to the Ruling 12 minimums at 1920×1080 (32 px with 16 or fewer seats, 24 px with 30). Only a name that still does not fit at the minimum is cut with "…".
+- **Big games (21 to 30 seats): open, Roy to choose.** Names there are already at the 24 px minimum, so there is no room to shrink; see "Open question" at the end of this section.
+- The same steps apply on the laptops, in proportion (Claude's call: a long name may shrink to about 0.7 × its normal size with one ring before it is cut).
+- The finale's ring shows the same seats, so its names follow the same rule (Claude's call: otherwise a name would re-wrap the moment the results appear). The finale's layout and the award cards are still not touched; its e2e checks are run again.
+- The e2e check "names are never smaller than before" (6 seats at least 39.8 px, 15 seats at least 32.2 px, with "Kristian Johnsen") is loosened to the Ruling 12 minimums for long names; short names keep today's sizes.
 - A cut is a last resort and should be rare: the builder checks 16-character names such as "Kristian Johnsen" at 15, 20, 24 and 30 seats and reports to Roy which, if any, are cut.
 - The old rule in `style.css` ("never cut short … a long name wraps") is replaced by this one.
+- **Open question for Roy:** in games with 21 to 30 students, what happens to a long name: (a) it may go a little under 24 px (to about 20 px) before it is cut, (b) it is cut with "…" at 24 px, or (c) big games keep today's two lines.
 
 ### 4.3 Past words as plain text on the projector
 - **Tiles mean live:** the prompt on the bomb, the spotlight typing under it, typing under a seat in two-ring games, the flying word, and the example words under the bomb keep their tiles.
 - **Plain text means history:** on the projector, each seat's last word is plain text on the background in the names' colour (`--names`), with the letters that answered the prompt bold in the highlight colour (`--spark`). No box, no border.
-- Size: at least 0.8 × the seat's name size (the Ruling 12 figure for last words). A long word shrinks so it stays clear of the neighbouring seats; words up to 16 letters must not touch a neighbour at 15, 20, 24 and 30 seats. That closes the "13 letters in two rings" issue in `docs/improvements.md`.
+- Size: 0.8 × the seat's normal name size (not a name shrunk under 4.2) or more, the Ruling 12 figure for last words. A long word shrinks so it stays clear of the neighbouring seats, and staying clear wins when the two rules disagree (Claude's call); words up to 16 letters must not touch a neighbour at 15, 20, 24 and 30 seats. That closes the "13 letters in two rings" issue in `docs/improvements.md`.
 - The correct word still flies from the spotlight as tiles and lands as text (Claude's call; the builder makes the hand-over look clean, a short cross-fade is fine).
 - In Night fuse `--spark` is red, so the highlighted letters are red there. The builder checks the contrast of both colours on the stage in all three themes (at least 4.5:1) and tells Roy if a theme needs its own colour.
 - **The laptops' circle:** not decided. After the projector is built, Claude makes two screenshots of the laptop screen at 15 students, (A) plain-text past words and (B) today's small tiles, and Roy picks. The circle renderer takes an option for it, so either answer is one line.
@@ -68,7 +73,7 @@ The combined peak is about 0.43 (measured on Gemini's file), with no clipping, a
 - The words are shown shortest first; equal lengths keep the picked order. Which words are picked does not change (beginner words first, as in batch 6).
 - The letters that answer the prompt are highlighted in each example word (the matched tile, as for a played word).
 - With two rings the projector keeps the examples on its bottom line as text: it gets the same label and highlighting, for example `For "GI", could have said: begin, giant, original`.
-- They still disappear when the next player starts typing; that works today and is not changed.
+- When they disappear is not changed (Claude's call): under the bomb (Classic, one ring, live typing on) they go when the next player starts typing; the two-ring bottom line stays until the next explosion and Everyone at once keeps its timer, as today. Neither of those can sit on top of the spotlight, and the new label removes the confusion with the new letters.
 - The engine sends the exploded prompt with the examples (a new `examplesPrompt` beside `examples` in the views). Nothing else changes in the engine for this.
 
 ### 4.5 The ghost screen
@@ -86,9 +91,9 @@ The combined peak is about 0.43 (measured on Gemini's file), with no clipping, a
 
 ### 4.7 A refused word
 - When the server refuses a word for one of the reasons in the table, the word goes back into the box with the cursor at its end, not selected, if the box is still empty and the letters on the bomb have not changed since it was sent. If the student has already typed something new, nothing is put back.
-- On the student's own turn the word going back is sent as typing, so the projector's spotlight shows it again.
+- The projector needs no change for this: the laptop does not tell the server that the box emptied on Enter, so the spotlight keeps showing the refused word, and the two screens agree once it is back in the box.
 - A blocked word is never put back (Claude's call).
-- **Esc** empties the box. On the student's own turn a small "Esc to clear" stands beside the refusal message; while waiting or as a ghost Esc works but there is no hint.
+- **Esc** empties the box and tells the server, so the spotlight empties too. On the student's own turn a small "Esc to clear" stands beside the refusal message; while waiting or as a ghost Esc works but there is no hint.
 - Spaces round a word are ignored (already so; the builder confirms the server does it too and adds a test).
 - The messages under the box:
 

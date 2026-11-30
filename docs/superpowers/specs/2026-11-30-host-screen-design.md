@@ -41,7 +41,7 @@ Mockups: `b1-15.jpg`, `b1-30.jpg`, `b1-hover.jpg`, `b1-waiting.jpg` (and the ori
 ## 5. During and after a game. Claude's proposal; place and timing are Roy's choice (30 Nov)
 Mockup: `g-playing-15.jpg`, and a working mockup Roy tried: https://claude.ai/artifact/Y5vQEpynC7Xqux4eBqgPAV (private page). Shown, the bar covers about 5% of the screen (9% of its height).
 - **During a game:** one bar at the bottom centre with **Pause** (Resume while paused), **Skip letters**, **End game**, then "⚙ More settings" and "Sound". It appears when the mouse moves and hides again after **2 seconds** without movement (Roy's choice, 30 Nov), so the class sees only the game. It stays while the mouse is over it or a button in it has focus. While paused it stays visible.
-- **After a game:** the same bar with **Play again** and **Show words** (and More settings and Sound), at the **top centre** (Roy's choice, 30 Nov): at the bottom it would lie across the award cards, which are not to be moved.
+- **After a game:** the same bar with **Play again** and **Show words** (and More settings and Sound), at the **top centre** (Roy's choice, 30 Nov): at the bottom it would lie across the award cards, which are not to be moved. It appears and hides exactly as the bar during a game does (Claude's call), so it never sits over the finale's top seats or the word wall for longer than the mouse is in use.
 - **The example words in big games:** with more than 20 players the projector shows "Could have said" on its bottom line, where the bar sits. While the bar shows, that line is lifted above it (Claude's call; the builder may place it differently as long as neither covers the other or a seat).
 - End game asks for a second click (as Kick does today: "Really end?") so one stray click can't end a game. Required, not optional: a bumped mouse shows the bar, and End game sits beside Skip letters.
 - The faint toolbar of today (⚙ Control, Open control window, Sound) goes; its jobs move into these bars and More settings.
@@ -60,7 +60,7 @@ Mockups: `ctl-lobby.jpg`, `ctl-playing.jpg`.
 - The key is never logged, never sent to student laptops and never shown, like the passcode. It goes only from the server to the browser that asked, and back.
 - **"Forget this computer"** deletes the key from the browser.
 - **CLAUDE.md's rule** "never stored in the browser" stays true for the passcode; add a line that the host key is stored on remembered computers, and that changing the passcode signs them all out. README: tell Roy and colleagues to tick "Remember me" only on their own computer, and how to sign everyone out.
-- **The last choices:** each host computer remembers the last mode, setup (or Custom) and theme in `localStorage` (Claude's call: only these three), and a new room starts with them. A computer that has never hosted starts on Classic, Normal and Workshop, as today. Storage blocked: today's defaults, no error.
+- **The last choices:** each host computer remembers the last mode, setup (or Custom) and theme in `localStorage` (Claude's call: only these three), and a new room starts with them. Custom settings are not remembered (Claude's call): after a Custom game the next room starts with the last named setup, or Normal, so a colleague is never caught by settings they can't see. A computer that has never hosted starts on Classic, Normal and Workshop, as today. Storage blocked: today's defaults, no error.
 
 ## 8. The explosion sound: settled in batch 10
 The boom was parked here with six candidates in `2026-11-30-boom-lab/`. On 30 November 2026 Roy chose a different one by ear (a recipe from Gemini); it is specified in section 4.1 of `2026-11-30-polish-design.md` and built in batch 10. The six candidates are dropped; the boom lab stays as a record.
@@ -80,4 +80,4 @@ In `2026-11-30-host-screen-mockups/`, drawn over the real screens (1920×1080 pr
 - **Remember me:** a server key (chosen: can be revoked by changing the passcode, never exposes it) over storing the passcode in the browser (simpler, but readable on that computer and not revocable one by one).
 
 ## 11. Left to the builder
-Exact sizes and wording within the mockups' look; the bar's hide delay; the key format; which tests guard what (test-first as always: the key check, the remembered settings, the bomb button's states, the projector never showing private data).
+Exact sizes and wording within the mockups' look; the key format; which tests guard what (test-first as always: the key check, the remembered settings, the bomb button's states, the projector never showing private data).
