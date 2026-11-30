@@ -17,13 +17,13 @@ const ST_P = { text: "st", type: "contains" };
 /** Rarity from a table: listed words get their number (null = a name), others are very common. */
 const table = (t: Record<string, number | null>): Rarity => (w) => (w in t ? t[w] : 1);
 
-function setup(n: number, opts: { mode?: "classic" | "everyone"; rarity?: Rarity; settings?: Record<string, unknown> } = {}) {
+function setup(n: number, opts: { mode?: "classic" | "everyone"; rarity?: Rarity; settings?: Record<string, unknown>; prompts?: Prompt[] } = {}) {
   const { deps } = makeDeps(11);
   const room = new Room({
     code: "ABCD",
     deps,
     checker: makeTestChecker(),
-    bank: createPromptBank([ST]),
+    bank: createPromptBank(opts.prompts ?? [ST]),
     blockedNames: fixtureBlocked,
     modes: [opts.mode === "everyone" ? everyoneMode : classicMode],
     activities: [ghostActivity],
@@ -303,6 +303,21 @@ test("a summary lists every award earned, even one the 4-card limit leaves off t
   const { room, g1 } = comebackGame(table({ strong: 900 }));
   assert.ok(!kinds(room).includes("bestGhost"), "Best ghost is cut from the shared cards");
   assert.deepEqual(summaryOf(room, g1)!.awards, ["comeback", "bestGhost"]);
+});
+
+test("a turn word keeps the prompt it answered, not the next one its answer deals", () => {
+  const NG: Prompt = { text: "ng", type: "contains", count: 480, common: 0 };
+  const { room } = setup(3, { prompts: [ST, NG] });
+  const words: Record<string, string[]> = { st: ["street", "strong", "story", "stand", "start", "storm"], ng: ["ring", "sing", "king", "thing", "morning", "evening"] };
+  const seen = new Set<string>();
+  for (let k = 0; k < 6; k++) {
+    const p = room.prompt()!;
+    seen.add(p.text);
+    const word = words[p.text].shift()!;
+    const pid = turn(room, word);
+    assert.deepEqual(room.promptOfWord(pid, word), { text: p.text, type: "contains" }, `${word} answered ${p.text}`);
+  }
+  assert.equal(seen.size, 2, "both prompts came up");
 });
 
 test("summary: longestPrompt and rarestPrompt are the prompts the words answered, for a turn, a silent and a ghost word", () => {

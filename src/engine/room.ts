@@ -412,6 +412,8 @@ export class Room {
     if (this.checker.isBlocked(word)) return { ok: false, reason: "blocked" };
     if (!this.checker.isWord(word)) return { ok: false, reason: "not-a-word" };
     if (!g.prompt || !this.checker.matches(g.prompt, word)) return { ok: false, reason: "doesnt-match" };
+    // The prompt this word answers: a turn word deals the next prompt before it is recorded below.
+    const answered = g.prompt;
 
     let result: SubmitResult;
     if (kind === "turn") {
@@ -429,7 +431,7 @@ export class Room {
     }
     if (result.ok) {
       const key = `${pid}\n${word}`;
-      if (!g.wordPrompts.has(key)) g.wordPrompts.set(key, g.prompt);
+      if (!g.wordPrompts.has(key)) g.wordPrompts.set(key, answered);
     }
     this.changed();
     return result;
