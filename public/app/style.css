@@ -940,6 +940,7 @@ main.results { display: flex; flex-direction: column; align-items: center; text-
 .yg-award .star { font-size: 18px; line-height: 1; }
 .yg-row { display: grid; gap: 4px; }
 .yg-k { font-family: var(--font-display); font-weight: 800; font-size: 19px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--spark); }
+.yg-for { text-transform: none; letter-spacing: 0.02em; font-weight: 700; color: var(--muted); }
 .yg-v { font-size: 18px; display: flex; flex-wrap: wrap; gap: 4px 14px; container-type: inline-size; }
 /* A word on the card: one row of tiles, shrunk to the card's width for a long word (--n letters;
    a tile with its gap is about 1.4em wide). */
