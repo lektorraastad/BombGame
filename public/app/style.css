@@ -900,8 +900,7 @@ main.results { display: flex; flex-direction: column; align-items: center; text-
 
 /* ---- The host bar (host-bar.js): bottom centre during a game, top centre after it ----
    It shows when the mouse moves and hides after HIDE_MS. Centred on the projector's box, so with
-   the ⚙ overlay open it sits in the game's half. --bar-h is its height with its gap to the edge. */
-:root { --bar-h: 9vh; }
+   the ⚙ overlay open it sits in the game's half. */
 .host-bar {
   position: fixed; z-index: 7; bottom: 1.6vh; left: 50%; transform: translateX(-50%);
   display: flex; align-items: center; gap: 1vh; padding: 1.1vh 1.4vh; white-space: nowrap;
@@ -929,9 +928,13 @@ main.results { display: flex; flex-direction: column; align-items: center; text-
 @media (prefers-reduced-motion: no-preference) {
   .host-bar { transition: opacity 250ms ease, transform 250ms ease; }
 }
-/* With more than 20 seats the example words are on the bottom line, where the bar shows: they move
-   up above it while it does. */
-body.bar-shown .p-examples { transform: translateY(calc(-1 * var(--bar-h))); }
+/* With more than 20 seats the example words are on the bottom line, where the bar shows: they fade
+   out while it does (about 2 s after a mouse move) and come back as it hides. Moved up instead, they
+   would cover the bottom seat. */
+body.bar-shown .p-examples { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .p-examples { transition: opacity 150ms ease; }
+}
 .overlay {
   position: fixed; top: 0; right: 0; bottom: 0; z-index: 8; width: var(--overlay-w); overflow-y: auto;
   background: var(--panel); border-left: 4px solid var(--muted); padding: 0 14px 70px;

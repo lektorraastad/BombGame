@@ -519,3 +519,10 @@ test("no lobby control carries a score, token or passcode", () => {
   // No field name either: "score", "passcode" or "hostToken" as whole words.
   assert.ok(!/\bscores?\b|\bpasscode\b|\bhostToken\b/i.test(html));
 });
+
+test("style.css: while the host bar shows, the two-ring examples line fades out (never lifted over a seat)", () => {
+  assert.doesNotMatch(CSS, /bar-shown \.p-examples \{[^}]*transform/);
+  assert.match(CSS, /\nbody\.bar-shown \.p-examples \{ opacity: 0; \}/);
+  // The fade is 150 ms, only with motion allowed.
+  assert.match(CSS, /@media \(prefers-reduced-motion: no-preference\) \{\s*\.p-examples \{ transition: opacity 150ms ease; \}\s*\}/);
+});
