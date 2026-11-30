@@ -649,24 +649,82 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
 .p-goto strong { color: var(--spark); }
 .p-code { flex: none; font-size: 10vh; margin: 1.2vh 0 0.6vh; }
 .p-code .tiles { gap: 0.1em; }
+/* The corners take the bottom of the screen, so the lobby's circle stops a little higher and its
+   bottom seats pass between them. */
+.projector main.p-lobby { padding-bottom: 5vh; }
 /* Lobby seats are just emoji and name, so they can be bigger. */
 .p-lobby .p-ring .circle { --seat-size: 4.2cqh; }
 .p-lobby .p-ring .circle:not(:has(> .seat:nth-child(11))) { --seat-size: 5.5cqh; }
 .p-lobby .p-ring .circle:has(> .seat:nth-child(11)):not(:has(> .seat:nth-child(17))) { --seat-size: 4.3cqh; }
 .p-lobby .p-ring .circle:has(> .seat:nth-child(17)):not(:has(> .seat:nth-child(21))) { --seat-size: 3.4cqh; }
-.p-lobby .p-ring .circle { --bomb-size: 36cqh; }
-.p-lobby .p-ring .circle:has(.seat.small) { --bomb-size: 30cqh; }
+/* The bomb is the Start button, so it is bigger than in a game (and a little smaller with two rings,
+   so its flame clears the inner ring). */
+.p-lobby .p-ring .circle { --bomb-size: 41cqh; }
+.p-lobby .p-ring .circle:has(.seat.small) { --bomb-size: 34cqh; }
 /* Nobody has lives before the game. */
 .p-lobby .seat .lives { display: none; }
-/* Beside the circle, above the toolbar, so the circle keeps the height. */
-.p-foot { position: absolute; right: 3vw; bottom: calc(2vh + 48px); text-align: right; max-width: 22vw; }
-.p-count, .p-locked { font-size: 3.6vh; margin: 1vh 0 0; }
-.p-count { color: var(--muted); }
-.p-locked { color: var(--refusal); font-weight: 600; }
-/* Small print in the bottom-left, at most two lines. It stops short of the toolbar (fixed size: about
-   520px wide, 10px from the edge, measured with "Sound: Normal") and of the count above it (which
-   starts at 75vw at most), whichever reaches further left, so neither is covered on any projector. */
-.p-credits { position: absolute; bottom: 1vh; left: 2vw; right: max(25vw, 560px); text-align: left; font-size: 1.6vh; line-height: 1.3; color: var(--muted); margin: 0; }
+
+/* The bomb as the Start button (render-circle.js's start): no button look of its own, just the bomb.
+   Its centring transform is kept in every state (the plain button's :active nudge would undo it). */
+.bomb-start {
+  width: auto; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none;
+  font: inherit; color: inherit; line-height: 0; cursor: pointer;
+}
+.bomb-start:disabled { cursor: default; }
+.bomb-start:active:not(:disabled) { transform: translate(-50%, -50%); box-shadow: none; }
+.bomb-start:focus-visible { outline: none; }
+/* The soft ring round the bomb on hover or keyboard focus (the page also lights its fuse then). */
+.bomb-start::after {
+  content: ""; position: absolute; inset: -9%; border-radius: 50%; pointer-events: none;
+  border: 0.45vh solid var(--spark); box-shadow: 0 0 3vh var(--spark), inset 0 0 3vh var(--spark); opacity: 0;
+}
+.bomb-start:not(:disabled):is(:hover, :focus-visible)::after { opacity: 0.75; }
+@media (prefers-reduced-motion: no-preference) {
+  .bomb-start { transition: transform 0.18s ease-out; }
+  .bomb-start::after { transition: opacity 0.18s ease-out; }
+  .bomb-start:not(:disabled):is(:hover, :focus-visible) { transform: translate(-50%, -50%) scale(1.05); }
+}
+/* "CLICK TO" and five tiles: narrower than a game's prompt so START fits across the bomb. */
+.bomb-start .p-prompt, .circle:has(.seat.small) .bomb-start .p-prompt { font-size: 17cqw; }
+.start-tiles .tile { background: var(--spark); color: var(--tile-ink); }
+.start-tiles.waiting .tile { background: var(--muted); }
+
+/* The corners: Mode and Setup bottom-left, the count, More settings and Sound bottom-right, outside
+   the circle's oval. */
+.p-corner { position: absolute; bottom: 1.6vh; z-index: 1; display: flex; text-align: left; }
+.p-corner.left { left: 2vw; align-items: flex-end; gap: 1vw; }
+.p-corner.right { right: 2vw; flex-direction: column; align-items: flex-end; gap: 0.6vh; max-width: 40vw; }
+.p-corner-row { display: flex; align-items: center; gap: 0.7vw; }
+/* With the ⚙ overlay open the screen is narrower: the count goes above the two buttons. */
+.overlay-open .p-corner-row { display: grid; grid-template-columns: auto auto; gap: 0.4vh 0.7vw; }
+.overlay-open .p-corner-row .p-count { grid-column: 1 / -1; text-align: right; }
+.p-group-label {
+  display: block; margin: 0 0 0.4vh 0.3vw; font-family: var(--font-display); font-weight: 800; font-size: 1.5vh;
+  letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted);
+}
+/* Segmented buttons: the chosen one a raised tile, like the control panel's setups. */
+.p-seg { display: flex; gap: 0.2vw; padding: 0.4vh; border: 0.25vh solid var(--muted); border-radius: 1.4vh; }
+.p-seg button {
+  width: auto; margin: 0; padding: 0.4vh 0.8vw 0.6vh; font-size: 2.1vh; white-space: nowrap;
+  background: none; color: var(--names); border: 0.3vh solid transparent; border-radius: 1vh; box-shadow: none;
+}
+.p-seg button[aria-pressed="true"] { background: var(--tile); color: var(--tile-ink); border-color: var(--tile-edge); box-shadow: inset 0 -0.5vh 0 var(--tile-edge); }
+.p-seg button:focus-visible, .p-corner.right button:focus-visible { outline: 3px solid var(--spark); outline-offset: 2px; }
+.p-setup-line { margin: 0.6vh 0 0 0.3vw; font-size: 1.7vh; color: var(--muted); white-space: nowrap; }
+.p-corner .p-count, .p-corner .p-locked { margin: 0; }
+.p-count, .p-locked { font-size: 3.6vh; }
+.p-count { color: var(--muted); white-space: nowrap; }
+.p-count strong { color: var(--names); font-family: var(--font-display); font-weight: 800; }
+.p-locked { color: var(--refusal); font-weight: 600; font-size: 2.4vh; }
+.p-corner.right button {
+  width: auto; margin: 0; padding: 0.8vh 0.9vw; font-family: var(--font-read); font-size: 1.9vh; font-weight: 600; white-space: nowrap;
+  background: var(--panel); color: var(--names); border: 0.2vh solid var(--muted); border-radius: 1vh; box-shadow: none;
+}
+/* Small print in the top-left corner, beside the logo, never reaching it. */
+.p-credits { position: absolute; margin: 0; text-align: left; font-size: min(1.5cqh, 1cqw); line-height: 1.3; color: var(--muted); }
+/* As wide as the space left of the large logo (about 46vh wide, centred on the projector box, which
+   is narrower with the ⚙ overlay open), so it stays short enough to end above the address line. */
+.p-credits.top { top: 1.5vh; left: 2cqw; width: max(18cqw, calc(50cqw - 25cqh - 4cqw)); }
 
 /* Results: the trophy and the winner's emoji where the bomb was, the name on tiles. Shared winners
    sit side by side, smaller as there are more; a long name wraps onto a second row of tiles. "safe":

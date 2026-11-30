@@ -521,3 +521,17 @@ test("reduced-motion CSS: spark keyframes only under no-preference", () => {
   assert.match(CSS, /\.spark \.ring \{[^}]*var\(--spark\)/);
   assert.match(CSS, /\.spark\.ghost \.ring \{[^}]*var\(--muted\)/);
 });
+
+test("start renders the centre as a button and escapes nothing new", () => {
+  const centre = `<div class="p-ask">CLICK TO</div>`;
+  const view = classic([player("a"), player("b")], null);
+  const ready = draw(view, { centre, start: { ready: true } });
+  assert.ok(ready.includes(`<button type="button" class="circle-centre bomb-start" data-start aria-label="Start game">${renderBomb(BOMB, centre)}</button>`), "the caller's centre as it is");
+  assert.ok(!ready.includes('<div class="circle-centre">'));
+  const waiting = draw(view, { centre, start: { ready: false } });
+  assert.ok(waiting.includes(`<button type="button" class="circle-centre bomb-start" data-start aria-label="Start game" disabled>${renderBomb(BOMB, centre)}</button>`));
+  // Without start: the plain div, as before.
+  const plain = draw(view, { centre });
+  assert.ok(plain.includes(`<div class="circle-centre">${renderBomb(BOMB, centre)}</div>`));
+  assert.ok(!plain.includes("data-start"));
+});

@@ -96,7 +96,8 @@ test("BOMB_CSS uses the theme's bomb colours and no colour values", () => {
 test("every bomb style lives in the bomb file, none in style.css", () => {
   const css = readFileSync(new URL("../../public/app/style.css", import.meta.url), "utf8");
   // style.css may hold the seat pop's keyframes (the one animation outside the bomb), never the bomb's.
-  assert.ok(!/@keyframes bomb-|\.bomb-svg|\.bomb\b/.test(css), "no bomb rules in style.css");
+  // .bomb-start (the lobby's Start button round the bomb, render-circle.js) is the circle's, not the bomb's.
+  assert.ok(!/@keyframes bomb-|\.bomb-svg|\.bomb(?!-start\b)\b/.test(css), "no bomb rules in style.css");
 });
 
 test("the countdown number leaves room on the bomb for the prompt above it", () => {

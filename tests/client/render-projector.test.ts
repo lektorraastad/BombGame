@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { renderProjector } from "../../public/app/render-projector.js";
 import { renderResults } from "../../public/app/render-results.js";
+import { setupLine } from "../../public/app/host-bar.js";
 import { WORD_LIST_CREDITS } from "../../src/words/credits.ts";
 import { CREDITS } from "../../public/app/credits.js";
 import { AVATARS, EMOJI_CREDIT, avatarImg } from "../../public/app/avatars.js";
@@ -299,7 +300,7 @@ test("results are drawn by renderResults: the awards step, then the wall", () =>
 
 test("the lobby credits the word lists and the emoji", () => {
   const { room } = game({});
-  const credits = draw(room).match(/<p class="p-credits">(.*?)<\/p>/s)?.[1] ?? "";
+  const credits = draw(room).match(/<p class="p-credits top">(.*?)<\/p>/s)?.[1] ?? "";
   assert.equal(credits, `${CREDITS} · ${EMOJI_CREDIT}`.replace(/&/g, "&amp;"));
 });
 
@@ -371,4 +372,107 @@ test("the projector passes the moments to the circle", () => {
     hearts: new Map([["a", 5]]),
   }));
   assert.ok(html.includes('class="fly-word"') && html.includes("name shake") && html.includes('class="crack"'));
+});
+
+// ---- The lobby's controls: Start on the bomb, Mode and Setup bottom-left, the rest bottom-right ----
+
+/** A lobby view with this many players and this setup (a projectorView's shape). */
+const lobbyView = (n: number, setup: Record<string, unknown> = {}, over: Record<string, unknown> = {}): any => ({
+  code: "QWER", phase: "lobby", paused: false, locked: false, theme: "workshop", prompt: null, mode: null,
+  players: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, nickname: `P${i}`, avatar: i, lives: 0, alive: false, connected: true, spectator: false })),
+  setup: { mode: "classic", preset: "normal", band: "easy", startLives: 2, timerStyle: "hidden", fuseMin: 10, fuseMax: 30, turnTime: 15, roundTime: 20, ...setup },
+  ...over,
+});
+/** The opening tag of the first element matching the pattern. */
+const tagOf = (html: string, re: RegExp) => html.match(re)?.[0] ?? "";
+
+test("lobby with 2 or more players: the bomb is an enabled Start button with CLICK TO and START tiles", () => {
+  for (const n of [2, 15, 30]) {
+    const html = renderProjector(lobbyView(n), ui());
+    const button = tagOf(html, /<button [^>]*data-start[^>]*>/);
+    assert.equal(button, `<button type="button" class="circle-centre bomb-start" data-start aria-label="Start game">`, `${n}`);
+    assert.ok(!html.includes('<div class="circle-centre">'), "the centre is the button, not a div");
+    const face = part(html, "bomb-face");
+    assert.equal(text(part(face, "p-ask")), "CLICK TO");
+    assert.equal(part(face, "p-prompt"), tiles("START", "start-tiles"));
+  }
+});
+
+test("lobby with 0 or 1 player: the button is disabled and the label reads WAITING FOR 2", () => {
+  for (const n of [0, 1]) {
+    const html = renderProjector(lobbyView(n), ui());
+    assert.equal(tagOf(html, /<button [^>]*data-start[^>]*>/), `<button type="button" class="circle-centre bomb-start" data-start aria-label="Start game" disabled>`);
+    const face = part(html, "bomb-face");
+    assert.equal(text(part(face, "p-ask")), "WAITING FOR 2");
+    assert.equal(part(face, "p-prompt"), tiles("START", "start-tiles waiting"));
+  }
+});
+
+/** Each button in the html with a data attribute: its value, whether pressed, its text. */
+const pressable = (html: string, attr: string) =>
+  [...html.matchAll(new RegExp(`<button type="button" ${attr}="([^"]*)" aria-pressed="(true|false)">([^<]*)</button>`, "g"))]
+    .map((m) => ({ value: m[1], pressed: m[2] === "true", label: m[3] }));
+
+test("lobby corner: Mode and Setup as aria-pressed buttons matching view.setup, and the setup line under them", () => {
+  const html = renderProjector(lobbyView(3, { mode: "everyone", preset: "fast" }), ui());
+  const corner = part(html, "p-corner left");
+  assert.deepEqual(pressable(corner, "data-mode"), [
+    { value: "classic", pressed: false, label: "Classic" },
+    { value: "everyone", pressed: true, label: "Everyone at once" },
+  ]);
+  assert.deepEqual(pressable(corner, "data-preset"), [
+    { value: "gentle", pressed: false, label: "Gentle" },
+    { value: "normal", pressed: false, label: "Normal" },
+    { value: "fast", pressed: true, label: "Fast" },
+  ]);
+  const t = text(corner);
+  assert.ok(t.indexOf("Mode") < t.indexOf("Classic") && t.indexOf("Setup") < t.indexOf("Gentle"), "group labels first");
+  const setup = lobbyView(3, { mode: "everyone", preset: "fast" }).setup;
+  assert.equal(text(part(corner, "p-setup-line")), setupLine(setup));
+  assert.ok(corner.indexOf("p-setup-line") > corner.indexOf('data-preset="fast"'), "the line under the setups");
+  // Classic and Normal pressed by default.
+  const plain = part(renderProjector(lobbyView(3), ui()), "p-corner left");
+  assert.deepEqual(pressable(plain, "data-mode").map((b) => b.pressed), [true, false]);
+  assert.deepEqual(pressable(plain, "data-preset").map((b) => b.pressed), [false, true, false]);
+});
+
+test("Custom: no setup button pressed and the line says Custom settings", () => {
+  const corner = part(renderProjector(lobbyView(3, { preset: "custom" }), ui()), "p-corner left");
+  assert.deepEqual(pressable(corner, "data-preset").map((b) => b.pressed), [false, false, false]);
+  assert.equal(text(part(corner, "p-setup-line")), "Custom settings");
+});
+
+test("lobby right corner: N joined, More settings and the sound button with ui.soundText", () => {
+  const html = renderProjector(lobbyView(15), ui({ soundText: "Sound: <Normal>" }));
+  const corner = part(html, "p-corner right");
+  assert.equal(text(part(corner, "p-count")), "15 joined");
+  assert.match(corner, /<button type="button" data-more>⚙ More settings<\/button>/);
+  assert.match(corner, /<button type="button" data-sound>Sound: &lt;Normal&gt;<\/button>/, "escaped");
+  // The locked line sits there too.
+  const locked = part(renderProjector(lobbyView(15, {}, { locked: true }), ui()), "p-corner right");
+  assert.match(locked, /class="p-locked">The game is locked: nobody new can join</);
+});
+
+test("the credits move to the top-left (class p-credits top)", () => {
+  const html = renderProjector(lobbyView(3), ui());
+  assert.match(html, /<p class="p-credits top">/);
+  assert.match(CSS, /\.p-credits\.top\s*\{[^}]*top:/);
+});
+
+test("lobbyHover lights the lobby bomb", () => {
+  const off = renderProjector(lobbyView(3), ui());
+  assert.ok(!off.includes("bomb-flame") && !/class="bomb lit"/.test(off));
+  const on = renderProjector(lobbyView(3), ui({ lobbyHover: true, bomb: LIT }));
+  assert.match(on, /class="bomb lit"/);
+  assert.ok(on.includes("bomb-flame"), "the flame flickers");
+  assert.ok(!/bomb-arrow|data-countdown/.test(on), "still no arrow and no number");
+});
+
+test("no lobby control carries a score, token or passcode", () => {
+  const junk = lobbyView(3, {}, { score: 987654, hostToken: "tok-host-secret", passcode: "pass-secret-42" });
+  junk.players[0].score = 123456;
+  junk.players[0].token = "tok-player-secret";
+  const html = renderProjector(junk, ui({ soundText: "Sound: Normal" }));
+  for (const s of ["987654", "123456", "tok-host-secret", "tok-player-secret", "pass-secret-42"]) assert.ok(!html.includes(s), s);
+  assert.ok(!/score|passcode|token/i.test(html));
 });

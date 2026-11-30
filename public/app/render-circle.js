@@ -20,6 +20,7 @@ import { tiles, matchedTiles } from "./tiles.js";
  *   hearts?: Map<string, number>,                  // motion.hearts(): player id to ms since they lost a heart
  *   sparks?: Map<string, Spark>,                   // motion.sparks(): player id to a silent or ghost answer's spark
  *   examples?: string[] | null,                    // the example words to show under the bomb, or null
+ *   start?: { ready: boolean },                    // the projector's lobby: the bomb is the Start button (disabled until ready)
  * }} CircleOptions
  */
 /** @typedef {ReturnType<import("./motion.js").createMotion>} Motion */
@@ -187,7 +188,12 @@ export function renderCircle(view, opts) {
     const len = Array.from(w.word).length;
     fly = `<div class="fly-word" style="${late(wordMs)};--x:${to.left.toFixed(1)}%;--y:${to.top.toFixed(1)}%;--n:${Math.max(12, len)}" aria-hidden="true">${matchedTiles(w.word, w.prompt)}</div>`;
   }
-  return `<div class="circle${opts.compact ? " compact" : ""}">${seats}<div class="circle-centre">${renderBomb(onScreen(opts, seated, current), opts.centre)}</div>${below}${fly}</div>`;
+  const bomb = renderBomb(onScreen(opts, seated, current), opts.centre);
+  // In the projector's lobby the bomb is the Start button, so it takes keyboard focus and Enter.
+  const centre = opts.start
+    ? `<button type="button" class="circle-centre bomb-start" data-start aria-label="Start game"${opts.start.ready ? "" : " disabled"}>${bomb}</button>`
+    : `<div class="circle-centre">${bomb}</div>`;
+  return `<div class="circle${opts.compact ? " compact" : ""}">${seats}${centre}${below}${fly}</div>`;
 }
 
 /**
