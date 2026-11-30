@@ -142,10 +142,12 @@ export function projectorView(room: Room): ProjectorView {
 
   if (room.phase === "lobby") {
     const st = room.settings;
+    // A setting the current mode doesn't declare reads as 0, never NaN.
+    const num = (key: string) => (Number.isFinite(Number(st[key])) ? Number(st[key]) : 0);
     view.setup = {
-      mode: String(st.mode), preset: String(st.preset), band: String(st.band), startLives: Number(st.startLives),
-      timerStyle: String(st.timerStyle), fuseMin: Number(st.fuseMin), fuseMax: Number(st.fuseMax),
-      turnTime: Number(st.turnTime), roundTime: Number(st.roundTime),
+      mode: String(st.mode), preset: String(st.preset), band: String(st.band), startLives: num("startLives"),
+      timerStyle: String(st.timerStyle), fuseMin: num("fuseMin"), fuseMax: num("fuseMax"),
+      turnTime: num("turnTime"), roundTime: num("roundTime"),
     };
   }
 

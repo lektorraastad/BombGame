@@ -520,7 +520,10 @@ test("projector view: setup in the lobby with mode, preset and the setup's value
   const e = projectorView(room).setup!;
   assert.equal(e.mode, "everyone");
   assert.equal(e.roundTime, 25);
+  assert.ok(finite(e), "everyone: no NaN");
   assert.equal(typeof s.timerStyle, "string");
+  const finite = (x: Record<string, unknown>) => Object.values(x).every((v) => typeof v !== "number" || Number.isFinite(v));
+  assert.ok(finite(s), "classic: no NaN");
   room.updateSettings({ mode: "classic" });
   assert.ok(room.join(TOKENS[1], "Player1").ok);
   assert.deepEqual(room.start(), { ok: true });
