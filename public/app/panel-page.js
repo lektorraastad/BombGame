@@ -3,8 +3,12 @@
 import { renderControl, kickClick } from "./render-control.js";
 import { reasonText } from "./render-player.js";
 import { themeOf } from "./theme.js";
+import { END_CONFIRM_MS } from "./host-bar.js";
 
 const KICK_CONFIRM_MS = 3000;
+/** A bar button whose press swaps it for its partner: the focus follows to the partner. */
+/** @type {Record<string, string>} */
+const PARTNER = { pause: "resume", resume: "pause", lock: "unlock", unlock: "lock" };
 /** How long Copy words says "Copied". */
 const COPIED_MS = 2000;
 
@@ -16,6 +20,9 @@ export function mountPanel(root, opts) {
   /** @type {any} */ let view = null;
   /** @type {string | null} */ let confirmKick = null;
   /** @type {any} */ let kickTimer = null;
+  // End game: the first click arms it ("Really end?"), a second click within END_CONFIRM_MS ends.
+  let endArmed = false;
+  /** @type {any} */ let endTimer = null;
   /** @type {string | null} */ let renaming = null;
   let message = "";
   // Whether "More settings" is open. The panel redraws on every view, so the fold's state lives here.
@@ -32,18 +39,19 @@ export function mountPanel(root, opts) {
     const keep = active && root.contains(active) && (active.type === "text" || active.type === "number")
       ? { sel: active.classList.contains("rename") ? "input.rename" : `input[name="${active.name}"]`, value: active.value }
       : null;
-    // After a click on a setup button or "More settings", the redraw would drop keyboard focus to the page.
+    // After a click on a button or "More settings", the redraw would drop keyboard focus to the page.
     const act = /** @type {HTMLElement | null} */ (document.activeElement);
-    const keepBtn = act && root.contains(act)
-      ? act.dataset.preset ? `button[data-preset="${act.dataset.preset}"]` : act.matches("details.more > summary") ? "details.more > summary" : null
-      : null;
+    const keepBtn = act && root.contains(act) ? focusAgain(act) : null;
     // Roy opens and closes the fold with the browser's own <details>: read it before it is replaced.
     const fold = /** @type {HTMLDetailsElement | null} */ (root.querySelector("details.more"));
     if (fold) moreOpen = fold.open;
     const keepBox = act && root.contains(act) && act.matches("[data-copy-fallback]");
-    root.innerHTML = renderControl(view, { overlay: opts.overlay, confirmKick, renaming, message, moreOpen, copied, copyFallback });
+    root.innerHTML = renderControl(view, { overlay: opts.overlay, confirmKick, renaming, message, moreOpen, copied, copyFallback, endArmed });
     if (keepBox) selectFallback();
-    if (keepBtn) /** @type {HTMLElement | null} */ (root.querySelector(keepBtn))?.focus();
+    if (keepBtn) {
+      const again = /** @type {HTMLElement | null} */ (keepBtn.map((sel) => root.querySelector(sel)).find(Boolean) ?? null);
+      again?.focus();
+    }
     if (keep) {
       const box = /** @type {HTMLInputElement | null} */ (root.querySelector(keep.sel));
       if (box && !box.disabled) {
@@ -51,6 +59,21 @@ export function mountPanel(root, opts) {
         box.focus();
       }
     }
+  }
+
+  /**
+   * Where the focus goes after a redraw, as selectors to try in turn, or null.
+   * @param {HTMLElement} el the focused element before the redraw
+   * @returns {string[] | null}
+   */
+  function focusAgain(el) {
+    const d = el.dataset;
+    if (d.preset) return [`button[data-preset="${d.preset}"]`];
+    if (d.cmd) return [`button[data-cmd="${d.cmd}"]`, ...(PARTNER[d.cmd] ? [`button[data-cmd="${PARTNER[d.cmd]}"]`] : [])];
+    if (el.hasAttribute("data-copy-words")) return ["button[data-copy-words]"];
+    if (d.action === "kick" && d.pid) return [`button[data-action="kick"][data-pid="${CSS.escape(d.pid)}"]`];
+    if (el.matches("details.more > summary")) return ["details.more > summary"];
+    return null;
   }
 
   /** Focus the fallback box with all its words selected, ready to copy by hand. */
@@ -92,6 +115,24 @@ export function mountPanel(root, opts) {
     }
   }
 
+  /** End game: arm on the first click, end on the second. Disarms after END_CONFIRM_MS. */
+  function endClick() {
+    if (endTimer !== null) clearTimeout(endTimer);
+    endTimer = null;
+    if (endArmed) {
+      endArmed = false;
+      send({ t: "cmd", cmd: "end" });
+    } else {
+      endArmed = true;
+      endTimer = setTimeout(() => {
+        endTimer = null;
+        endArmed = false;
+        draw();
+      }, END_CONFIRM_MS);
+    }
+    draw();
+  }
+
   function saveRename() {
     const box = /** @type {HTMLInputElement | null} */ (root.querySelector("input.rename"));
     if (box && renaming) {
@@ -106,6 +147,7 @@ export function mountPanel(root, opts) {
     const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (ev.target).closest("button"));
     if (!el || !root.contains(el)) return;
     const cmd = el.dataset.cmd;
+    if (cmd === "end") return endClick();
     if (cmd) return send({ t: "cmd", cmd });
     if (el.hasAttribute("data-copy-words")) return copyWords();
     const preset = el.dataset.preset;
@@ -181,6 +223,12 @@ export function mountPanel(root, opts) {
       if (v.phase !== "results") {
         copyFallback = false;
         copied = false;
+      }
+      // Once the game is over there is nothing left to end.
+      if (!(v.phase === "playing" || v.phase === "paused") && endArmed) {
+        endArmed = false;
+        if (endTimer !== null) clearTimeout(endTimer);
+        endTimer = null;
       }
       // The control page follows the theme too. On the projector the overlay's view is the same room.
       document.documentElement.dataset.theme = themeOf(v);

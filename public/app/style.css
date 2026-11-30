@@ -929,24 +929,51 @@ body.bar-shown .p-examples { transform: translateY(calc(-1 * var(--bar-h))); }
 .overlay-bar button { width: auto; margin: 0; font-size: 16px; padding: 6px 14px; border-width: 3px; box-shadow: inset 0 -3px 0 var(--tile-edge); }
 
 /* ---- Control panel (control page and overlay) ---- */
-.panelpage { max-width: 760px; margin: 0 auto; padding: 12px; }
-.controlbody > .banner { max-width: 760px; margin: 10px auto 0; }
-.ctl { font-size: 16px; font-weight: 400; }
-.ctl-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 18px; margin: 6px 0 12px; }
-.ctl-head strong { color: var(--spark); font-family: var(--font-display); font-weight: 800; font-size: 24px; letter-spacing: 0.12em; }
-.ctl-msg { background: var(--refusal); color: var(--tile-ink); font-weight: 600; padding: 8px 10px; border-radius: 10px; margin: 6px 0; }
-.ctl-status { margin: 10px 0; }
+.panelpage { max-width: 1240px; margin: 0 auto; padding: 12px 16px; }
+.controlbody > .banner { max-width: 1240px; margin: 10px auto 0; }
+/* The panel sizes its columns by its own width, so the narrow overlay on the projector stacks too. */
+.ctl { font-size: 16px; font-weight: 400; container-type: inline-size; }
+/* The top bar: the logo, the room, the phase tag, and on the right only the buttons for right now. */
+.ctl-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 6px 0 14px; border-bottom: 2px solid var(--muted); }
+.ctl-top .logo-small { height: 30px; }
+.ctl-room { font-size: 18px; color: var(--muted); }
+.ctl-room strong { color: var(--spark); font-family: var(--font-display); font-weight: 800; font-size: 24px; letter-spacing: 0.12em; margin-left: 4px; }
+.ctl-phase {
+  font-family: var(--font-display); font-weight: 800; font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase;
+  background: var(--tile); color: var(--tile-ink); padding: 4px 12px; border-radius: 999px; white-space: nowrap;
+}
+.ctl-buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-left: auto; }
+.ctl .ctl-buttons button { width: auto; padding: 8px 18px; white-space: nowrap; }
+.ctl .ctl-buttons button.spark-button {
+  background: var(--spark); color: var(--tile-ink); border-color: var(--tile-ink);
+  box-shadow: inset 0 -4px 0 color-mix(in srgb, var(--spark) 68%, var(--tile-ink));
+}
+.ctl .ctl-buttons button.armed { background: var(--refusal); color: var(--tile-ink); border-color: var(--tile-ink); box-shadow: inset 0 -4px 0 color-mix(in srgb, var(--refusal) 68%, var(--tile-ink)); }
+.ctl button:focus-visible { outline: 3px solid var(--names); outline-offset: 2px; }
+.ctl-msg { background: var(--refusal); color: var(--tile-ink); font-weight: 600; padding: 8px 10px; border-radius: 10px; margin: 10px 0 0; }
+/* Two columns when the panel is wide: settings on the left, the prompt line and players on the right. */
+.ctl-cols { display: grid; gap: 0 36px; }
+@container (min-width: 900px) {
+  .ctl-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: start; }
+}
+.ctl-status { margin: 18px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--panel); font-size: 18px; }
+.ctl-overlay .ctl-status { background: var(--stage); }
 .ctl-status strong { color: var(--names); font-family: var(--font-display); font-weight: 800; letter-spacing: 0.06em; }
-.ctl-buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .ctl button { margin: 0; font-size: 17px; padding: 10px 6px; border-width: 3px; box-shadow: inset 0 -4px 0 var(--tile-edge); }
 .ctl button:disabled { background: transparent; color: var(--muted); border: 3px dashed var(--muted); box-shadow: none; opacity: 0.7; }
 .ctl button.small {
   width: auto; padding: 3px 9px; font-family: var(--font-read); font-size: 13px; font-weight: 600; background: var(--panel); color: var(--names);
   border: 2px solid var(--muted); box-shadow: none;
 }
-.ctl-end { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 10px; }
+/* Rename and Kick show on the row under the mouse or with keyboard focus, and always on a touch screen.
+   Faded out rather than hidden, so the keyboard still reaches them. */
+.ctl .row-action { opacity: 0; }
+.ctl tr:is(:hover, :focus-within) .row-action, .ctl .row-action.armed { opacity: 1; }
+@media (hover: none) {
+  .ctl .row-action { opacity: 1; }
+}
 .ctl-copybox {
-  grid-column: 1 / -1; width: 100%; box-sizing: border-box; font: inherit; font-size: 15px; resize: vertical;
+  display: block; margin: 12px 0 0; width: 100%; box-sizing: border-box; font: inherit; font-size: 15px; resize: vertical;
   background: var(--tile); color: var(--tile-ink); border: 2px solid var(--tile-edge); border-radius: 8px; padding: 6px 8px;
 }
 .ctl-copybox[hidden] { display: none; }
@@ -959,7 +986,7 @@ body.bar-shown .p-examples { transform: translateY(calc(-1 * var(--bar-h))); }
 .ctl td.state { font-size: 13px; color: var(--muted); }
 .ctl input.rename { width: 9em; font-size: 16px; padding: 4px 6px; border-width: 2px; box-shadow: none; }
 .ctl input[type="number"], .ctl select, .ctl input.rename { color: var(--tile-ink); }
-.ctl-form fieldset.settings, .ctl-form fieldset.look { border: 3px solid var(--muted); border-radius: 12px; margin: 18px 0 0; padding: 8px 12px 12px; }
+.ctl-form fieldset.settings, .ctl-form fieldset.look { border: 3px solid var(--muted); border-radius: 12px; margin: 18px 0 0; padding: 8px 14px 12px; background: var(--panel); }
 .ctl-form fieldset.settings:disabled .field { opacity: 0.5; }
 .ctl-form legend { font-family: var(--font-display); font-weight: 800; padding: 0 6px; }
 .ctl .note { color: var(--names); margin: 4px 0 8px; }
@@ -989,7 +1016,6 @@ body.bar-shown .p-examples { transform: translateY(calc(-1 * var(--bar-h))); }
 
 @media (max-width: 480px) {
   .joinpage h1 { font-size: 44px; }
-  .ctl-buttons { grid-template-columns: repeat(2, 1fr); }
   .ctl th, .ctl td { padding: 5px 2px; }
 }
 
