@@ -6,7 +6,7 @@ import { esc } from "./escape.js";
 import { renderBomb } from "./bomb.js";
 import { avatarImg } from "./avatars.js";
 import { seatPosition, seatedPlayers, screenAngle, ONE_RING_MAX } from "./circle-geometry.js";
-import { tiles, matchedTiles } from "./tiles.js";
+import { tiles, matchedTiles, matchedText, promptLabel, shortestFirst } from "./tiles.js";
 
 /**
  * @typedef {{
@@ -20,6 +20,8 @@ import { tiles, matchedTiles } from "./tiles.js";
  *   hearts?: Map<string, number>,                  // motion.hearts(): player id to ms since they lost a heart
  *   sparks?: Map<string, Spark>,                   // motion.sparks(): player id to a silent or ghost answer's spark
  *   examples?: string[] | null,                    // the example words to show under the bomb, or null
+ *   examplesPrompt?: PromptInfo | null,            // the prompt the examples answer (the label names it), or null
+ *   pastWords?: "text" | "tiles",                  // each seat's last word as plain text or as tiles (the default)
  *   start?: { ready: boolean },                    // the projector's lobby: the bomb is the Start button (disabled until ready)
  * }} CircleOptions
  */
@@ -27,15 +29,19 @@ import { tiles, matchedTiles } from "./tiles.js";
 /** @typedef {ReturnType<Motion["word"]>} WordMoment */
 /** @typedef {ReturnType<Motion["refused"]>} RefusedMoment */
 /** @typedef {{ elapsedMs: number, ghost: boolean }} Spark */
+/** @typedef {import("./tiles.js").PromptInfo} PromptInfo */
 
 /**
  * The moments for the circle, from a page's UI options (the projector's or the laptop's). The
  * examples are only the ones the page says to show now (motion.examplesShown): left out, none.
- * @param {{ word?: WordMoment, refused?: RefusedMoment, hearts?: Map<string, number>, sparks?: Map<string, Spark>, examples?: string[] | null }} ui
- * @returns {Pick<CircleOptions, "word" | "refused" | "hearts" | "sparks" | "examples">}
+ * @param {{ word?: WordMoment, refused?: RefusedMoment, hearts?: Map<string, number>, sparks?: Map<string, Spark>, examples?: string[] | null, examplesPrompt?: PromptInfo | null }} ui
+ * @returns {Pick<CircleOptions, "word" | "refused" | "hearts" | "sparks" | "examples" | "examplesPrompt">}
  */
 export function circleMoments(ui) {
-  return { word: ui.word ?? null, refused: ui.refused ?? null, hearts: ui.hearts, sparks: ui.sparks, examples: ui.examples ?? null };
+  return {
+    word: ui.word ?? null, refused: ui.refused ?? null, hearts: ui.hearts, sparks: ui.sparks,
+    examples: ui.examples ?? null, examplesPrompt: ui.examplesPrompt ?? null,
+  };
 }
 
 /** @param {unknown} n */
@@ -78,13 +84,15 @@ export function spotlightText(view, seatCount) {
 
 /**
  * The word under a player's name: their live typing during their own turn (unless the spotlight
- * shows it, then nothing), otherwise the last word they played, with the prompt's letters raised.
- * `shake` is the refused moment's ms when this seat's typing shakes; `land` the correct word's
- * moment for this seat: it lands from the spotlight ("landing") or just pops in ("pop-in").
+ * shows it, then nothing), otherwise the last word they played, with the prompt's letters raised
+ * (tiles) or bold (`text`: plain text is history, tiles are live). In text --n counts the letters,
+ * so style.css can shrink a long word. `shake` is the refused moment's ms when this seat's typing
+ * shakes; `land` the correct word's moment for this seat: it lands from the spotlight ("landing")
+ * or just pops in ("pop-in").
  * @param {any} view @param {any} p @param {string | null} spot
- * @param {number | null} shake @param {null | { ms: number, flight: boolean }} land
+ * @param {number | null} shake @param {null | { ms: number, flight: boolean }} land @param {boolean} text
  */
-function word(view, p, spot, shake, land) {
+function word(view, p, spot, shake, land, text) {
   if (p.id === view.mode?.current && spot !== null) return "";
   if (p.id === view.mode?.current && typeof view.typing === "string") {
     const sh = shake === null ? `<span class="typing">` : `<span class="typing shake" style="${late(shake)}">`;
@@ -92,24 +100,29 @@ function word(view, p, spot, shake, land) {
   }
   const last = p.lastWord;
   if (last && typeof last.word === "string") {
-    const open = land === null
-      ? `<span class="last-word">`
-      : `<span class="last-word ${land.flight ? "landing" : "pop-in"}" style="${late(land.ms)}">`;
-    return `${open}${matchedTiles(last.word, last.prompt)}</span>`;
+    const styles = [land === null ? "" : late(land.ms), text ? `--n:${Array.from(last.word).length}` : ""].filter(Boolean).join(";");
+    const cls = land === null ? "last-word" : `last-word ${land.flight ? "landing" : "pop-in"}`;
+    const open = styles ? `<span class="${cls}" style="${styles}">` : `<span class="${cls}">`;
+    return `${open}${text ? matchedText(last.word, last.prompt) : matchedTiles(last.word, last.prompt)}</span>`;
   }
   return "";
 }
 
 /**
- * The example words under the bomb, in the spotlight's place, on letter tiles. --n counts their
- * letters and the gaps between them, so a long set gets smaller tiles and stays clear of the seats.
- * @param {string[]} words
+ * The example words under the bomb, in the spotlight's place, on letter tiles. With the prompt they
+ * answer, the label names it (FOR "APP" · COULD HAVE SAID), the words go shortest first and their
+ * prompt letters are raised; without one (an older server) it is the plain label, in the given order.
+ * --n counts their letters and the gaps between them, so a long set gets smaller tiles and stays
+ * clear of the seats.
+ * @param {string[]} words @param {PromptInfo | null | undefined} prompt
  */
-function spotExamples(words) {
-  const n = words.reduce((sum, w) => sum + Array.from(w).length, 0) + 2 * (words.length - 1);
+function spotExamples(words, prompt) {
+  const label = promptLabel(prompt);
+  const list = label ? shortestFirst(words) : words;
+  const n = list.reduce((sum, w) => sum + Array.from(w).length, 0) + 2 * (list.length - 1);
   // --n sits on the outer box, whose font size reads it (the row and the label inherit the size).
-  return `<div class="spot-examples" style="--n:${n}"><span class="spot-examples-label">Could have said</span>`
-    + `<div class="spot-examples-row">${words.map((w) => tiles(w)).join("")}</div></div>`;
+  return `<div class="spot-examples" style="--n:${n}"><span class="spot-examples-label">${label ? `${label} · COULD HAVE SAID` : "Could have said"}</span>`
+    + `<div class="spot-examples-row">${list.map((w) => (label ? matchedTiles(w, prompt) : tiles(w))).join("")}</div></div>`;
 }
 
 /**
@@ -169,7 +182,7 @@ export function renderCircle(view, opts) {
       const name = nameShakes && refusedMs !== null
         ? `<span class="name shake" style="${late(refusedMs)}">${esc(p.nickname)}</span>`
         : `<span class="name">${esc(p.nickname)}</span>`;
-      const under = word(view, p, spot, refused && typingShown ? refusedMs : null, land);
+      const under = word(view, p, spot, refused && typingShown ? refusedMs : null, land, opts.pastWords === "text");
       const sparked = opts.sparks instanceof Map ? spark(opts.sparks.get(p.id)) : "";
       return `<div class="${cls}" style="${style}">${avatarImg(p.avatar)}${sparked}${name}${lives}${away}${answered}${under}</div>`;
     })
@@ -178,7 +191,7 @@ export function renderCircle(view, opts) {
   const spotlight = spot === null
     ? ""
     : `<div class="spotlight${spotShakes ? ` refused" style="${late(refusedMs ?? 0)}` : ""}">${tiles(spot)}<span class="caret"></span></div>`;
-  const below = examples.length ? spotExamples(examples) : spotlight;
+  const below = examples.length ? spotExamples(examples, opts.examplesPrompt) : spotlight;
 
   // The flying word, on top of everything (the next turn draws as normal underneath), in
   // percentages of the ring box: from the spotlight's place to the seat's word.

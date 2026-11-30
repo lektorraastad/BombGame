@@ -534,6 +534,19 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
 .circle .seat:not(.small) .last-word:has(.tiles > :nth-child(14)) { --n: 14; }
 .circle .seat:not(.small) .last-word:has(.tiles > :nth-child(15)) { --n: 15; }
 .circle .seat:not(.small) .last-word:has(.tiles > :nth-child(16)) { --n: 16; }
+/* Past words as plain text (render-circle.js's pastWords "text", on the projector): tiles mean
+   happening now, plain text means history. The word sits on the stage in the names' colour, with no
+   box, and the letters that answered the prompt are bold in the highlight colour, so the match shows
+   by weight as well as colour. 0.8 x the seat's name size; render-circle.js puts the letter count
+   in --n, and a long word gets smaller text so its line stays within --text-cap (Rubik's letters
+   average about 0.6em), clear of the neighbouring seats: staying clear wins over the size. */
+.circle .seat .last-word:has(> .ptext) {
+  --n: 8; --text-cap: 6.1em; margin-top: 0.04em; white-space: nowrap;
+  font-size: min(0.8em, calc(var(--text-cap) / (0.6 * var(--n))));
+}
+.circle.compact .seat .last-word:has(> .ptext) { --text-cap: 9em; }
+.ptext { font-family: var(--font-display); font-weight: 700; color: var(--names); background: none; white-space: nowrap; }
+.ptext .hit { color: var(--spark); font-weight: 800; }
 /* Live typing is one row of tiles on every circle, never split mid-word: the seat grows to fit. */
 .circle .seat .typing { display: inline-flex; align-items: center; flex-wrap: nowrap; justify-content: center; max-width: none; }
 .circle .seat .typing .tiles { flex-wrap: nowrap; max-width: none; }
@@ -1125,6 +1138,9 @@ main:not(.p-lobby) .circle .seat:not(.small) > .spark { font-size: 1.5em; }
     100% { transform: translate(-50%, -50%) scale(1); }
   }
   @keyframes word-land { 0%, 84% { opacity: 0; } 100% { opacity: 1; } }
+  /* As text it fades in over the last 150 ms, as the flying tiles fade out over it. */
+  .circle .seat .last-word.landing:has(> .ptext) { animation-name: word-land-text; }
+  @keyframes word-land-text { 0%, 77% { opacity: 0; } 100% { opacity: 1; } }
   /* Without a spotlight the word just pops in at the seat. */
   .circle .seat .last-word.pop-in { animation: word-pop-in 320ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
   @keyframes word-pop-in { from { transform: scale(0.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }

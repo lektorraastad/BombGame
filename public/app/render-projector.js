@@ -3,7 +3,7 @@
 // render-results.js. The projector view has no scores, ghost points or tokens to show.
 import { esc } from "./escape.js";
 import { renderCircle, circleMoments } from "./render-circle.js";
-import { tiles } from "./tiles.js";
+import { tiles, matchedText, shortestFirst } from "./tiles.js";
 import { ONE_RING_MAX, seatedPlayers } from "./circle-geometry.js";
 import { renderLogo } from "./logo.js";
 import { EMOJI_CREDIT } from "./avatars.js";
@@ -23,6 +23,7 @@ import { setupLine } from "./host-bar.js";
  *   hearts?: Map<string, number>,
  *   sparks?: import("./render-circle.js").CircleOptions["sparks"],  // motion.sparks(): silent and ghost answers
  *   examples?: string[] | null,                    // the example words to show now (motion.examplesShown), else null or left out
+ *   examplesPrompt?: import("./tiles.js").PromptInfo | null,  // the prompt those examples answer
  *   win?: WinMoment,                               // motion.win(): the winner's moment on the results
  *   finale?: { elapsedMs: number } | null,         // motion.finale(): the finale's clock on the results; null for its end picture
  *   maxWords?: number,                             // how many words fit on the results' word wall (host-page.js measures it)
@@ -36,6 +37,8 @@ import { setupLine } from "./host-bar.js";
 
 /** @type {Record<string, string>} */
 const ASK = { contains: "CONTAINS", starts: "STARTS WITH", ends: "ENDS WITH" };
+/** The bottom line's prompt, in sentence case: For "GI", could have said: … @type {Record<string, string>} */
+const FOR = { contains: "For", starts: "Starts with", ends: "Ends with" };
 
 /** The lobby's bomb: the fuse not lit yet, no arrow, nothing counting. @type {BombState} */
 const UNLIT = { lit: false, arrow: null, countdownMs: null, fuse: null, explosion: null, tension: null };
@@ -70,7 +73,8 @@ function screen(view, ui) {
  * @param {{ ready: boolean }} [start]
  */
 function ring(view, ui, bomb, centre, start) {
-  const opts = { compact: false, bomb, centre, popElapsed: ui.popElapsed, aspect: ui.ringAspect, ...circleMoments(ui), start };
+  // Past words are plain text here: tiles are for what is happening now.
+  const opts = { compact: false, bomb, centre, popElapsed: ui.popElapsed, aspect: ui.ringAspect, ...circleMoments(ui), start, pastWords: /** @type {const} */ ("text") };
   return `<div class="p-ring">${renderCircle(view, opts)}</div>`;
 }
 
@@ -152,7 +156,12 @@ function examples(view, ui) {
   // until the next explosion (the page's list is nulled once typing appears).
   const words = view.examples;
   if (!Array.isArray(words) || words.length === 0) return `<div class="p-examples big"></div>`;
-  return `<div class="p-examples big">Could have said: ${words.map(esc).join(", ")}</div>`;
+  // With the prompt they answer: named, shortest first, its letters bold. Without (an older server), as before.
+  const p = view.examplesPrompt;
+  const lead = p && typeof p.text === "string" && p.text !== "" && Object.hasOwn(FOR, p.type) ? FOR[p.type] : undefined;
+  if (!lead) return `<div class="p-examples big">Could have said: ${words.map(esc).join(", ")}</div>`;
+  const list = shortestFirst(words).map((w) => matchedText(w, p)).join(", ");
+  return `<div class="p-examples big">${lead} "${esc(p.text.toUpperCase())}", could have said: ${list}</div>`;
 }
 
 /** @param {any} view @param {ProjectorUi} ui */

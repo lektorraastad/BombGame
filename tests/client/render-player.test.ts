@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { renderPlayer, reasonText, renderPicker, wordTiles, bonusTiles } from "../../public/app/render-player.js";
+import { renderPlayer, reasonText, renderPicker, wordTiles, bonusTiles, PAST_WORDS } from "../../public/app/render-player.js";
 import { AVATARS, avatarImg, trophyImg } from "../../public/app/avatars.js";
 import { tiles, matchedTiles } from "../../public/app/tiles.js";
 import { screenAngle } from "../../public/app/circle-geometry.js";
@@ -592,4 +592,8 @@ test("laptop finale: no winner keeps today's card", () => {
 test("style.css: the laptop's finale is a bare circle beside the card, stacked under 1100px", () => {
   assert.match(CSS, /\n\.r-two\.r-finale \{[^}]*background:\s*none/);
   assert.match(CSS, /@media \(max-width: 1099px\) \{[^\n]*\.r-two\.r-finale/);
+});
+
+test("PAST_WORDS: the laptops keep tiles for past words until Roy picks", () => {
+  assert.equal(PAST_WORDS, "tiles");
 });

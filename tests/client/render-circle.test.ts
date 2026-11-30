@@ -5,7 +5,7 @@ import { renderCircle, spotlightText, circleMoments } from "../../public/app/ren
 import { seatPosition, screenAngle } from "../../public/app/circle-geometry.js";
 import { renderBomb, type BombState } from "../../public/app/bomb.js";
 import { avatarImg } from "../../public/app/avatars.js";
-import { matchedTiles, tiles } from "../../public/app/tiles.js";
+import { matchedTiles, matchedText, tiles } from "../../public/app/tiles.js";
 import { esc } from "../../public/app/escape.js";
 import { POP_MS } from "../../public/app/motion.js";
 
@@ -449,6 +449,73 @@ test("circleMoments passes the sparks on", () => {
   assert.equal(circleMoments({}).sparks, undefined);
 });
 
+// ---- past words as plain text (the projector) and the labelled examples ----
+
+test("pastWords text: a seat's last word is .last-word .ptext with the prompt letters in b.hit, and no .tile inside it", () => {
+  const view = classic([player("a", { lastWord: { word: "station", prompt: ST_PROMPT } }), player("b")], "b");
+  const [a] = seats(draw(view, { pastWords: "text" }));
+  assert.ok(a.inner.includes(`<span class="last-word" style="--n:7">${matchedText("station", ST_PROMPT)}</span>`), a.inner);
+  assert.ok(a.inner.includes(`<b class="hit">st</b>`));
+  const word = a.inner.slice(a.inner.indexOf('class="last-word"'));
+  assert.ok(!word.includes("tile"), word);
+  // --n counts the letters (code points), so a long word gets smaller text; escaped like the rest.
+  const long = classic([player("a", { lastWord: { word: "<æøå>stationsxyz", prompt: ST_PROMPT } }), player("b")], "b");
+  const html = draw(long, { pastWords: "text" });
+  assert.ok(html.includes(`<span class="last-word" style="--n:16">${matchedText("<æøå>stationsxyz", ST_PROMPT)}</span>`));
+  assert.ok(!html.includes("<æøå>"));
+  // The moments keep their classes: landing from the spotlight, or popping in.
+  const landing = seats(draw(afterWord(), { pastWords: "text", word: flying() }))[0];
+  assert.ok(landing.inner.includes(`<span class="last-word landing" style="animation-delay:-120ms;--n:7">${matchedText("station", ST_PROMPT)}</span>`), landing.inner);
+  const pop = seats(draw(afterWord(), { pastWords: "text", word: flying({ fromSpotlight: false, elapsedMs: 50 }) }))[0];
+  assert.ok(pop.inner.includes(`<span class="last-word pop-in" style="animation-delay:-50ms;--n:7">${matchedText("station", ST_PROMPT)}</span>`), pop.inner);
+});
+
+test("pastWords tiles: unchanged, and tiles is the default", () => {
+  for (const over of [{ pastWords: "tiles" }, {}, { pastWords: "junk" }]) {
+    const [a] = seats(draw(afterWord(), over));
+    assert.ok(a.inner.includes(`<span class="last-word">${matchedTiles("station", ST_PROMPT)}</span>`), JSON.stringify(over));
+    assert.ok(!a.inner.includes("ptext"));
+  }
+});
+
+test("the flying word stays tiles with pastWords text", () => {
+  const html = draw(afterWord(), { pastWords: "text", word: flying() });
+  const fly = html.match(/<div class="fly-word" style="[^"]*" aria-hidden="true">(.*?)<\/div>/s);
+  assert.ok(fly);
+  assert.equal(fly[1], matchedTiles("station", ST_PROMPT));
+  // Typing is live, so it stays tiles too.
+  const typing = draw(classic(fifteen(), "p3", { typing: "ro" }), { pastWords: "text" });
+  assert.ok(typing.includes(`<div class="spotlight">${tiles("ro")}<span class="caret"></span></div>`));
+  const many = Array.from({ length: 24 }, (_, i) => player(`x${i}`));
+  const under = seats(draw(classic(many, "x0", { typing: "ro" }), { pastWords: "text" }))[0];
+  assert.ok(under.inner.includes(`<span class="typing">${tiles("ro")}<span class="caret"></span></span>`));
+});
+
+test('examples under the bomb: the label is FOR "APP" · COULD HAVE SAID, the words are shortest first, and the matched tiles are raised', () => {
+  const prompt = { text: "app", type: "contains" };
+  const words = ["happiness", "apple", "<app>", "happy"];
+  const html = draw(afterWord(), { examples: words, examplesPrompt: prompt });
+  const sorted = ["apple", "<app>", "happy", "happiness"];
+  const row = sorted.map((w) => matchedTiles(w, prompt)).join("");
+  assert.ok(html.includes(`<span class="spot-examples-label">FOR "APP" · COULD HAVE SAID</span><div class="spot-examples-row">${row}</div>`), html);
+  // Each word has its three prompt letters raised.
+  const r = html.slice(html.indexOf('class="spot-examples-row"'));
+  assert.equal((r.match(/tile matched/g) ?? []).length, 12);
+  // The other prompt types name theirs.
+  assert.ok(draw(afterWord(), { examples: ["stone"], examplesPrompt: { text: "st", type: "starts" } }).includes(`STARTS WITH "ST" · COULD HAVE SAID`));
+  assert.ok(draw(afterWord(), { examples: ["best"], examplesPrompt: { text: "st", type: "ends" } }).includes(`ENDS WITH "ST" · COULD HAVE SAID`));
+  // circleMoments passes the prompt on with the examples.
+  assert.deepEqual(circleMoments({ examples: ["apple"], examplesPrompt: prompt }).examplesPrompt, prompt);
+  assert.equal(circleMoments({}).examplesPrompt, null);
+});
+
+test("no examplesPrompt (an older server): the old label 'Could have said', unsorted words still shown", () => {
+  for (const examplesPrompt of [undefined, null, { text: "", type: "contains" }, { text: "st", type: "junk" }]) {
+    const html = draw(afterWord(), { examples: ["happiness", "apple"], examplesPrompt });
+    assert.ok(html.includes(`<span class="spot-examples-label">Could have said</span><div class="spot-examples-row">${tiles("happiness")}${tiles("apple")}</div>`), JSON.stringify(examplesPrompt));
+  }
+});
+
 test("with more than 20 seats the examples are not drawn under the bomb", () => {
   const many = Array.from({ length: 24 }, (_, i) => player(`x${i}`));
   assert.ok(!draw(classic(many, "x0"), { examples: ["stone"] }).includes("spot-examples"));
@@ -534,4 +601,15 @@ test("start renders the centre as a button and escapes nothing new", () => {
   const plain = draw(view, { centre });
   assert.ok(plain.includes(`<div class="circle-centre">${renderBomb(BOMB, centre)}</div>`));
   assert.ok(!plain.includes("data-start"));
+});
+
+test("style.css: a plain-text past word is the names' colour with no box, its hit bold in the spark colour, 0.8 x the name at most", () => {
+  const rule = (sel: string) => CSS.match(new RegExp(`\\n${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`))?.[1] ?? "";
+  assert.match(rule(".ptext"), /color:\s*var\(--names\)/);
+  assert.match(rule(".ptext"), /background:\s*none/);
+  assert.match(rule(".ptext .hit"), /color:\s*var\(--spark\)/);
+  assert.match(rule(".ptext .hit"), /font-weight:\s*800/);
+  assert.match(rule(".circle .seat .last-word:has(> .ptext)"), /font-size:\s*min\(0\.8em, calc\(var\(--text-cap\) \/ \(0\.6 \* var\(--n\)\)\)\)/);
+  // The landing fades the text in over the last 150 ms of the 650 ms moment, only with motion allowed.
+  assert.match(CSS, /@media \(prefers-reduced-motion: no-preference\) \{[^]*\.last-word\.landing:has\(> \.ptext\) \{ animation-name: word-land-text; \}[^]*@keyframes word-land-text \{ 0%, 77% \{ opacity: 0; \} 100% \{ opacity: 1; \} \}/);
 });

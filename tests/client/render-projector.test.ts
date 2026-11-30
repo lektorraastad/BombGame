@@ -7,7 +7,7 @@ import { setupLine } from "../../public/app/host-bar.js";
 import { WORD_LIST_CREDITS } from "../../src/words/credits.ts";
 import { CREDITS } from "../../public/app/credits.js";
 import { AVATARS, EMOJI_CREDIT, avatarImg } from "../../public/app/avatars.js";
-import { tiles, matchedTiles } from "../../public/app/tiles.js";
+import { tiles, matchedTiles, matchedText } from "../../public/app/tiles.js";
 import { screenAngle } from "../../public/app/circle-geometry.js";
 import { createRoom } from "../../src/engine/registry.ts";
 import { createPromptBank } from "../../src/engine/prompts.ts";
@@ -180,7 +180,8 @@ test("classic: the circle, a lit bomb with the arrow, and the prompt on the bomb
   const after = draw(c.room);
   const mine = seatsOf(after).find((s) => s.inner.includes("last-word") && nameOf(s.inner) === c.room.players().find((p) => p.id === on)!.nickname);
   assert.ok(mine, "the word under the player who played it");
-  assert.ok(mine.inner.includes(`<span class="last-word">${matchedTiles("station", { text: "st", type: "contains" })}</span>`));
+  // History is plain text on the projector, with the prompt letters bold.
+  assert.ok(mine.inner.includes(`<span class="last-word" style="--n:7">${matchedText("station", { text: "st", type: "contains" })}</span>`));
   assert.ok(!after.includes("p-last") && !after.includes("p-typing"));
 
   const v = game({ mode: "classic", timerStyle: "visible", turnTime: 12 });
@@ -219,6 +220,37 @@ test("with more than 20 seats the examples stay on the bottom line, bigger, and 
   const none = renderProjector({ ...view, examples: [] }, ui({ examples: ["x"] }));
   assert.ok(none.includes('<div class="p-examples big"></div>'));
   assert.match(CSS, /\.p-examples\.big \{[^}]*font-size: 4vh/);
+});
+
+test("the projector's two-ring bottom line: For \"GI\", could have said: then the words, shortest first, each as matchedText", () => {
+  const players = Array.from({ length: 24 }, (_, i) => ({ id: `x${i}`, nickname: `N${i}`, avatar: 0, lives: 2, alive: true, connected: true, spectator: false }));
+  const gi = { text: "gi", type: "contains" };
+  const view = { code: "ABCD", phase: "playing", paused: false, locked: false, players, prompt: { text: "st", type: "contains" }, mode: { seats: players.map((p) => p.id), current: "x0" }, examples: ["original", "begin", "giant", "<gi>"], examplesPrompt: gi };
+  const html = renderProjector(view, ui());
+  const words = ["<gi>", "begin", "giant", "original"].map((w) => matchedText(w, gi)).join(", ");
+  assert.ok(html.includes(`<div class="p-examples big">For "GI", could have said: ${words}</div>`), html);
+  assert.ok(!html.includes("<gi>"));
+  assert.ok(text(html).includes('For "GI", could have said: &lt;gi&gt;, begin, giant, original'));
+  // The other prompt types, in sentence case.
+  assert.ok(renderProjector({ ...view, examples: ["stone"], examplesPrompt: { text: "st", type: "starts" } }, ui()).includes(`Starts with "ST", could have said: ${matchedText("stone", { text: "st", type: "starts" })}</div>`));
+  assert.ok(renderProjector({ ...view, examples: ["best"], examplesPrompt: { text: "st", type: "ends" } }, ui()).includes(`Ends with "ST", could have said: ${matchedText("best", { text: "st", type: "ends" })}</div>`));
+  // A prompt that isn't real (an older or tampered server): the old line, as before.
+  for (const bad of [{ text: "gi", type: "constructor" }, { text: "", type: "contains" }, null]) {
+    assert.ok(renderProjector({ ...view, examples: ["stone"], examplesPrompt: bad }, ui()).includes('<div class="p-examples big">Could have said: stone</div>'), JSON.stringify(bad));
+  }
+  // Past words on the projector are plain text.
+  const withWord = players.map((p, i) => (i === 3 ? { ...p, lastWord: { word: "station", prompt: { text: "st", type: "contains" } } } : p));
+  assert.ok(renderProjector({ ...view, players: withWord }, ui()).includes(`<span class="last-word" style="--n:7">${matchedText("station", { text: "st", type: "contains" })}</span>`));
+});
+
+test("the projector passes the examples' prompt to the circle: the label under the bomb names it", async () => {
+  const c = game({ mode: "classic", timerStyle: "visible", turnTime: 5, startLives: 2, exampleAnswers: true });
+  assert.deepEqual(c.room.start(), { ok: true });
+  await c.clock.advance(5_000);
+  const v = projectorView(c.room);
+  assert.deepEqual(v.examplesPrompt, { text: "st", type: "contains" });
+  const html = draw(c.room, { examples: v.examples, examplesPrompt: v.examplesPrompt });
+  assert.ok(html.includes(`FOR "ST" · COULD HAVE SAID`), html);
 });
 
 test("everyone at once: no arrow, the fuse burns, ticks on seats, the round, and no words during it", () => {

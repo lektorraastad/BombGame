@@ -27,11 +27,19 @@ import { renderFinale } from "./render-finale.js";
  *   hearts?: Map<string, number>,
  *   sparks?: import("./render-circle.js").CircleOptions["sparks"],  // motion.sparks(): silent and ghost answers
  *   examples?: string[] | null,
+ *   examplesPrompt?: import("./tiles.js").PromptInfo | null,  // the prompt those examples answer
  *   win?: import("./render-projector.js").WinMoment,
  *   finale?: { elapsedMs: number } | null,  // motion.finale(): the finale's clock on the results; null for its end picture
  *   pick?: import("./render-lobby.js").Pick | null,  // the emoji page's arrow swinging to a new pick
  * }} PlayerUi
  */
+
+/**
+ * How each seat's last word shows on the laptops' circle: "tiles" or "text" (plain text, as on the
+ * projector). Roy picks from two screenshots; either answer is this one line.
+ * @type {"text" | "tiles"}
+ */
+export const PAST_WORDS = "tiles";
 
 export { renderPicker } from "./render-lobby.js";
 
@@ -125,7 +133,7 @@ export function resultLine(r, prompt) {
 function arena(view, ui) {
   const bomb = ui.bomb ?? { lit: view.phase === "playing" && !view.paused, arrow: null, countdownMs: ui.countdownMs, fuse: null, explosion: null, tension: null };
   const nobodyOn = typeof view.mode?.current !== "string";
-  const opts = { compact: true, bomb: nobodyOn ? { ...bomb, arrow: null } : bomb, centre: onBomb(view), aspect: ui.ringAspect, ...circleMoments(ui) };
+  const opts = { compact: true, bomb: nobodyOn ? { ...bomb, arrow: null } : bomb, centre: onBomb(view), aspect: ui.ringAspect, ...circleMoments(ui), pastWords: PAST_WORDS };
   return `<div class="arena">${renderCircle(view, opts)}</div>`;
 }
 

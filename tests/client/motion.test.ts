@@ -348,13 +348,13 @@ test("results are held for 1.5 s after a final explosion", () => {
   clock.t += 1_000;
   const losers = PLAYERS.map((p) => (p.id === "b" ? { ...p, lives: 0, alive: false } : p));
   const results = {
-    ...classicView(null), phase: "results", players: losers, examples: ["stone"], lastEvent: "explosion",
+    ...classicView(null), phase: "results", players: losers, examples: ["stone"], examplesPrompt: { text: "st", type: "contains" }, lastEvent: "explosion",
     results: { winners: ["a"] }, moments: [{ kind: "hearts", pids: ["b"] }, { kind: "explosion" }, { kind: "win", pids: ["a"] }],
   };
   m.view(results);
   const held = m.heldView(results);
   const { typing: _t, bombRemainingMs: _b, ...still } = playing;
-  assert.deepEqual(held, { ...still, players: losers, examples: ["stone"], phase: "playing", paused: false, moments: [] });
+  assert.deepEqual(held, { ...still, players: losers, examples: ["stone"], examplesPrompt: { text: "st", type: "contains" }, phase: "playing", paused: false, moments: [] });
   assert.equal(held.me, undefined, "no player view here, so no me is invented");
   assert.equal(m.win(), null, "the win waits for the results");
   assert.equal(m.busy(), true);

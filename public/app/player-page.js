@@ -304,6 +304,7 @@ function draw(again = true) {
     countdownMs, lastResult, status, bomb, ringAspect,
     word: motion.word(), refused: motion.refused(), hearts: motion.hearts(), sparks: motion.sparks(), win: motion.win(), finale: motion.finale(),
     examples: motion.examplesShown(shown) ? shown.examples : null,
+    examplesPrompt: motion.examplesShown(shown) ? shown.examplesPrompt ?? null : null,
     pick,
   });
   // Kept as it is when it can be, the text box keeps its text, cursor, focus and any half-typed accent.

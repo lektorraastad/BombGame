@@ -301,6 +301,7 @@ function draw(again = true) {
     word: motion.word(), refused: motion.refused(), hearts: motion.hearts(), sparks: motion.sparks(), win: motion.win(),
     finale: motion.finale(),
     examples: motion.examplesShown(shown) ? shown.examples : null,
+    examplesPrompt: motion.examplesShown(shown) ? shown.examplesPrompt ?? null : null,
     lobbyHover, soundText: SOUND_TEXT[soundLevel],
   };
   /** @param {number | undefined} maxWords */
