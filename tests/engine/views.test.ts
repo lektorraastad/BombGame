@@ -507,6 +507,7 @@ function lobbyRoom() {
 
 test("projector view: setup in the lobby with mode, preset and the setup's values; none while playing or on the results", () => {
   const room = lobbyRoom();
+  const finite = (x: Record<string, unknown>) => Object.values(x).every((v) => typeof v !== "number" || Number.isFinite(v));
   room.updateSettings({ preset: "gentle" });
   const s = projectorView(room).setup!;
   assert.equal(s.mode, "classic");
@@ -522,7 +523,6 @@ test("projector view: setup in the lobby with mode, preset and the setup's value
   assert.equal(e.roundTime, 25);
   assert.ok(finite(e), "everyone: no NaN");
   assert.equal(typeof s.timerStyle, "string");
-  const finite = (x: Record<string, unknown>) => Object.values(x).every((v) => typeof v !== "number" || Number.isFinite(v));
   assert.ok(finite(s), "classic: no NaN");
   room.updateSettings({ mode: "classic" });
   assert.ok(room.join(TOKENS[1], "Player1").ok);
