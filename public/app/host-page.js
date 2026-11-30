@@ -13,11 +13,13 @@ import { createMotion } from "./motion.js";
 import { finaleCues } from "./finale.js";
 import { renderLogo } from "./logo.js";
 import { cleanCode, codeSlots, joinExample } from "./join-form.js";
-import { readHostKey, saveHostKey, forgetHostKey, readChoices, rememberChoices, choicesMessage } from "./host-memory.js";
+import { safeStore, readHostKey, saveHostKey, forgetHostKey, readChoices, rememberChoices, choicesMessage } from "./host-memory.js";
 import { renderHostBar, barShown, END_CONFIRM_MS } from "./host-bar.js";
 
 const HOST_TOKEN = "bomb.hostToken";
 const HOST_CODE = "bomb.hostCode";
+/** The browser's storage, safe even when it is blocked. */
+const store = safeStore(() => localStorage);
 
 /** @param {string} id */
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -81,7 +83,7 @@ let fromCreate = false;
 
 /** Shows the card's state for this computer: the passcode box, or "Welcome back" when it is remembered. */
 function showSignIn() {
-  const remembered = readHostKey(localStorage) !== null;
+  const remembered = readHostKey(store) !== null;
   $("signin-first").hidden = remembered;
   $("signin-back").hidden = !remembered;
   $("rejoinpass-row").hidden = remembered;
@@ -143,7 +145,7 @@ function connect(hello) {
  * @param {string} passcode
  */
 function credentials(passcode) {
-  const hostKey = readHostKey(localStorage);
+  const hostKey = readHostKey(store);
   if (hostKey) return { hostKey };
   if (!passcode) return null;
   return { passcode, remember: rememberBox.checked };
@@ -187,7 +189,7 @@ $("reconnect-link").addEventListener("click", (ev) => {
 });
 $("forget-link").addEventListener("click", (ev) => {
   ev.preventDefault();
-  forgetHostKey(localStorage);
+  forgetHostKey(store);
   showSignIn();
   $("createerror").textContent = "";
   $("rejoinerror").textContent = "";
@@ -197,7 +199,7 @@ $("forget-link").addEventListener("click", (ev) => {
 function onMessage(msg) {
   if (msg.t === "welcome") {
     code = msg.code;
-    if (typeof msg.hostKey === "string" && msg.hostKey) saveHostKey(localStorage, msg.hostKey);
+    if (typeof msg.hostKey === "string" && msg.hostKey) saveHostKey(store, msg.hostKey);
     if (msg.hostToken) {
       sessionStorage.setItem(HOST_TOKEN, msg.hostToken);
       sessionStorage.setItem(HOST_CODE, msg.code);
@@ -225,7 +227,7 @@ function onMessage(msg) {
     forgetRoom();
     if (msg.reason === "bad-host-key") {
       // A key from another passcode, or older than a year: this computer signs in again.
-      forgetHostKey(localStorage);
+      forgetHostKey(store);
       return showStart(reasonText(msg.reason));
     }
     if (!hosting && startForm === "rejoin" && msg.reason === "no-room") return showStart("No running room has that code. Check the code, or create a new room.");
@@ -241,11 +243,11 @@ function onMessage(msg) {
 function lobbyChoices(v) {
   if (fromCreate) {
     fromCreate = false;
-    const msg = choicesMessage(readChoices(localStorage));
+    const msg = choicesMessage(readChoices(store));
     // The room still has today's defaults: they are not stored over the choices being sent.
     if (msg && conn?.send(msg)) return;
   }
-  if (v.setup) rememberChoices(localStorage, v.setup, themeOf(v));
+  if (v.setup) rememberChoices(store, v.setup, themeOf(v));
 }
 
 /** @param {string} s */
@@ -346,7 +348,7 @@ $("projector").addEventListener("click", (ev) => {
   if (!el || !view) return;
   if (el.matches("[data-start]")) {
     if (el.matches(":disabled")) return;
-    if (view.setup) rememberChoices(localStorage, view.setup, themeOf(view));
+    if (view.setup) rememberChoices(store, view.setup, themeOf(view));
     return void send({ t: "cmd", cmd: "start" });
   }
   const mode = el.dataset.mode;
@@ -590,17 +592,14 @@ const SOUND_KEY = "bombgame.sound";
 /** @type {Record<string, string>} */
 const SOUND_TEXT = { normal: "Sound: Normal", quiet: "Sound: Quiet", off: "Sound: Off" };
 /** @type {import("./sound.js").SoundLevel} */
-let soundLevel = readLevel(() => localStorage.getItem(SOUND_KEY));
+let soundLevel = readLevel(() => store.getItem(SOUND_KEY));
 sound.setLevel(soundLevel);
 
 function cycleSound() {
   soundLevel = nextLevel(soundLevel);
   sound.setLevel(soundLevel);
-  try {
-    localStorage.setItem(SOUND_KEY, soundLevel);
-  } catch {
-    // Storage blocked: the level still applies until the page is closed.
-  }
+  // Storage blocked: the level still applies until the page is closed.
+  store.setItem(SOUND_KEY, soundLevel);
   draw();
 }
 

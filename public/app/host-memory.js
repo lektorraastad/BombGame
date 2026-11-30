@@ -14,6 +14,38 @@ const PRESETS = ["gentle", "normal", "fast"];
  * @typedef {{ mode: "classic" | "everyone", preset: "gentle" | "normal" | "fast", theme: string }} Choices
  */
 
+/**
+ * The browser's storage made safe: even asking for it (a locked-down browser can throw on the
+ * `localStorage` name itself) or using it never throws. A read gives null, a write does nothing.
+ * @param {() => Store} get fetches the storage, e.g. `() => localStorage`
+ * @returns {Store}
+ */
+export function safeStore(get) {
+  return {
+    getItem(k) {
+      try {
+        return get().getItem(k);
+      } catch {
+        return null;
+      }
+    },
+    setItem(k, v) {
+      try {
+        get().setItem(k, v);
+      } catch {
+        /* storage blocked: nothing is kept */
+      }
+    },
+    removeItem(k) {
+      try {
+        get().removeItem(k);
+      } catch {
+        /* nothing to remove */
+      }
+    },
+  };
+}
+
 /** @param {Store} store @returns {string | null} */
 export function readHostKey(store) {
   try {

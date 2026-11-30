@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readHostKey, saveHostKey, forgetHostKey, readChoices, rememberChoices, choicesMessage, HOST_KEY_STORE, CHOICES_STORE } from "../../public/app/host-memory.js";
+import { safeStore, readHostKey, saveHostKey, forgetHostKey, readChoices, rememberChoices, choicesMessage, HOST_KEY_STORE, CHOICES_STORE } from "../../public/app/host-memory.js";
 
 function fakeStore(initial: Record<string, string> = {}) {
   const data = new Map(Object.entries(initial));
@@ -53,4 +53,25 @@ test("choicesMessage(null) is null; otherwise a settings command with exactly mo
   assert.equal(choicesMessage(null), null);
   const c = { mode: "everyone", preset: "gentle", theme: "workshop", extra: 1 } as any;
   assert.deepEqual(choicesMessage(c), { t: "cmd", cmd: "settings", settings: { mode: "everyone", preset: "gentle", theme: "workshop" } });
+});
+
+test("safeStore never throws: a getter that throws, or methods that throw", () => {
+  const noGetter = safeStore(() => { throw new Error("blocked"); });
+  assert.equal(noGetter.getItem("a"), null);
+  assert.doesNotThrow(() => noGetter.setItem("a", "b"));
+  assert.doesNotThrow(() => noGetter.removeItem("a"));
+  const boom = () => { throw new Error("blocked"); };
+  const noMethods = safeStore(() => ({ getItem: boom, setItem: boom, removeItem: boom }));
+  assert.equal(noMethods.getItem("a"), null);
+  assert.doesNotThrow(() => noMethods.setItem("a", "b"));
+  assert.doesNotThrow(() => noMethods.removeItem("a"));
+});
+
+test("safeStore passes calls through to a working store", () => {
+  const inner = fakeStore();
+  const s = safeStore(() => inner);
+  s.setItem("k", "v");
+  assert.equal(s.getItem("k"), "v");
+  s.removeItem("k");
+  assert.equal(s.getItem("k"), null);
 });
