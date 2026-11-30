@@ -87,6 +87,17 @@ async function nameFacts(page: any, circleSel: string): Promise<{ name: string; 
   circleSel);
 }
 
+/**
+ * Names cut with "…" where they shouldn't be: only a long name with another long name as a near
+ * neighbour round the circle (the next seat or the one after, which is the next seat on the same
+ * ring with two rings) may be cut, to stay clear of it. `facts` are in seat order.
+ */
+function badCuts(facts: { name: string; cut: boolean }[]): string[] {
+  const n = facts.length;
+  const longAt = (i: number) => isLongName(facts[((i % n) + n) % n].name);
+  return facts.filter((f, i) => f.cut && !(isLongName(f.name) && [-2, -1, 1, 2].some((d) => longAt(i + d)))).map((f) => f.name);
+}
+
 /** The smallest font size among the short names (10 characters or fewer) and among the long ones. */
 function minNameSizes(facts: { name: string; size: number }[]): { short: number; long: number } {
   const of = (long: boolean) => Math.min(...facts.filter((f) => isLongName(f.name) === long).map((f) => f.size));
@@ -1055,7 +1066,8 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     await startGame(host);
 
     // One lap: everyone plays a word, so every seat carries one. Most are 4 to 10 letters; the first
-    // four players whose prompt allows it play the longest word they can of 13 to 16 letters (16 is
+    // four players whose prompt allows it, and the first whose prompt allows 15 or 16 letters, play
+    // the longest word they can of 13 to 16 letters (16 is
     // the longest a past word may be and still stay clear: long words shrink to fit). These come one
     // after another, so long words sit side by side. A long word makes its seat's box wider than the
     // emoji and name above it, so two seats' boxes can meet at their empty corners: the checks below
@@ -1065,7 +1077,10 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const pick = (p: Prompt) => {
       const t = p.text.toLowerCase();
       const fits = (w: string) => /^[a-z]+$/.test(w) && w.includes(t) && !used.has(w);
-      const long = longPlayed.length < 4 ? KNOWN.filter((x) => x.length >= 13 && x.length <= 16 && fits(x)).sort((a, b) => b.length - a.length)[0] : undefined;
+      const longest = KNOWN.filter((x) => x.length >= 13 && x.length <= 16 && fits(x)).sort((a, b) => b.length - a.length)[0];
+      // Four long words, and one of 15 or 16 letters as soon as a prompt allows it (even after the four).
+      const want = longPlayed.length < 4 || (longest?.length >= 15 && !longPlayed.some((w) => w.indexOf(" ") >= 15));
+      const long = want ? longest : undefined;
       if (long) longPlayed.push(`${long} (${p.text})`);
       const w = long ?? KNOWN.find((x) => x.length >= 4 && x.length <= 10 && fits(x)) ?? KNOWN.find((x) => x.length <= 12 && fits(x));
       assert.ok(w, `no word for ${t}`);
@@ -1096,7 +1111,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       // The whole word: an earlier word may start with this one ("actually", then "actual").
       await host.locator(".seat .last-word", { hasText: new RegExp(`^${word}$`) }).waitFor({ timeout: WAIT });
     }
-    assert.equal(longPlayed.length, 4, `four long words were played: ${longPlayed}`);
+    assert.ok(longPlayed.length >= 4, `four long words were played: ${longPlayed}`);
     assert.ok(longPlayed.some((w) => w.indexOf(" ") >= 15), `one has 15 or 16 letters: ${longPlayed}`);
     // The next player, the first again, is typing an ordinary word.
     const first = [...played][0];
@@ -1216,8 +1231,9 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       const sizes = minNameSizes(facts);
       const floor = n <= 16 ? 32 : 20;
       if (sizes.long < floor) problems.push(`${where}: long names are ${sizes.long.toFixed(1)} px, floor ${floor} px`);
-      // For Roy: which names were cut with "…".
+      // For Roy: which names were cut with "…" (only a long name beside another may be).
       const cut = facts.filter((f) => f.cut).map((f) => f.name);
+      for (const name of badCuts(facts)) problems.push(`${where}: ${name} is cut, with no long name beside it`);
       t.diagnostic(`${where}: ${cut.length ? `cut: ${cut.join(", ")}` : "no name cut"}; long names ${sizes.long.toFixed(1)} px, short ${sizes.short.toFixed(1)} px`);
       await closeContexts();
     }
@@ -2343,7 +2359,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
   // 30 at 1920×1080. The corners took the bottom of the screen, but short names (10 characters or
   // fewer) may never be smaller. A long name steps down to stay on one line, to a floor of 32 px up to
   // 10 seats, 25.2 px at 11 to 16 (the short names there are only 28.3 px) and 20 px beyond.
-  test("lobby at 1920×1080: names never smaller than before (6 ≥ 35.76px, 15 ≥ 27.96px, 30 ≥ 21.84px; long names ≥ 32, 25.2 and 20px), clear of each other, the bomb and the corners", async () => {
+  test("lobby at 1920×1080: names never smaller than before (6 ≥ 35.76px, 15 ≥ 27.96px, 30 ≥ 21.84px; long names ≥ 32, 25.2 and 20px), clear of each other, the bomb and the corners", async (t) => {
     /** Every class size is checked before the test fails, so one run reports them all. */
     const problems: string[] = [];
     for (const [n, before, longFloor] of [[6, 35.76, 32], [15, 27.96, 25.2], [30, 21.84, 20]] as const) {
@@ -2358,6 +2374,9 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       if (sizes.short < before - 0.01) problems.push(`${where}: short names are ${sizes.short.toFixed(2)} px, before ${before} px`);
       if (sizes.long < longFloor - 0.01) problems.push(`${where}: long names are ${sizes.long.toFixed(2)} px, floor ${longFloor} px`);
       for (const f of facts) if (f.lines !== 1) problems.push(`${where}: ${f.name} is on ${f.lines} lines`);
+      for (const name of badCuts(facts)) problems.push(`${where}: ${name} is cut, with no long name beside it`);
+      const cut = facts.filter((f) => f.cut).map((f) => f.name);
+      t.diagnostic(`${where}: ${cut.length ? `cut: ${cut.join(", ")}` : "no name cut"}; long names ${sizes.long.toFixed(1)} px, short ${sizes.short.toFixed(1)} px`);
       const l = await circleLayout(host, "#projector .circle");
       const g = { ...(await drawnBoxes(host, { corner: "#projector .p-corner" })), seat: l.seatBoxes, bomb: [l.bomb] };
       assert.equal(g.seat.length, n, where);

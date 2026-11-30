@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { renderCircle, spotlightText, circleMoments, nameClass } from "../../public/app/render-circle.js";
+import { renderCircle, spotlightText, circleMoments, nameClass, seatRooms } from "../../public/app/render-circle.js";
 import { seatPosition, screenAngle } from "../../public/app/circle-geometry.js";
 import { renderBomb, type BombState } from "../../public/app/bomb.js";
 import { avatarImg } from "../../public/app/avatars.js";
@@ -186,7 +186,7 @@ test("a seat's name carries its length class", () => {
 test("style.css: seat names stay on one line, shrink by length and are cut with … last", () => {
   const rule = (sel: string) => CSS.match(new RegExp(`\\n${sel.replace(/[.()*:>-]/g, "\\$&")} \\{([^}]*)\\}`))?.[1] ?? "";
   const name = rule(".circle .seat .name");
-  for (const v of [/white-space:\s*nowrap/, /overflow:\s*hidden/, /text-overflow:\s*ellipsis/, /max-width:\s*9em/]) assert.match(name, v);
+  for (const v of [/white-space:\s*nowrap/, /overflow:\s*hidden/, /text-overflow:\s*ellipsis/, /max-width:\s*min\(9em, /]) assert.match(name, v);
   assert.doesNotMatch(name, /overflow-wrap/);
   // The size is the step (--nm), so the finale can start its shrink from it and hide it.
   assert.match(name, /font-size:\s*var\(--nm, 1em\)/);
@@ -656,4 +656,36 @@ test("style.css: a plain-text past word is the names' colour with no box, its hi
   assert.match(rule(".circle .seat .last-word:has(> .ptext)"), /font-size:\s*min\(0\.8em, calc\(var\(--text-cap\) \/ \(0\.6 \* var\(--n\)\)\)\)/);
   // The landing fades the text in over the last 150 ms of the 650 ms moment, only with motion allowed.
   assert.match(CSS, /@media \(prefers-reduced-motion: no-preference\) \{[^]*\.last-word\.landing:has\(> \.ptext\) \{ animation-name: word-land-text; \}[^]*@keyframes word-land-text \{ 0%, 77% \{ opacity: 0; \} 100% \{ opacity: 1; \} \}/);
+});
+
+test("seatRooms: a long name beside another long name at a similar height gets the room between them; other seats get none", () => {
+  const names = ["Aleksandra Berg", "Kristian Johnsen", "Ingrid", "Ola", "Jonas", "Emil", "Aisha", "Christoffersenno", "Maximilian Olsen", "Filip", "Ella", "Oskar", "Maja", "Henrik", "Leah"];
+  const rooms = seatRooms(names);
+  const n = names.length;
+  // Seats 0 and 1 at the top: the horizontal distance between them, less a small gap.
+  const gap = (i: number, j: number) => Math.abs(seatPosition(i, n).left - seatPosition(j, n).left);
+  assert.ok(Math.abs(rooms[0]! - (gap(0, 1) - 0.5)) < 1e-9, `seat 0: ${rooms[0]}`);
+  assert.ok(Math.abs(rooms[1]! - (gap(0, 1) - 0.5)) < 1e-9, `seat 1: ${rooms[1]}`);
+  // Seats 7 and 8 at the bottom, side by side.
+  assert.ok(Math.abs(rooms[7]! - (gap(7, 8) - 0.5)) < 1e-9, `seat 7: ${rooms[7]}`);
+  assert.ok(Math.abs(rooms[8]! - (gap(7, 8) - 0.5)) < 1e-9, `seat 8: ${rooms[8]}`);
+  // A short name, and a long name with only short names (or far-off long names) beside it: no limit.
+  for (const i of [2, 3, 4, 5, 6, 9, 14]) assert.equal(rooms[i], null, `seat ${i}`);
+  // Long names far apart in height (one at the top, one down the side): no limit.
+  assert.deepEqual(seatRooms(["Aleksandra Berg", "Ola", "Kristian Johnsen", "Ingrid", "Jonas", "Emil"]), [null, null, null, null, null, null]);
+  // Non-strings count as short.
+  assert.deepEqual(seatRooms([null, 5, "Kristian Johnsen"] as any), [null, null, null]);
+});
+
+test("a seat with a tight long name carries its room as --room in % of the circle's width", () => {
+  const ps = ["Aleksandra Berg", "Kristian Johnsen", "Ingrid", "Ola", "Jonas", "Emil", "Aisha", "Mats", "Nora", "Filip", "Ella", "Oskar", "Maja", "Henrik", "Leah"]
+    .map((nick, i) => player(`p${i}`, { nickname: nick }));
+  const s = seats(draw(classic(ps, "p3")));
+  const room = seatRooms(ps.map((p) => p.nickname as string))[0]!;
+  assert.match(s[0].style, new RegExp(`--room:${room.toFixed(2)}cqw`));
+  assert.match(s[1].style, /--room:/);
+  assert.doesNotMatch(s[2].style, /--room/);
+  // The name's width follows it: the room less the emoji and gaps beside the name, and its padding.
+  assert.match(CSS, /\.circle \.seat \.name \{[^}]*max-width: min\(9em, calc\(var\(--room, 100cqw\) - var\(--seat-rest\) \* var\(--seat-em\) - 0\.9em\)\)/);
+  assert.match(CSS, /@property --seat-em \{ syntax: "<length>"; inherits: true; initial-value: 0px; \}/);
 });

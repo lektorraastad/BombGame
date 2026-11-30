@@ -530,11 +530,23 @@ main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main
    for 16 ordinary letters, such as "Kristian Johnsen" (about 8.8em in Rubik 800). The step and its
    floor are in --nm, so the font size comes from one place: the finale starts the top three's shrink
    from it, and its rule hiding their names wins over it. */
+/* Beside another long name at the top or bottom of the oval a seat may be only --room wide (in cqw,
+   from render-circle.js's seatRooms): the name then gets what is left after the emoji and the gaps
+   beside it (--seat-rest seat ems) and its own padding, and is cut with "…" there. --seat-em is the
+   seat's em in px, so the name can use it. */
 .circle .seat .name {
-  font-size: var(--nm, 1em); max-width: 9em; box-sizing: content-box; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.05;
+  font-size: var(--nm, 1em); max-width: min(9em, calc(var(--room, 100cqw) - var(--seat-rest) * var(--seat-em) - 0.9em)); box-sizing: content-box; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.05;
   font-family: var(--font-display); font-weight: 800; background: var(--plate); color: var(--plate-ink);
   border-radius: 999px; padding: 0.08em 0.45em 0.12em; box-shadow: 0 0.08em 0.22em color-mix(in srgb, var(--stage) 60%, black);
 }
+@property --seat-em { syntax: "<length>"; inherits: true; initial-value: 0px; }
+/* The seat's width beside its name, in seat ems: the emoji and three column gaps (two-ring seats:
+   1.9em and 0.25em; one ring: 0.2em gaps, and a 1.5em emoji in a game; a laptop's two-ring seat has
+   the name under the emoji, with only the outer gaps). */
+.circle .seat { --seat-em: 1em; --seat-rest: 2.65; }
+.circle .seat:not(.small) { --seat-rest: 2.5; }
+main:not(.p-lobby) .circle .seat:not(.small) { --seat-rest: 2.1; }
+.circle.compact .seat.small { --seat-rest: 0.5; }
 .circle .seat .name.long-1 { --nm: 0.9em; }
 .circle .seat .name.long-2 { --nm: 0.8em; }
 .circle .seat .name.long-3 { --nm: 0.7em; }

@@ -56,6 +56,40 @@ export function nameClass(nickname) {
   return n > 14 ? "name long-3" : n > 12 ? "name long-2" : n > 10 ? "name long-1" : "name";
 }
 
+/** Names longer than this are long (nameClass steps them down). */
+const SHORT_NAME_MAX = 10;
+/** Seats whose middles are closer than this in height (% of the circle's height) can meet side by side: about two seat sizes. */
+const SAME_HEIGHT = { oneRing: 9, twoRings: 6 };
+/** Room kept clear between two seats, in % of the circle's width. */
+const SEAT_GAP = 0.5;
+
+/**
+ * How wide each seat may be, in % of the circle's width, so two long names never meet: a seat whose
+ * long name has another long name beside it at a similar height (the top and bottom of the oval)
+ * gets the horizontal distance between their middles, less a small gap. Both seats are centred on
+ * their places, so two seats each that wide just clear each other. Every other seat gets null (no
+ * limit): a long name shrinks first, and only a long name in a tight spot is then cut with "…".
+ * @param {unknown[]} nicknames the seated players' nicknames, in seat order
+ * @returns {(number | null)[]}
+ */
+export function seatRooms(nicknames) {
+  const n = nicknames.length;
+  const long = nicknames.map((nick) => typeof nick === "string" && Array.from(nick).length > SHORT_NAME_MAX);
+  const pos = nicknames.map((_, i) => seatPosition(i, n));
+  const near = n > ONE_RING_MAX ? SAME_HEIGHT.twoRings : SAME_HEIGHT.oneRing;
+  return pos.map((a, i) => {
+    if (!long[i]) return null;
+    let room = Infinity;
+    pos.forEach((b, j) => {
+      if (j !== i && long[j] && Math.abs(a.top - b.top) < near) room = Math.min(room, Math.abs(a.left - b.left) - SEAT_GAP);
+    });
+    return Number.isFinite(room) ? Math.max(0, room) : null;
+  });
+}
+
+/** A seat's room as an inline style declaration, or nothing. @param {number | null} room */
+export const roomStyle = (room) => (room === null ? "" : `;--room:${room.toFixed(2)}cqw`);
+
 /** @param {unknown} n */
 const hearts = (n) => "❤".repeat(Math.max(0, Math.min(Math.floor(Number(n)) || 0, 10)));
 
@@ -165,6 +199,7 @@ export function renderCircle(view, opts) {
   const wordAt = wordMs === null ? -1 : seated.findIndex((p) => p.id === w?.pid);
   const flight = wordAt >= 0 && oneRing && w?.fromSpotlight === true;
 
+  const rooms = seatRooms(seated.map((p) => p.nickname));
   const seats = seated
     .map((p, i) => {
       const pos = seatPosition(i, n);
@@ -185,7 +220,7 @@ export function renderCircle(view, opts) {
         n > ONE_RING_MAX ? "small" : "",
       ].filter(Boolean).join(" ");
       const delay = pop !== null ? `;${late(pop)}` : landing && land ? `;${late(land.ms)}` : "";
-      const style = `left:${pos.left.toFixed(1)}%;top:${pos.top.toFixed(1)}%${delay}`;
+      const style = `left:${pos.left.toFixed(1)}%;top:${pos.top.toFixed(1)}%${roomStyle(rooms[i])}${delay}`;
       const cracking = opts.hearts instanceof Map ? msOf(opts.hearts.get(p.id)) : null;
       const lives = `<span class="lives">${p.alive ? hearts(p.lives) : "out"}${cracking === null ? "" : crack(cracking)}</span>`;
       const away = p.connected ? "" : `<span class="away">offline</span>`;

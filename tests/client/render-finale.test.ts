@@ -239,3 +239,11 @@ test("CSS: nothing in the finale runs forever, so the end picture is still (the 
   assert.ok(flick, "the flicker starts with the flame");
   assert.ok(Number(flick[1]) * Number(flick[2]) >= 4800 - 400, "and flickers until the flame goes out");
 });
+
+test("two long names side by side at the top keep the game's room in the finale ring", () => {
+  const html = renderFinale(results(15, { 5: 1, 6: 2, 7: 3 }, { 0: "Aleksandra Berg", 1: "Kristian Johnsen" }), { elapsedMs: null, compact: false });
+  const s = seats(html);
+  assert.match(s[0].style, /--room:[\d.]+cqw/);
+  assert.match(s[1].style, /--room:[\d.]+cqw/);
+  assert.doesNotMatch(s[2].style, /--room/);
+});
