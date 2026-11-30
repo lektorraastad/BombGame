@@ -1299,3 +1299,12 @@ test("the hostKey never appears in a view or in any message to a player", async 
   // Only the welcome that created the key carries it.
   assert.equal(a.msgs.filter((m) => JSON.stringify(m).includes(hostKey)).length, 1);
 });
+
+test("host key age limits: 59 s ahead is accepted, 61 s refused; exactly 365 days accepted, one ms more refused", () => {
+  const rnd = Buffer.alloc(16, 3);
+  const key = makeHostKey("test", 100_000, rnd);
+  assert.equal(hostKeyValid(key, "test", 100_000 - 59_000), true);
+  assert.equal(hostKeyValid(key, "test", 100_000 - 61_000), false);
+  assert.equal(hostKeyValid(key, "test", 100_000 + HOST_KEY_MAX_AGE_MS), true);
+  assert.equal(hostKeyValid(key, "test", 100_000 + HOST_KEY_MAX_AGE_MS + 1), false);
+});

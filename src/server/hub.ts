@@ -440,11 +440,10 @@ export class Hub {
   }
 
   /** Checks the passcode or host key in a message. Returns the extra welcome fields (a new host key when asked to remember), or null after sending the error. */
-  private credentials(c: Client, msg: { passcode: string; remember?: true } | { hostKey: string } | object): { hostKey?: string } | null {
-    if ("hostKey" in msg && typeof msg.hostKey === "string") return this.keyOk(c, msg.hostKey) ? {} : null;
-    if (!("passcode" in msg) || typeof msg.passcode !== "string" || !this.passcodeOk(c, msg.passcode)) return null;
-    const remember = "remember" in msg && msg.remember === true;
-    return remember ? { hostKey: makeHostKey(this.passcode as string, this.deps.now(), randomBytes(16)) } : {};
+  private credentials(c: Client, msg: { passcode: string; remember?: true } | { hostKey: string }): { hostKey?: string } | null {
+    if ("hostKey" in msg) return this.keyOk(c, msg.hostKey) ? {} : null;
+    if (!this.passcodeOk(c, msg.passcode) || this.passcode === undefined) return null;
+    return msg.remember === true ? { hostKey: makeHostKey(this.passcode, this.deps.now(), randomBytes(16)) } : {};
   }
 
   private bind(c: Client, hr: HubRoom, role: Role, pid: PlayerId | null, extra: { pid?: string; hostToken?: string; hostKey?: string }): void {

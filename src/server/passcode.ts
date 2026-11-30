@@ -1,5 +1,5 @@
 // The host passcode check and the limit on how often it may be tried.
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, scryptSync, timingSafeEqual } from "node:crypto";
 
 /** Constant time: both sides are hashed first, so the buffers always have equal length. */
 export function passcodeMatches(given: string, expected: string): boolean {
@@ -13,9 +13,16 @@ export const HOST_KEY_MAX_AGE_MS = 365 * 24 * 3600 * 1000;
 /** A key may be a little "from the future" because two servers' clocks differ. */
 const HOST_KEY_SKEW_MS = 60_000;
 
-/** The key's mac is made with a secret that comes from the passcode, so changing the passcode ends every key. */
+let cachedSecret: { passcode: string; secret: Buffer } | null = null;
+
+/** The secret comes from the passcode through scrypt, so a key read from a browser can't cheaply be used to guess the passcode. Changing the passcode ends every key. */
+function hostKeySecret(passcode: string): Buffer {
+  if (cachedSecret?.passcode !== passcode) cachedSecret = { passcode, secret: scryptSync(passcode, "wordfire host key", 32) };
+  return cachedSecret.secret;
+}
+
 function hostKeyMac(passcode: string, text: string): string {
-  const secret = createHash("sha256").update("wordfire host key\n" + passcode, "utf8").digest();
+  const secret = hostKeySecret(passcode);
   return createHmac("sha256", secret).update(text, "utf8").digest("base64url");
 }
 

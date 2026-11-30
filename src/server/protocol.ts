@@ -94,11 +94,11 @@ function check(m: Obj): ClientMsg | null {
     case "control": {
       const c = code(m.code);
       if (!c || !token(m.token)) return null;
+      if (m.hostKey !== undefined) return str(m.hostKey, HOST_KEY_MAX, 1) ? { t: "control", code: c, token: m.token, hostKey: m.hostKey } : null;
       if (str(m.passcode, PASSCODE_MAX)) {
         return m.remember === true ? { t: "control", code: c, token: m.token, passcode: m.passcode, remember: true } : { t: "control", code: c, token: m.token, passcode: m.passcode };
       }
       if (token(m.hostToken)) return { t: "control", code: c, token: m.token, hostToken: m.hostToken };
-      if (str(m.hostKey, HOST_KEY_MAX, 1)) return { t: "control", code: c, token: m.token, hostKey: m.hostKey };
       return null;
     }
     case "join": {

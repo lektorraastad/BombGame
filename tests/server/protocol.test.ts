@@ -95,3 +95,17 @@ test("a remember that is not a boolean is dropped, and a hostKey over 200 chars 
   assert.equal(validate(JSON.stringify({ t: "host", code: "ABCD", token: "t", hostKey: "k".repeat(201) })), null);
   assert.equal(validate(JSON.stringify({ t: "control", code: "ABCD", token: "t", hostKey: "k".repeat(201) })), null);
 });
+
+test("hostKey is treated alike in create, host and control", () => {
+  const long = "k".repeat(201);
+  assert.equal(validate(JSON.stringify({ t: "create", token: "t", passcode: "p", hostKey: long })), null);
+  assert.equal(validate(JSON.stringify({ t: "host", code: "ABCD", token: "t", passcode: "p", hostKey: long })), null);
+  assert.equal(validate(JSON.stringify({ t: "control", code: "ABCD", token: "t", passcode: "p", hostKey: long })), null);
+  assert.equal(validate(JSON.stringify({ t: "control", code: "ABCD", token: "t", hostKey: 5 })), null);
+  assert.deepEqual(validate(JSON.stringify({ t: "create", token: "t", passcode: "p", hostKey: "k" })), { t: "create", token: "t", hostKey: "k" });
+  assert.deepEqual(validate(JSON.stringify({ t: "host", code: "ABCD", token: "t", passcode: "p", hostKey: "k" })), { t: "host", code: "ABCD", token: "t", hostKey: "k" });
+  assert.deepEqual(validate(JSON.stringify({ t: "control", code: "ABCD", token: "t", passcode: "p", hostKey: "k" })), { t: "control", code: "ABCD", token: "t", hostKey: "k" });
+  for (const t of ["host", "control"]) {
+    assert.deepEqual(validate(JSON.stringify({ t, code: "ABCD", token: "t", passcode: "p", remember: "yes" })), { t, code: "ABCD", token: "t", passcode: "p" });
+  }
+});
