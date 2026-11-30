@@ -37,7 +37,8 @@ import { renderFinale } from "./render-finale.js";
 
 /**
  * How each seat's last word shows on the laptops' circle: "tiles" or "text" (plain text, as on the
- * projector). Roy picks from two screenshots; either answer is this one line.
+ * projector). Roy chose tiles on 30 November 2026; plain text is kept as a possible later change
+ * (docs/improvements.md, "Possible future improvements"), and switching is this one line.
  * @type {"text" | "tiles"}
  */
 export const PAST_WORDS = "tiles";

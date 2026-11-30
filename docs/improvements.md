@@ -64,6 +64,9 @@ Roy's notes after testing the redesign at home (25 November 2026), with leads fo
 - Keep it generated with Web Audio. Avoid audio files unless they're openly licensed.
 - Try a few versions and let Roy choose by ear.
 
+## Possible future improvements
+- **Plain-text past words on the laptops (option A).** On 30 November 2026 Roy compared two laptop screenshots at 15 students and chose small tiles (B) for each seat's last word, as today. He may want to try plain text (A) later: the same look as the projector since batch 10, with the prompt letters bold in the highlight colour, so tiles always mean "happening now" and the rows are shorter; the catch is that the highlighted letters are small on a laptop. **How to try it:** set `PAST_WORDS` to `"text"` in `public/app/render-player.js` (one line), on a branch with a deploy preview. Check the laptop at 15 and 30 students, in all three themes (Night fuse's red highlight is the weakest, see below), and update the e2e tests that look for tiles in the laptops' last words.
+
 ## Known small issues (for later)
 - **Night fuse: the red highlight on past words is below 4.5:1.** On the projector a past word is plain text now, with the prompt letters bold in the highlight colour (`--spark`). In Night fuse that is red `#E8364F`, which is 3.98:1 on the stage (3.71:1 on the soft light behind the bomb); the other themes are 8.5:1 or more, and the word's own colour (`--names`) is 11:1 or more in every theme. The red letters are bold and at least about 24 px at 1920×1080, so they pass the 3:1 rule for large text, but not 4.5:1. If Roy finds them hard to read from the back, Night fuse could get its own colour for these letters (a lighter red or pink). Found on 30 November 2026 (batch 10).
 - **Batch 8 (the top three and the fuse), found in the final review on 29 November 2026.** None of these can crash anything; each was judged fine to leave until a classroom trial shows otherwise.
