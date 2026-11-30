@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { initialJoin, saveJoin, clearJoin, terminalError } from "../../public/app/session.js";
+import { initialJoin, saveJoin, clearJoin, terminalError, PUT_BACK_REASONS, promptKey, putBack } from "../../public/app/session.js";
 
 const mem = (init: Record<string, string> = {}) => {
   const d = new Map(Object.entries(init));
@@ -79,4 +79,27 @@ test("a damaged bomb.kicked is treated as empty, never thrown", () => {
     rememberKick(s, "WXYZ");
     assert.equal(wasKicked(s, "WXYZ"), true);
   }
+});
+
+test("promptKey: the prompt's type and letters, or empty with no prompt", () => {
+  assert.equal(promptKey({ prompt: { type: "contains", text: "IND" } }), "contains:IND");
+  assert.equal(promptKey({ prompt: { type: "starts", text: "IND" } }), "starts:IND");
+  assert.equal(promptKey({ prompt: null }), "");
+  assert.equal(promptKey(null), "");
+});
+
+test("putBack: a refused word comes back while the box is empty and the letters are the same", () => {
+  const sent = { word: "hosue", key: "contains:OU" };
+  assert.deepEqual(PUT_BACK_REASONS, ["doesnt-match", "used", "not-a-word", "bad-characters", "too-long"]);
+  for (const reason of PUT_BACK_REASONS) assert.equal(putBack(sent, { ok: false, reason }, "", "contains:OU"), "hosue", reason);
+});
+
+test("putBack: nothing for a blocked or correct word, a box with text, new letters, or nothing sent", () => {
+  const sent = { word: "hosue", key: "contains:OU" };
+  assert.equal(putBack(sent, { ok: false, reason: "blocked" }, "", "contains:OU"), null);
+  assert.equal(putBack(sent, { ok: true }, "", "contains:OU"), null);
+  assert.equal(putBack(sent, { ok: false, reason: "used" }, "h", "contains:OU"), null);
+  assert.equal(putBack(sent, { ok: false, reason: "used" }, "", "contains:IND"), null);
+  assert.equal(putBack(sent, { ok: false, reason: "used" }, "", "starts:OU"), null);
+  assert.equal(putBack(null, { ok: false, reason: "used" }, "", "contains:OU"), null);
 });

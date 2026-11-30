@@ -56,6 +56,31 @@ export function submitOutcome(sent) {
   return sent ? { clear: true, message: "" } : { clear: false, message: "Reconnecting… your word wasn't sent" };
 }
 
+/** The refusals whose word comes back into the box to be fixed. A blocked word never does. */
+export const PUT_BACK_REASONS = ["doesnt-match", "used", "not-a-word", "bad-characters", "too-long"];
+
+/**
+ * The letters on the bomb as one string ("contains:IND"), or "" with no prompt: the box empties when it changes.
+ * @param {any} view
+ */
+export function promptKey(view) {
+  const p = view?.prompt;
+  return p ? `${p.type}:${p.text}` : "";
+}
+
+/**
+ * The word to put back into the box after a refusal, or null: only for a reason in PUT_BACK_REASONS,
+ * while the box is still empty and the letters on the bomb are the ones the word was sent for.
+ * @param {{ word: string, key: string } | null} sent the last word sent, with the promptKey it was sent for
+ * @param {{ ok: boolean, reason?: string }} result @param {string} boxValue @param {string} key the promptKey now
+ * @returns {string | null}
+ */
+export function putBack(sent, result, boxValue, key) {
+  if (!sent || result.ok || !PUT_BACK_REASONS.includes(result.reason ?? "")) return null;
+  if (boxValue !== "" || key !== sent.key) return null;
+  return sent.word;
+}
+
 /** The room codes this browser was kicked from, oldest first. A damaged entry counts as none. @param {Store} storage */
 function kickedCodes(storage) {
   try {
