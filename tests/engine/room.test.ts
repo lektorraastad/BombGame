@@ -309,3 +309,19 @@ test("the step timer is cleared by Play again and by Start", async () => {
   await clock.advance(WORDS_STEP_MS);
   assert.equal(room.resultsStep, "awards");
 });
+
+test("submit trims spaces: ' cat ' is accepted as cat", () => {
+  const { deps } = makeDeps(7);
+  const room = new Room({
+    code: "ABCD", deps, checker: makeTestChecker(), bank: createPromptBank([{ text: "st", type: "contains", count: 480, common: 0 }]),
+    blockedNames: fixtureBlocked, modes: [{ ...idleMode, isOn: () => true, onWord() {} }],
+  });
+  const j = room.join("tok", "Ann");
+  const k = room.join("tok2", "Ben");
+  assert.ok(j.ok && k.ok);
+  assert.deepEqual(room.start(), { ok: true });
+  if (j.ok) {
+    assert.deepEqual(room.submit(j.playerId, " stone "), { ok: true, kind: "turn" });
+    assert.deepEqual(room.promptOfWord(j.playerId, "stone"), { text: "st", type: "contains" });
+  }
+});

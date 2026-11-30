@@ -70,6 +70,8 @@ export type ProjectorView = {
   /** Milliseconds left on a visible bomb; frozen while paused. Absent for a hidden fuse. */
   bombRemainingMs?: number;
   examples?: string[];
+  /** The prompt the examples answer; present exactly when examples is. */
+  examplesPrompt?: { text: string; type: string };
   typing?: string;
   results?: Results;
   /** Only in the lobby. */
@@ -132,7 +134,10 @@ export function projectorView(room: Room): ProjectorView {
   };
 
   if (running(room) && room.bombVisible()) view.bombRemainingMs = room.bombRemaining();
-  if (room.phase !== "lobby" && room.examples.length > 0) view.examples = [...room.examples];
+  if (room.phase !== "lobby" && room.examples.length > 0) {
+    view.examples = [...room.examples];
+    if (room.examplesPrompt) view.examplesPrompt = { ...room.examplesPrompt };
+  }
 
   // Live typing: only the one player who is on (the mode's `current`), only while a game runs.
   if (room.settings.liveTyping === true && running(room) && typeof mode?.current === "string") {

@@ -14,6 +14,9 @@ export type PlayerSummary = {
   ghostWords: number;
   longest: string | null;
   rarest: string | null;
+  /** The prompts those two words answered. */
+  longestPrompt: { text: string; type: string } | null;
+  rarestPrompt: { text: string; type: string } | null;
   awards: AwardKind[];
 };
 
@@ -115,6 +118,8 @@ export function summaryOf(room: Room, pid: PlayerId): PlayerSummary | null {
     ghostWords: ghost.length,
     longest: li >= 0 ? all[li] : null,
     rarest: ri >= 0 ? all[ri] : null,
+    longestPrompt: li >= 0 ? room.promptOfWord(pid, all[li]) ?? null : null,
+    rarestPrompt: ri >= 0 ? room.promptOfWord(pid, all[ri]) ?? null : null,
     // Every award this player earned: also one in a tie above 8, or one the 4-card limit leaves off the screen.
     awards: allAwards(room).filter((e) => e.ids.includes(pid)).map((e) => e.award.kind),
   };

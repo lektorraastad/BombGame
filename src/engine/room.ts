@@ -66,6 +66,8 @@ type Game = {
   usedByPlayer: Map<PlayerId, Set<string>>;
   /** Each player's private silent words, so a silent answer can't be repeated for points. */
   silentUsed: Map<PlayerId, Set<string>>;
+  /** The prompt each accepted word answered, keyed by player and word (turn, silent and ghost words). */
+  wordPrompts: Map<string, Prompt>;
   typing: Map<PlayerId, string>;
   /** Shown words, one per player. */
   lastWords: Map<PlayerId, LastWord>;
@@ -127,6 +129,8 @@ export class Room {
   acceptedWords: { pid: PlayerId; word: string }[] = [];
   /** Example answers for the last exploded prompt (empty if switched off). */
   examples: string[] = [];
+  /** The prompt those examples answer (the one that just exploded); null when there are no examples. */
+  examplesPrompt: { text: string; type: string } | null = null;
   /** Which step of the results the screens show. */
   resultsStep: "awards" | "words" = "awards";
 
@@ -299,6 +303,7 @@ export class Room {
     this.winners = [];
     this.acceptedWords = [];
     this.examples = [];
+    this.examplesPrompt = null;
     const g: Game = {
       knockMoment: 0,
       mode,
@@ -309,6 +314,7 @@ export class Room {
       usedRoom: new Set(),
       usedByPlayer: new Map(),
       silentUsed: new Map(),
+      wordPrompts: new Map(),
       typing: new Map(),
       lastWords: new Map(),
       pendingWords: new Map(),
@@ -421,6 +427,10 @@ export class Room {
     } else {
       result = g.activity.onWord(g.ctx, pid, word);
     }
+    if (result.ok) {
+      const key = `${pid}\n${word}`;
+      if (!g.wordPrompts.has(key)) g.wordPrompts.set(key, g.prompt);
+    }
     this.changed();
     return result;
   }
@@ -496,6 +506,12 @@ export class Room {
     return !!g && this.running() && g.mode.isOn(g.ctx, pid);
   }
 
+  /** The prompt this player's accepted word answered in the current (or last) game; the first time wins. */
+  promptOfWord(pid: PlayerId, word: string): { text: string; type: string } | undefined {
+    const p = this.game?.wordPrompts.get(`${pid}\n${word}`);
+    return p ? { text: p.text, type: p.type } : undefined;
+  }
+
   /** This player's private silent words in the current (or last) game, in the order played. */
   silentWordsOf(pid: PlayerId): string[] {
     return [...(this.game?.silentUsed.get(pid) ?? [])];
@@ -566,6 +582,7 @@ export class Room {
         this.examples = this.settings.exampleAnswers === true
           ? this.checker.examples(p, EXAMPLE_COUNT, () => this.deps.random())
           : [];
+        this.examplesPrompt = this.examples.length > 0 ? { text: p.text, type: p.type } : null;
       },
       endGame: (winners) => { if (this.live(g)) this.finish(winners); },
       state: {},

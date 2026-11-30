@@ -12,6 +12,7 @@ import { awardsOf, wallWords, summaryOf } from "../../src/engine/endgame.ts";
 import { makeDeps, makeTestChecker, fixtureBlocked } from "./helpers.ts";
 
 const ST: Prompt = { text: "st", type: "contains", count: 480, common: 0 };
+const ST_P = { text: "st", type: "contains" };
 
 /** Rarity from a table: listed words get their number (null = a name), others are very common. */
 const table = (t: Record<string, number | null>): Rarity => (w) => (w in t ? t[w] : 1);
@@ -181,7 +182,7 @@ test("no words: no word awards, empty wall", () => {
   room.context().endGame([]);
   assert.deepEqual(awardsOf(room), []);
   assert.deepEqual(wallWords(room), []);
-  assert.deepEqual(summaryOf(room, ids[0]), { turnWords: 0, silentWords: 0, ghostWords: 0, longest: null, rarest: null, awards: [] });
+  assert.deepEqual(summaryOf(room, ids[0]), { turnWords: 0, silentWords: 0, ghostWords: 0, longest: null, rarest: null, longestPrompt: null, rarestPrompt: null, awards: [] });
 });
 
 test("kicked players get no award, but their words stay on the wall", () => {
@@ -243,9 +244,9 @@ function summaryGame() {
 
 test("summary counts turn, silent and ghost words and only its owner's words", () => {
   const { room, a, c, d } = summaryGame();
-  assert.deepEqual(summaryOf(room, a), { turnWords: 1, silentWords: 0, ghostWords: 0, longest: "stone", rarest: "stone", awards: ["longestRarest"] });
-  assert.deepEqual(summaryOf(room, c), { turnWords: 0, silentWords: 0, ghostWords: 3, longest: "strong", rarest: "start", awards: ["bestGhost"] });
-  assert.deepEqual(summaryOf(room, d), { turnWords: 0, silentWords: 0, ghostWords: 0, longest: null, rarest: null, awards: [] });
+  assert.deepEqual(summaryOf(room, a), { turnWords: 1, silentWords: 0, ghostWords: 0, longest: "stone", rarest: "stone", longestPrompt: ST_P, rarestPrompt: ST_P, awards: ["longestRarest"] });
+  assert.deepEqual(summaryOf(room, c), { turnWords: 0, silentWords: 0, ghostWords: 3, longest: "strong", rarest: "start", longestPrompt: ST_P, rarestPrompt: ST_P, awards: ["bestGhost"] });
+  assert.deepEqual(summaryOf(room, d), { turnWords: 0, silentWords: 0, ghostWords: 0, longest: null, rarest: null, longestPrompt: null, rarestPrompt: null, awards: [] });
   assert.equal(summaryOf(room, "nobody"), null);
 });
 
@@ -302,4 +303,14 @@ test("a summary lists every award earned, even one the 4-card limit leaves off t
   const { room, g1 } = comebackGame(table({ strong: 900 }));
   assert.ok(!kinds(room).includes("bestGhost"), "Best ghost is cut from the shared cards");
   assert.deepEqual(summaryOf(room, g1)!.awards, ["comeback", "bestGhost"]);
+});
+
+test("summary: longestPrompt and rarestPrompt are the prompts the words answered, for a turn, a silent and a ghost word", () => {
+  const { room, b, c } = summaryGame();
+  // b's longest is a silent word and c's are ghost words; all answered the one prompt in this game.
+  assert.deepEqual(room.promptOfWord(b, "station"), ST_P);
+  assert.deepEqual(summaryOf(room, b)!.longestPrompt, ST_P);
+  assert.deepEqual(summaryOf(room, c)!.rarestPrompt, ST_P);
+  assert.equal(room.promptOfWord(c, "stone"), undefined, "a word this player never played");
+  assert.equal(room.promptOfWord("nobody", "strong"), undefined);
 });

@@ -76,7 +76,7 @@ test("projector view hides tokens, ghost words and silent words", () => {
   assert.ok(!JSON.stringify(sv.players).includes("score"));
   // The ghost's own view holds their ghost view, and nobody else's.
   const gv = playerView(room, ghost)!;
-  assert.deepEqual(gv.me.activity, { ghostPoints: 1, streak: 1, comebackStreak: 3, comebackAvailable: true });
+  assert.deepEqual(gv.me.activity, { ghostPoints: 1, streak: 1, comebackStreak: 3, comebackOn: true, comebackAvailable: true });
   assert.equal(sv.me.activity, undefined);
 
   // The control view has ghost points and scores, but still no tokens.
@@ -454,7 +454,7 @@ test("projector results carry awards, words and step, and no counts", () => {
 test("a player's summary is in their own view only", () => {
   const { room, ids, on, silent, ghost } = endedGame();
   const sv = playerView(room, silent)!;
-  assert.deepEqual(sv.me.summary, { turnWords: 0, silentWords: 2, ghostWords: 0, longest: "stone", rarest: "stone", awards: ["mostWords"] });
+  assert.deepEqual(sv.me.summary, { turnWords: 0, silentWords: 2, ghostWords: 0, longest: "stone", rarest: "stone", longestPrompt: { text: "st", type: "contains" }, rarestPrompt: { text: "st", type: "contains" }, awards: ["mostWords"] });
   assert.deepEqual(playerView(room, ghost)!.me.summary!.ghostWords, 1);
   for (const id of ids.filter((x) => x !== silent)) {
     const json = JSON.stringify(playerView(room, id));
@@ -537,4 +537,22 @@ test("projector view: setup in the lobby with mode, preset and the setup's value
 test("setup carries no score, token or player data", () => {
   const s = projectorView(lobbyRoom()).setup!;
   assert.deepEqual(Object.keys(s).sort(), ["band", "fuseMax", "fuseMin", "mode", "preset", "roundTime", "startLives", "timerStyle", "turnTime"]);
+});
+
+test("views: examplesPrompt is the exploded prompt, sent with the examples and never without them", async () => {
+  const { room, ids, clock } = setup(3);
+  assert.equal("examplesPrompt" in projectorView(room), false, "none before an explosion");
+  await clock.advance(room.bombRemaining());
+  assert.ok(room.examples.length >= 1);
+  const expected = { text: "st", type: "contains" };
+  assert.deepEqual(projectorView(room).examplesPrompt, expected);
+  assert.deepEqual(playerView(room, ids[0])!.examplesPrompt, expected);
+  assert.ok(projectorView(room).examples);
+
+  // With example answers off, neither field is sent.
+  const off = setup(3, { exampleAnswers: false });
+  await off.clock.advance(off.room.bombRemaining());
+  assert.equal("examples" in projectorView(off.room), false);
+  assert.equal("examplesPrompt" in projectorView(off.room), false);
+  assert.equal(off.room.examplesPrompt, null);
 });

@@ -82,7 +82,7 @@ test("three consecutive prompts bring a ghost back once", () => {
   assert.equal(p(room, g).alive, false);
   assert.equal(p(room, g).ghostStreak, 2);
   turn(room, c);
-  assert.deepEqual(ghostView(room, g), { ghostPoints: 2, streak: 2, comebackStreak: 3, comebackAvailable: true });
+  assert.deepEqual(ghostView(room, g), { ghostPoints: 2, streak: 2, comebackStreak: 3, comebackAvailable: true, comebackOn: true });
   assert.deepEqual(room.submit(g, "street"), { ok: true, kind: "ghost" });
   const back = p(room, g);
   assert.equal(back.alive, true);
@@ -90,7 +90,7 @@ test("three consecutive prompts bring a ghost back once", () => {
   assert.equal(back.comebackUsed, true);
   assert.equal(back.ghostStreak, 0);
   assert.equal(back.ghostPoints, 3);
-  assert.deepEqual(ghostView(room, g), { ghostPoints: 3, streak: 0, comebackStreak: 3, comebackAvailable: false });
+  assert.deepEqual(ghostView(room, g), { ghostPoints: 3, streak: 0, comebackStreak: 3, comebackAvailable: false, comebackOn: true });
 
   // Knocked out again: a second streak of 3 does not bring them back.
   room.context().loseLife(g);
@@ -203,4 +203,21 @@ test("works in everyone mode across rounds", async () => {
   assert.deepEqual(room.submit(g, "stand"), { ok: false, reason: "not-your-turn" });
   await clockOf.get(room)!.advance(room.bombRemaining());
   assert.deepEqual(room.submit(g, "stand"), { ok: true, kind: "turn" });
+});
+
+test("ghost view: comebackOn true with comebacks on even after the comeback is used; false with comebacks off", () => {
+  const on = setup("classic", 5);
+  const [g] = knockOut(on.room, on.ids);
+  assert.equal((ghostView(on.room, g) as { comebackOn: boolean }).comebackOn, true);
+  const c = { i: 0 };
+  for (const w of ["station", "stone", "street"]) {
+    assert.deepEqual(on.room.submit(g, w), { ok: true, kind: "ghost" });
+    if (w !== "street") turn(on.room, c);
+  }
+  assert.equal(p(on.room, g).comebackUsed, true);
+  assert.equal((ghostView(on.room, g) as { comebackOn: boolean }).comebackOn, true);
+
+  const off = setup("classic", 5, { comeback: false });
+  const [h] = knockOut(off.room, off.ids);
+  assert.equal((ghostView(off.room, h) as { comebackOn: boolean }).comebackOn, false);
 });
