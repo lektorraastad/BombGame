@@ -111,6 +111,7 @@ function showStart(text) {
   document.documentElement.dataset.theme = "workshop";
   document.body.classList.remove("bar-shown");
   $("hostbar").innerHTML = "";
+  barHtml = "";
   $("start").hidden = false;
   $("projector").hidden = true;
   $("netstatus").hidden = true;
@@ -266,6 +267,26 @@ let resultsDrawn = false;
 
 /** The mouse is over the lobby's bomb (the Start button), or it has the focus: its fuse lights. */
 let lobbyHover = false;
+let pointerOnBomb = false;
+let focusOnBomb = false;
+
+/** A draw is replacing the projector: the focus events that causes are not the host's. */
+let painting = false;
+
+/**
+ * Where the focus is among the projector's buttons (Start and the lobby corners), as a selector, so a
+ * draw can give it back to the new button: otherwise each redraw drops the keyboard focus to the page.
+ */
+function focusedButton() {
+  const act = document.activeElement;
+  if (!(act instanceof HTMLElement) || !$("projector").contains(act)) return null;
+  for (const attr of ["data-mode", "data-preset"]) {
+    const v = act.getAttribute(attr);
+    if (v !== null) return `[${attr}="${CSS.escape(v)}"]`;
+  }
+  for (const attr of ["data-start", "data-more", "data-sound"]) if (act.hasAttribute(attr)) return `[${attr}]`;
+  return null;
+}
 
 function draw(again = true) {
   if (!view || !hosting) return;
@@ -282,8 +303,21 @@ function draw(again = true) {
   };
   /** @param {number | undefined} maxWords */
   const paint = (maxWords) => void ($("projector").innerHTML = renderProjector(shown, { ...ui, maxWords }));
-  paint(wallFit.maxWords);
-  if (shown.phase === "results" && shown.results?.step === "words") fitWall(paint, Array.isArray(shown.results.words) ? shown.results.words : []);
+  const keep = focusedButton();
+  // A keyboard focus is shown on the new button too (its ring); a clicked button's is not.
+  const keepRing = keep !== null && document.activeElement?.matches(":focus-visible") === true;
+  const wasPainting = painting;
+  painting = true;
+  try {
+    paint(wallFit.maxWords);
+    if (shown.phase === "results" && shown.results?.step === "words") fitWall(paint, Array.isArray(shown.results.words) ? shown.results.words : []);
+    if (keep) /** @type {HTMLElement | null} */ ($("projector").querySelector(keep))?.focus(/** @type {any} */ ({ focusVisible: keepRing }));
+  } finally {
+    painting = wasPainting;
+  }
+  // The Start button may be gone or greyed now (a student left): then the focus is not on it any more.
+  focusOnBomb = keep === "[data-start]" && onBomb(document.activeElement);
+  lobbyHover = pointerOnBomb || focusOnBomb;
   drawBar(shown);
   // A new screen or window size can change the oval's shape: then draw once more with the real one.
   const box = document.querySelector("#projector .circle")?.getBoundingClientRect();
@@ -323,22 +357,36 @@ $("projector").addEventListener("click", (ev) => {
   if (el.hasAttribute("data-sound")) return cycleSound();
 });
 
-/** Follows the mouse and the focus on and off the bomb, and redraws when that changes. @param {boolean} on */
-function setLobbyHover(on) {
+/** Redraws when the mouse or the focus moves on or off the bomb. */
+function updateLobbyHover() {
+  const on = pointerOnBomb || focusOnBomb;
   if (on === lobbyHover) return;
   lobbyHover = on;
   draw();
 }
 /** @param {EventTarget | null} t */
-const onBomb = (t) => t instanceof Element && t.closest(".bomb-start") !== null;
-$("projector").addEventListener("pointerover", (ev) => setLobbyHover(onBomb(ev.target)));
-$("projector").addEventListener("pointerout", (ev) => {
-  if (!onBomb(ev.relatedTarget)) setLobbyHover(false);
+function onBomb(t) {
+  return t instanceof Element && t.closest(".bomb-start") !== null;
+}
+$("projector").addEventListener("pointerover", (ev) => {
+  pointerOnBomb = onBomb(ev.target);
+  updateLobbyHover();
 });
-$("projector").addEventListener("focusin", (ev) => setLobbyHover(onBomb(ev.target)));
-// The focus also goes when a draw replaces the focused bomb: the redraw waits until that draw is done.
+$("projector").addEventListener("pointerout", (ev) => {
+  if (onBomb(ev.relatedTarget)) return;
+  pointerOnBomb = false;
+  updateLobbyHover();
+});
+// A draw replaces the focused button and gives the focus to the new one: those events are skipped.
+$("projector").addEventListener("focusin", (ev) => {
+  if (painting) return;
+  focusOnBomb = onBomb(ev.target);
+  updateLobbyHover();
+});
 $("projector").addEventListener("focusout", (ev) => {
-  if (!onBomb(ev.relatedTarget)) setTimeout(() => setLobbyHover(false));
+  if (painting) return;
+  focusOnBomb = onBomb(ev.relatedTarget);
+  updateLobbyHover();
 });
 
 // ---- the host bar: at the bottom during a game, at the top after it; it hides when the mouse rests ----
@@ -355,10 +403,23 @@ function disarmEnd() {
   endArmed = false;
 }
 
-/** Fills the bar for this screen. Only a change replaces it, so a button is never swapped under the mouse. @param {any} shown */
+/** The bar's HTML as last rendered (not read back from the page, which spells it differently). */
+let barHtml = "";
+
+/**
+ * Fills the bar for this screen. Only a change replaces it, so a button is never swapped under the
+ * mouse or loses the focus; showing and hiding is only its class. @param {any} shown
+ */
 function drawBar(shown) {
   const html = renderHostBar(shown, { endArmed, soundText: SOUND_TEXT[soundLevel] });
-  if ($("hostbar").innerHTML !== html) $("hostbar").innerHTML = html;
+  if (html !== barHtml) {
+    // A changed bar (Pause becomes Resume, End game asks "Really end?") keeps the focus in its place.
+    const buttons = () => Array.from($("hostbar").querySelectorAll("button"));
+    const at = buttons().indexOf(/** @type {any} */ (document.activeElement));
+    barHtml = html;
+    $("hostbar").innerHTML = html;
+    if (at >= 0) buttons()[at]?.focus();
+  }
   showBar();
 }
 
