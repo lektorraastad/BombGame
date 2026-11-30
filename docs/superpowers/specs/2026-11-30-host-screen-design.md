@@ -1,6 +1,6 @@
 # Batch 9: the host screen (design)
 
-Status: **agreed with Roy in chat on 29–30 November 2026; this written version still needs Roy's approval** before the plan. Roy chose every item marked "Roy's choice" below from mockups. Items marked "Claude's call" were stated to Roy without objection, or are details left to the builder.
+Status: **agreed with Roy in chat on 29–30 November 2026; this written version still needs Roy's approval** before the plan. Updated on 30 November 2026 with what Roy decided in a second chat (marked "30 Nov"): the bar's place and timing, the confirmed key, and the sound. It is built first, on the same branch as batch 10 (`2026-11-30-polish-design.md`), and both go to one deploy preview. Roy chose every item marked "Roy's choice" below from mockups. Items marked "Claude's call" were stated to Roy without objection, or are details left to the builder.
 
 Mockups: `2026-11-30-host-screen-mockups/` (pictures listed in section 9). Roy also saw them on a private page in the chat.
 
@@ -15,13 +15,13 @@ Roy's words: the control panel should be "more optional, for teachers who want t
 
 ## 2. Goals, non-goals, anti-goals
 - **Goals:** start a game from the projector screen in one click; choose mode and setup there; a host page as polished as the join page; a tidier control window; a computer that remembers the host (with Roy's agreement) and the last choices.
-- **Non-goals:** no game-rule changes; no new settings; the explosion sound (parked, section 8).
+- **Non-goals:** no game-rule changes; no new settings; the explosion sound (settled in batch 10, section 8).
 - **Anti-goals:** nothing on the projector may show scores, ghost points, tokens, the passcode or the host key (CLAUDE.md rule). The class must not be distracted by host buttons during a game. A colleague must never be locked out by a remembered setting they can't see.
 
 ## 3. The host page (`/host`), before a room exists. Roy's choice
 Mockups: `h-signin-first.jpg`, `h-signin-back.jpg`.
 - The join page's layout and look (always the Workshop theme, as the join page): left half the logo, the lit bomb with "CONTAINS OR", "word" with "or" raised, and the line "Open this page on the screen the class can see." Right half a card.
-- **First visit on a computer:** a "For teachers" tag, "Host passcode" on a name-plate box, a tick box **"Remember me on this computer"** (Claude's call: off by default; the mockup shows it ticked), the **"Create a room"** button in the spark colour, and two links under it: "Reconnect to a running room" and "Join as a player".
+- **First visit on a computer:** a "For teachers" tag, "Host passcode" on a name-plate box, a tick box **"Remember me on this computer"** (off by default, confirmed by Roy on 30 Nov: colleagues host on shared computers; the mockup shows it ticked), the **"Create a room"** button in the spark colour, and two links under it: "Reconnect to a running room" and "Join as a player".
 - **A remembered computer:** "Welcome back", "This computer is remembered, so you don't need the passcode.", "Create a room", and the links "Reconnect to a running room" and "Forget this computer".
 - **Reconnect** opens the room-code slots (as the join page's) in the same card; it needs the passcode unless the computer is remembered. Claude's call on the exact layout.
 - **`/control`** (the phone sign-in) gets the same card look: room code slots, passcode unless remembered, "Open control panel".
@@ -38,11 +38,12 @@ Mockups: `b1-15.jpg`, `b1-30.jpg`, `b1-hover.jpg`, `b1-waiting.jpg` (and the ori
 - These controls belong to the projector page only. The students' laptops are unchanged.
 - **The class sees all of this** (it is the projector): nothing private may appear here.
 
-## 5. During and after a game. Claude's proposal, shown to Roy
-Mockup: `g-playing-15.jpg`.
-- **During a game:** one bar at the bottom centre with **Pause** (Resume while paused), **Skip letters**, **End game**, then "⚙ More settings" and "Sound". It appears when the mouse moves and hides again after a few seconds without movement (Claude's call: about 3 s), so the class sees only the game. It stays while the mouse is over it or a button in it has focus. While paused it stays visible.
-- **After a game:** the same bar with **Play again** and **Show words** (and More settings and Sound).
-- End game asks for a second click (as Kick does today: "Really end?") so one stray click can't end a game. Claude's call.
+## 5. During and after a game. Claude's proposal; place and timing are Roy's choice (30 Nov)
+Mockup: `g-playing-15.jpg`, and a working mockup Roy tried: https://claude.ai/artifact/Y5vQEpynC7Xqux4eBqgPAV (private page). Shown, the bar covers about 5% of the screen (9% of its height).
+- **During a game:** one bar at the bottom centre with **Pause** (Resume while paused), **Skip letters**, **End game**, then "⚙ More settings" and "Sound". It appears when the mouse moves and hides again after **2 seconds** without movement (Roy's choice, 30 Nov), so the class sees only the game. It stays while the mouse is over it or a button in it has focus. While paused it stays visible.
+- **After a game:** the same bar with **Play again** and **Show words** (and More settings and Sound), at the **top centre** (Roy's choice, 30 Nov): at the bottom it would lie across the award cards, which are not to be moved.
+- **The example words in big games:** with more than 20 players the projector shows "Could have said" on its bottom line, where the bar sits. While the bar shows, that line is lifted above it (Claude's call; the builder may place it differently as long as neither covers the other or a seat).
+- End game asks for a second click (as Kick does today: "Really end?") so one stray click can't end a game. Required, not optional: a bumped mouse shows the bar, and End game sits beside Skip letters.
 - The faint toolbar of today (⚙ Control, Open control window, Sound) goes; its jobs move into these bars and More settings.
 
 ## 6. The control window, tidied. Roy saw and accepted it
@@ -53,7 +54,7 @@ Mockups: `ctl-lobby.jpg`, `ctl-playing.jpg`.
 - Scores and ghost points stay in the control window and stay out of the overlay (unchanged rule).
 - This changes only `render-control.js`, `panel-page.js` and the styles; the commands are today's.
 
-## 7. Remembering. Roy's choice: a key from the server (option A)
+## 7. Remembering. Roy's choice: a key from the server (option A, confirmed again on 30 Nov)
 - **Remember me:** when the box is ticked, the server answers a correct passcode with a **host key**, and the browser keeps the key in `localStorage`. The passcode itself is never stored. Later, `/host` and `/control` send the key in place of the passcode.
 - **The key is stateless** (Claude's call, so it survives server restarts and needs no storage): for example a random id plus an HMAC of that id made with a secret derived from `HOST_PASSCODE`. The server checks it by recomputing. **Changing `HOST_PASSCODE` in Netlify makes every key invalid**, which signs out every remembered computer. The builder may add an expiry (for example a year).
 - The key is never logged, never sent to student laptops and never shown, like the passcode. It goes only from the server to the browser that asked, and back.
@@ -61,8 +62,8 @@ Mockups: `ctl-lobby.jpg`, `ctl-playing.jpg`.
 - **CLAUDE.md's rule** "never stored in the browser" stays true for the passcode; add a line that the host key is stored on remembered computers, and that changing the passcode signs them all out. README: tell Roy and colleagues to tick "Remember me" only on their own computer, and how to sign everyone out.
 - **The last choices:** each host computer remembers the last mode, setup (or Custom) and theme in `localStorage` (Claude's call: only these three), and a new room starts with them. A computer that has never hosted starts on Classic, Normal and Workshop, as today. Storage blocked: today's defaults, no error.
 
-## 8. Parked: the explosion sound
-Roy wants a bigger, rounder boom, not a gunshot crack, without being distracting, and it must work on a big screen's small speakers as well as proper speakers. Six versions were made; Roy hasn't chosen yet and asked to skip the sound for now. The listening page is `2026-11-30-boom-lab/index.html` (open it in a browser; `booms.js` has the six sounds and today's, `analyse.cjs` measures them). Today's sound starts at full volume instantly with white noise and overloads; all six start softly, have no hiss, ring longer, and are no louder (A-weighted, measured). It will be its own small change once Roy picks one.
+## 8. The explosion sound: settled in batch 10
+The boom was parked here with six candidates in `2026-11-30-boom-lab/`. On 30 November 2026 Roy chose a different one by ear (a recipe from Gemini); it is specified in section 4.1 of `2026-11-30-polish-design.md` and built in batch 10. The six candidates are dropped; the boom lab stays as a record.
 
 ## 9. The mockups
 In `2026-11-30-host-screen-mockups/`, drawn over the real screens (1920×1080 projector, 1366×768 laptop):
