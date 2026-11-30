@@ -183,6 +183,7 @@ async function joinStudent(code: string, nickname: string, shotBeforeJoin?: stri
 }
 
 const written: string[] = [];
+const toShrink: string[] = [];
 
 /** Logs whether the emoji page fits the laptop's window: the page, the circle and the "this is you" column. */
 async function lobbyFits(page: any, students: number): Promise<void> {
@@ -200,7 +201,8 @@ async function shoot(page: any, name: string, fullPage = false): Promise<void> {
   await page.waitForTimeout(300);
   const path = new URL(`${name}.png`, OUT).pathname;
   await page.screenshot({ path, fullPage });
-  shrink(path);
+  // Shrunk at the end, so a timed moment (the awards step) has time for every shot.
+  toShrink.push(path);
   written.push(`${name}.png`);
   console.log(`  ${name}.png`);
 }
@@ -229,12 +231,29 @@ async function everyTheme(ctl: Control, shots: [page: any, name: string][]): Pro
   await ctl.settings({ theme: "workshop" });
 }
 
-async function inTheme(ctl: Control, theme: string, shots: [page: any, name: string][]): Promise<void> {
+async function inTheme(ctl: Control, theme: string, shots: [page: any, name: string][], prepare?: (page: any) => Promise<void>, fullPage = false): Promise<void> {
   await ctl.settings({ theme });
   for (const [page, name] of shots) {
     await page.waitForFunction((t: string) => document.documentElement.dataset.theme === t, theme, { timeout: WAIT });
-    await shoot(page, `${theme}-${name}`);
+    if (prepare) await prepare(page);
+    await shoot(page, `${theme}-${name}`, fullPage);
   }
+}
+
+/**
+ * The host bar on the projector, as when the teacher's mouse has just moved: it hides 2 s after the
+ * mouse stops, so it is shown again before each shot. The mouse rests in the top-left corner.
+ */
+async function showBar(host: any): Promise<void> {
+  await host.mouse.move(30 + Math.random() * 10, 30 + Math.random() * 10);
+  await host.locator("#hostbar .host-bar:not(.hidden)").waitFor({ timeout: WAIT });
+  await sleep(300); // it has slid in
+}
+
+/** The same moment with the host bar showing, in every theme. */
+async function everyThemeWithBar(ctl: Control, host: any, name: string): Promise<void> {
+  for (const theme of THEMES) await inTheme(ctl, theme, [[host, name]], showBar);
+  await ctl.settings({ theme: "workshop" });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -324,6 +343,24 @@ const CLASS_OF_30 = [
 ];
 
 /**
+ * The host page before a room exists (always the Workshop look, as the join page): a first visit,
+ * then, once Remember me was ticked, the same computer coming back.
+ */
+async function hostSignIn(): Promise<void> {
+  console.log("Host sign-in");
+  const first = await newPage("/host", PROJECTOR);
+  await shoot(first, "workshop-28-host-signin");
+  await first.fill("#passcode", PASSCODE);
+  await first.check("#remember");
+  await first.click("#createbtn");
+  await first.locator(".p-code").waitFor({ timeout: WAIT });
+  const back = await first.context().newPage();
+  await back.goto(SITE + "/host");
+  await back.locator("#signin-back").waitFor({ timeout: WAIT });
+  await shoot(back, "workshop-29-host-signin-back");
+}
+
+/**
  * Room 1: three players in the lobby; then a short game with ghosts to its results: the winner and
  * the awards, "Words we played" (a few dozen words) and Jonas's private "Your game" card (he plays
  * words on his turns and silently while he waits).
@@ -341,8 +378,13 @@ async function smallRoom(): Promise<void> {
   await sleep(1000); // the join pops are over
   await everyTheme(ctl, [[aisha, "02-student-lobby"], [host, "03-projector-lobby"]]);
 
-  // The ⚙ overlay over the lobby (Workshop only).
-  await host.click("#overlaybtn");
+  // The mouse over the bomb, the Start button: its fuse lights (Workshop only).
+  await host.locator("#projector [data-start]").hover();
+  await shoot(host, "workshop-33-projector-lobby-hover");
+  await host.mouse.move(0, 0);
+
+  // The ⚙ overlay over the lobby, from the corner's More settings (Workshop only).
+  await host.click("#projector [data-more]");
   await host.locator("#overlay .ctl").waitFor({ timeout: WAIT });
   await shoot(host, "workshop-18-projector-overlay");
   await host.click("#overlayclose");
@@ -443,6 +485,9 @@ async function smallRoom(): Promise<void> {
   // places, so there is time for every theme. Jonas's card stays through both steps.
   await untilAfterResults(host, FINALE.END + 500);
   await everyTheme(ctl, [[host, "13-projector-results"]]);
+  // The same with the host bar at the top, as when Roy moves the mouse.
+  await everyThemeWithBar(ctl, host, "31-projector-results-bar");
+  await host.mouse.move(0, 0);
   if (ctl.view().results?.step !== "awards") console.warn("  the wall came before every awards shot was taken");
   await ctl.cmd({ cmd: "showWords" });
   await host.locator(".p-results.step-words .r-word").first().waitFor({ timeout: WAIT });
@@ -487,6 +532,9 @@ async function classOf15(): Promise<void> {
   await host.locator(".spotlight").waitFor({ timeout: WAIT });
   await sleep(800);
   await everyTheme(ctl, [[thea, "06-student-classic-turn"], [kristian, "07-student-classic-waiting"], [host, "08-projector-classic"]]);
+  // The host bar at the bottom, as when Roy moves the mouse during the game.
+  await everyThemeWithBar(ctl, host, "30-projector-classic-bar");
+  await host.mouse.move(0, 0);
   await outScreen(structuredClone(bots[0].view()));
 
   // Paused.
@@ -580,20 +628,26 @@ async function classOf30(): Promise<void> {
 
 // ---------------------------------------------------------------------------------------------
 
-/** Room 4: the control panel on a laptop and on a phone while a game runs on a real setup (Normal). Workshop only. */
+/**
+ * Room 4: the control window on a laptop before and during a game on a real setup (Normal), in every
+ * theme; and on a phone during the game (Workshop only).
+ */
 async function controlPanel(): Promise<void> {
-  console.log("Control panel during a game");
+  console.log("Control window before and during a game");
   const { host, code, ctl } = await createRoom();
   await bot(code, "Ingrid");
   await bot(code, "Emil");
   await host.locator(".seat").nth(1).waitFor({ timeout: WAIT });
-  await ctl.cmd({ cmd: "start" }); // no settings changed: the room is still on Normal
   const panel = await newPage("/control", LAPTOP);
   await panel.fill("#code", code);
   await panel.fill("#passcode", PASSCODE);
   await panel.click("#controlbtn");
   await panel.locator(".ctl", { hasText: "Using: Normal" }).waitFor({ timeout: WAIT });
-  await shoot(panel, "workshop-19-control-laptop", true);
+  for (const theme of THEMES) await inTheme(ctl, theme, [[panel, "32-control-lobby"]], undefined, true);
+  await ctl.cmd({ cmd: "start" }); // no settings changed: the room is still on Normal
+  await panel.locator('.ctl button[data-cmd="pause"]').waitFor({ timeout: WAIT });
+  for (const theme of THEMES) await inTheme(ctl, theme, [[panel, "19-control-laptop"]], undefined, true);
+  await ctl.settings({ theme: "workshop" });
   const phone = await newPage("/control", PHONE);
   await phone.fill("#code", code);
   await phone.fill("#passcode", PASSCODE);
@@ -609,6 +663,7 @@ async function main(): Promise<void> {
     // Inside the try, so a failed start still closes whatever did start.
     browser = await pw.chromium.launch();
     server = await startDevServer(0);
+    await hostSignIn();
     await smallRoom();
     await classOf15();
     await classOf30();
@@ -619,6 +674,7 @@ async function main(): Promise<void> {
     await browser?.close();
     await server?.close();
   }
+  for (const path of toShrink) shrink(path);
   // A screenshot this script wrote on an earlier run under a name it no longer uses is removed.
   // Other files in the folder are left alone.
   const keep = new Set(written);

@@ -73,6 +73,17 @@ async function newPage(path: string, viewport = { width: 1280, height: 800 }): P
   return page;
 }
 
+/** Another tab in the same browser as `page` (the same localStorage, a fresh sessionStorage). */
+async function newTab(page: any, path: string): Promise<any> {
+  const tab = await page.context().newPage();
+  tab.on("pageerror", (e: Error) => pageErrors.push(`${path}: ${e.message}`));
+  tab.on("console", (m: any) => {
+    if (m.type() === "error") pageErrors.push(`${path}: ${m.text()}`);
+  });
+  await tab.goto(server.url + path);
+  return tab;
+}
+
 /** Closes every page of the test, then checks no page had a script or console error. */
 async function closeContexts(): Promise<void> {
   for (const ws of sockets.splice(0)) ws.close();
@@ -124,25 +135,42 @@ async function settings(host: any, code: string, values: Record<string, unknown>
   assert.deepEqual(res, { t: "result", ok: true });
 }
 
-/** Opens the ⚙ overlay on the projector and returns its locator. */
+/**
+ * Shows the host bar, as a teacher's mouse does: it hides 2 s after the mouse stops and ignores
+ * clicks while hidden. Moves the mouse a little in the top-left corner (over no button).
+ */
+async function showBar(host: any): Promise<any> {
+  await host.mouse.move(8 + Math.random() * 4, 8 + Math.random() * 4);
+  const bar = host.locator("#hostbar .host-bar:not(.hidden)");
+  await bar.waitFor({ timeout: WAIT });
+  return bar;
+}
+
+/**
+ * Opens the ⚙ overlay on the projector and returns its locator: from the lobby's corner, or from the
+ * host bar during and after a game.
+ */
 async function openOverlay(host: any): Promise<any> {
-  await host.click("#overlaybtn");
+  if ((await host.locator("#projector [data-more]").count()) > 0) await host.click("#projector [data-more]");
+  else {
+    const bar = await showBar(host);
+    await bar.locator("button[data-more]").click();
+  }
   const overlay = host.locator("#overlay");
   await overlay.locator(".ctl").waitFor({ timeout: WAIT });
   return overlay;
 }
 
-async function startFromOverlay(host: any): Promise<void> {
-  const overlay = await openOverlay(host);
-  await overlay.locator('button[data-cmd="start"]').click();
+/** Starts the game from the lobby's bomb, the Start button (a click: the sound is unlocked too). */
+async function startGame(host: any): Promise<void> {
+  await host.locator("#projector [data-start]:not([disabled])").click();
   await host.locator(".p-classic, .p-everyone").waitFor({ timeout: WAIT });
-  await overlay.locator("#overlayclose").click();
 }
 
 /** The prompt the projector shows. */
 async function projectorPrompt(host: any): Promise<Prompt> {
-  const ask = (await host.locator(".p-ask").textContent({ timeout: WAIT })).trim();
-  const text = (await host.locator(".p-prompt").textContent()).trim();
+  const ask = (await host.locator("#projector .p-ask").textContent({ timeout: WAIT })).trim();
+  const text = (await host.locator("#projector .p-prompt").textContent()).trim();
   return { text, type: TYPE_OF[ask] };
 }
 
@@ -398,7 +426,7 @@ async function spotlightRoom(typed: string, names = SPOT_NAMES, extra: Record<st
   await host.locator(".seat").nth(names.length - 1).waitFor({ timeout: WAIT });
   await host.setViewportSize({ width: 1920, height: 1080 });
   await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60, promptTypes: ["contains"], liveTyping: true, ...extra });
-  await startFromOverlay(host);
+  await startGame(host);
   const order = await host.locator("#projector .seat .name").allTextContents();
   const long = new Set(order.filter((_: string, i: number) => i % 3 === 1));
 
@@ -445,7 +473,9 @@ async function spotlightRoom(typed: string, names = SPOT_NAMES, extra: Record<st
     on = await whoIsOn(false);
   }
   on.bot!.send({ t: "typing", text: typed });
-  for (const page of [host, student]) await page.locator(".circle > .spotlight", { hasText: typed }).waitFor({ timeout: WAIT });
+  // With more than 20 seats (two rings) the typing shows under the seat, not in the spotlight.
+  const typing = names.length > 20 ? ".circle > .seat.on .typing" : ".circle > .spotlight";
+  for (const page of [host, student]) await page.locator(typing, { hasText: typed }).waitFor({ timeout: WAIT });
   await host.waitForTimeout(800); // the arrow's swing and any redraws settle
   return { host, student };
 }
@@ -600,7 +630,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const { host, code } = await hostRoom();
     const players = [await joinPlayer(code, "Ann"), await joinPlayer(code, "Ben")];
     await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60, promptTypes: ["contains"] });
-    await startFromOverlay(host);
+    await startGame(host);
 
     const on = await playerOnTurn(players);
     const other = players.find((p) => p !== on);
@@ -619,7 +649,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const { host, code } = await hostRoom();
     const players = [await joinPlayer(code, "Ann"), await joinPlayer(code, "Ben")];
     await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 5, startLives: 2, exampleAnswers: true });
-    await startFromOverlay(host);
+    await startGame(host);
 
     const on = await playerOnTurn(players);
     // Their own hearts, in the corner (the seats on the circle have hearts too).
@@ -642,7 +672,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       knockout: "ghost",
       promptTypes: ["contains"],
     });
-    await startFromOverlay(host);
+    await startGame(host);
 
     const out = await playerOnTurn(players);
     const ghost = out.locator("main.ghost");
@@ -686,7 +716,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     // Easy "contains" prompts only: each has a known word of 11 letters or more, for the long-word
     // check below. (Some harder prompts, or "starts"/"ends" ones, have none longer than 9 or 10.)
     await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60, liveTyping: true, band: "easy", promptTypes: ["contains"] });
-    await startFromOverlay(host);
+    await startGame(host);
 
     const on = await playerOnTurn(players);
     for (const p of players) {
@@ -815,7 +845,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const { host, code } = await hostRoom();
     const players = [await joinPlayer(code, "Ann"), await joinPlayer(code, "Ben")];
     await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60 });
-    await startFromOverlay(host);
+    await startGame(host);
     const before = await projectorPrompt(host);
 
     await host.reload();
@@ -836,11 +866,12 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const { host, code } = await hostRoom();
     const players = [await joinPlayer(code, "Ann"), await joinPlayer(code, "Ben")];
     await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60 });
-    await startFromOverlay(host);
+    await startGame(host);
     const before = await projectorPrompt(host);
     await host.context().close(); // the projector tab crashed: its host token is gone
 
     const again = await newPage("/host");
+    await again.click("#reconnect-link");
     // A wrong passcode is refused and leaves the form usable.
     await again.fill("#rejoincode", code.toLowerCase());
     await again.fill("#rejoinpass", "wrong");
@@ -925,8 +956,12 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     for (const p of players) await p.locator(".corner .lives", { hasText: /^❤❤❤$/ }).waitFor({ timeout: WAIT });
     assert.ok(await ctl.locator('button[data-preset="fast"]').isDisabled(), "locked while the game runs");
 
+    // End game needs a second click ("Really end?"), so one stray click can't end a game.
     await ctl.click('button[data-cmd="end"]');
-    await ctl.locator('button[data-cmd="playAgain"]:not([disabled])').waitFor({ timeout: WAIT });
+    await ctl.locator('button[data-cmd="end"]', { hasText: "Really end?" }).waitFor({ timeout: WAIT });
+    assert.equal(await host.locator(".p-classic").count(), 1, "still playing after one click");
+    await ctl.click('button[data-cmd="end"]');
+    await ctl.locator('button[data-cmd="playAgain"]').waitFor({ timeout: WAIT });
     const more = ctl.locator("details.more");
     assert.equal(await more.getAttribute("open"), null, "folded at first");
     await ctl.click("details.more > summary");
@@ -953,7 +988,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const student = await joinPlayer(code, NAMES[23], LAPTOP);
     await host.locator(".seat").nth(23).waitFor({ timeout: WAIT });
     await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60, promptTypes: ["contains"], liveTyping: true });
-    await startFromOverlay(host);
+    await startGame(host);
 
     // One lap: everyone plays a word, so every seat carries one. Most are 4 to 10 letters; the first
     // two players whose prompt allows it play a long word of 12 letters, the longest the layout
@@ -1088,7 +1123,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     await host.locator(".seat").nth(names.length - 1).waitFor({ timeout: WAIT });
     await host.setViewportSize({ width: 1920, height: 1080 });
     await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60, promptTypes: ["contains"] });
-    await startFromOverlay(host);
+    await startGame(host);
     await host.waitForTimeout(300);
     // Every word of every name is on one line: a Range round it has one client rect.
     const split: string[] = await host.evaluate(() => {
@@ -1125,7 +1160,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const { host, code } = await hostRoom();
     const players = [await joinPlayer(code, "Ann", LAPTOP), await joinPlayer(code, "Ben", LAPTOP), await joinPlayer(code, "Cat", LAPTOP)];
     await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60, promptTypes: ["contains"] });
-    await startFromOverlay(host);
+    await startGame(host);
     await host.locator("#projector [data-countdown]", { hasText: /^\d\d$/ }).waitFor({ timeout: WAIT });
     for (const viewport of [{ width: 1920, height: 1080 }, { width: 1280, height: 720 }]) {
       await host.setViewportSize(viewport);
@@ -1141,7 +1176,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const { host, code } = await hostRoom();
     const players = [await joinPlayer(code, "Ann"), await joinPlayer(code, "Ben"), await joinPlayer(code, "Cat")];
     await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60, promptTypes: ["contains"] });
-    await startFromOverlay(host);
+    await startGame(host);
     // The seats at the top and the bottom don't move when the oval changes shape: make it a side seat's turn.
     let on = await playerOnTurn(players);
     if (await host.locator("#projector .seat").first().evaluate((el: Element) => el.classList.contains("on"))) {
@@ -1154,8 +1189,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     await host.waitForTimeout(800); // the arrow's swing is over
     assert.ok((await arrowError(host)) < 3, `before: ${await arrowError(host)}`);
     // Opening the overlay makes the projector narrower, so the oval changes shape. No new view comes.
-    await host.click("#overlaybtn");
-    await host.locator("#overlay .ctl").waitFor({ timeout: WAIT });
+    await openOverlay(host);
     await host.waitForTimeout(300);
     assert.ok((await arrowError(host)) < 3, `with the overlay open: ${await arrowError(host)}`);
     await host.click("#overlayclose");
@@ -1168,7 +1202,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const { host, code } = await hostRoom();
     const players = [await joinPlayer(code, "Ann", LAPTOP), await joinPlayer(code, "Ben", LAPTOP), await joinPlayer(code, "Cat", LAPTOP)];
     await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60, promptTypes: ["contains"] });
-    await startFromOverlay(host);
+    await startGame(host);
     // The seats at the top and the bottom don't move when the circle is an oval: make it a side seat's turn.
     let on = await playerOnTurn(players);
     if (await host.locator("#projector .seat").first().evaluate((el: Element) => el.classList.contains("on"))) {
@@ -1196,14 +1230,14 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
 
   // ---- Batch 4: the logo and the moments ----
 
-  test("logo and round label clear of seats with 30 players (and 15), and of the ⚙ buttons", async () => {
+  test("logo and round label clear of seats with 30 players (and 15), and of the host bar", async () => {
     for (const n of [15, 30]) {
       const { host, code } = await hostRoom();
       const bots: Awaited<ReturnType<typeof wsPlayer>>[] = [];
       for (const name of CLASS_30.slice(0, n)) bots.push(await wsPlayer(code, name));
       await host.locator(".seat").nth(n - 1).waitFor({ timeout: WAIT });
       await settings(host, code, { mode: "everyone", roundTime: 60, promptTypes: ["contains"] });
-      await startFromOverlay(host);
+      await startGame(host);
       await host.locator("#projector .p-round").waitFor({ timeout: WAIT });
       // Half the class answers, so seats carry their ✓ and word.
       const prompt = await projectorPrompt(host);
@@ -1219,7 +1253,9 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       for (const viewport of [{ width: 1920, height: 1080 }, { width: 1280, height: 720 }]) {
         await host.setViewportSize(viewport);
         await host.waitForTimeout(600); // the pops and redraws settle
-        const g = await drawnBoxes(host, { logo: "=#projector .logo-small", round: "#projector .p-round", seat: "#projector .circle > .seat", button: "#toolbar button" });
+        await showBar(host);
+        await host.waitForTimeout(300); // the bar has slid in
+        const g = await drawnBoxes(host, { logo: "=#projector .logo-small", round: "#projector .p-round", seat: "#projector .circle > .seat", button: "#hostbar .host-bar" });
         assert.equal(g.logo.length, 1, "the small logo shows");
         assert.equal(g.round.length, 1, "the round label shows");
         assert.equal(g.seat.length, n);
@@ -1232,7 +1268,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     }
   });
 
-  test("the lobby logo overlaps nothing, with 15 and 30 players", async () => {
+  test("the lobby logo and corners overlap nothing, with 15 and 30 players", async () => {
     for (const n of [15, 30]) {
       const { host, code } = await hostRoom();
       for (const name of CLASS_30.slice(0, n)) await wsPlayer(code, name);
@@ -1242,7 +1278,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
         await host.waitForTimeout(600);
         const g = await drawnBoxes(host, {
           logo: "=#projector .logo-large", goto: "#projector .p-goto", code: "#projector .p-code", seat: "#projector .circle > .seat",
-          bomb: "#projector [data-bomb]", count: "#projector .p-count", button: "#toolbar button",
+          bomb: "#projector [data-bomb]", count: "#projector .p-count", corner: "#projector .p-corner", credits: "#projector .p-credits",
         });
         assert.equal(g.logo.length, 1, "the large logo shows");
         const where = `lobby with ${n} at ${viewport.width}×${viewport.height}`;
@@ -1250,8 +1286,9 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
         const height = await host.evaluate(() => document.querySelector("#projector .logo-large")!.getBoundingClientRect().height);
         if (viewport.height === 1080) assert.ok(height >= 90 && height <= 110, `${where}: the logo is ${height.toFixed(1)} px tall`);
         assert.deepEqual(boxProblems(g, [
-          ["logo", "goto"], ["logo", "code"], ["logo", "seat"], ["logo", "bomb"], ["logo", "count"], ["logo", "button"],
+          ["logo", "goto"], ["logo", "code"], ["logo", "seat"], ["logo", "bomb"], ["logo", "count"], ["logo", "corner"], ["logo", "credits"],
           ["goto", "code"], ["goto", "seat"], ["code", "seat"], ["code", "bomb"],
+          ["corner", "seat"], ["corner", "bomb"], ["corner", "code"], ["credits", "seat"],
         ]), [], where);
       }
       await closeContexts();
@@ -1267,7 +1304,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     await host.locator(".seat").nth(2).waitFor({ timeout: WAIT });
     await host.setViewportSize({ width: 1920, height: 1080 });
     await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60, promptTypes: ["contains"], liveTyping: true, ...extra });
-    await startFromOverlay(host);
+    await startGame(host);
     /** The player over the API who is on now, after the laptop student plays if it's theirs. */
     const botOn = async () => {
       const deadline = Date.now() + WAIT;
@@ -1553,9 +1590,11 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       const most = host.locator('#projector .r-card[data-kind="mostWords"]');
       if (n === 15) assert.deepEqual(await most.locator(".r-plate").allTextContents(), CLASS_30.slice(0, 8), where);
       else assert.equal((await most.locator(".r-tied").textContent()).trim(), "29 students tied", where);
+      await showBar(host);
+      await host.waitForTimeout(300); // the bar has slid in
       const g = await drawnBoxes(host, {
         logo: "=#projector .logo-small", name: "#projector .p-finale .gname", top: "#projector .p-finale .seat.hi", card: "#projector .r-card",
-        button: "#toolbar button", screen: "=#projector",
+        button: "#hostbar .host-bar", screen: "=#projector",
       });
       assert.equal(g.logo.length, 1, `${where}: the logo shows`);
       assert.equal(await host.locator("#projector .p-results > h1, #projector .p-podium").count(), 0, `${where}: no "Game over" and no podium`);
@@ -1585,9 +1624,11 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       await command(host, code, "showWords");
       await host.locator("#projector .step-words .r-word").first().waitFor({ timeout: WAIT });
       await host.waitForTimeout(400);
+      await showBar(host);
+      await host.waitForTimeout(300); // the bar has slid in
       const unique = new Set(seen).size; // with 30, a word can come up twice (a prompt with few words)
       const where = `${n} players, ${unique} words`;
-      const g = await drawnBoxes(host, { word: "#projector .r-word", head: "#projector .r-wallhead", logo: "=#projector .logo-small", screen: "=#projector", button: "#toolbar button" });
+      const g = await drawnBoxes(host, { word: "#projector .r-word", head: "#projector .r-wallhead", logo: "=#projector .logo-small", screen: "=#projector", button: "#hostbar .host-bar" });
       assert.equal(g.word.length, unique, `${where}: every word shows (no "+ more" needed)`);
       assert.equal(await host.locator("#projector .r-more").count(), 0, where);
       assert.deepEqual(await host.locator("#projector .r-word > .tiles").allTextContents(), alphabetical(seen), `${where}: alphabetical, once each`);
@@ -1602,7 +1643,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     }
   });
 
-  test("Show words moves the projector, the overlay and a second control window together", async () => {
+  test("Show words moves the projector, the overlay, the host bar and a second control window together", async () => {
     // The second window and the overlay open during the game, so Show words is clicked
     // well inside the 10 s before the wall comes by itself.
     let ctl: any, overlay: any;
@@ -1610,10 +1651,13 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       duringGame: async (host, code) => { ctl = await controlWindow(code); overlay = await openOverlay(host); },
     });
     await host.locator("#projector .step-awards").waitFor({ timeout: 3000 });
-    for (const panel of [ctl, overlay]) await panel.locator('button[data-cmd="showWords"]:not([disabled])').waitFor({ timeout: WAIT });
+    const bar = host.locator("#hostbar");
+    for (const panel of [ctl, overlay, bar]) await panel.locator('button[data-cmd="showWords"]').waitFor({ state: "attached", timeout: WAIT });
     await ctl.click('button[data-cmd="showWords"]');
     await host.locator("#projector .step-words").waitFor({ timeout: 3000 });
-    for (const panel of [ctl, overlay]) await panel.locator('button[data-cmd="showWords"][disabled]').waitFor({ timeout: 3000 });
+    // Nothing is ever greyed out: Show words is left out once the wall shows.
+    for (const panel of [ctl, overlay, bar]) await panel.locator('button[data-cmd="showWords"]').waitFor({ state: "detached", timeout: 3000 });
+    assert.equal(await ctl.locator("#panel button[disabled]").count(), 0, "no greyed-out button in the control window");
     assert.equal(await host.locator("#projector .step-awards").count(), 0);
   });
 
@@ -1705,7 +1749,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     await host.setViewportSize({ width: 1920, height: 1080 });
     await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 5, startLives: 1, maxLives: 1, promptTypes: ["contains"], band: "easy" });
     await host.evaluate(WATCH_PAGE);
-    await startFromOverlay(host); // a click: the sound is unlocked
+    await startGame(host); // a click: the sound is unlocked
     // Everyone answers their first turn (so there are words, and award cards); after that only Ann.
     const ann = bots[0];
     const used = new Set<string>();
@@ -1843,7 +1887,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const laptops = new Map([["Cat", cat], ["Dan", dan]]);
     await host.locator(".seat").nth(2).waitFor({ timeout: WAIT });
     await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60, promptTypes: ["contains"], band: "easy", silentAnswers: true });
-    await startFromOverlay(host);
+    await startGame(host);
     const used = new Set<string>();
     const mine = new Map<string, { turn: string[]; silent: string[] }>([["Cat", { turn: [], silent: [] }], ["Dan", { turn: [], silent: [] }]]);
     const pick = (p: Prompt, min: number, max: number) => {
@@ -1965,7 +2009,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     await host.locator(".seat").nth(SPOT_NAMES.length - 1).waitFor({ timeout: WAIT });
     await host.setViewportSize({ width: 1920, height: 1080 });
     await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60, promptTypes: ["contains"], silentAnswers: true });
-    await startFromOverlay(host);
+    await startGame(host);
     await host.waitForTimeout(800); // every laptop has had its first view: a spark never starts from that
     const prompt = await projectorPrompt(host);
     const t = prompt.text.toLowerCase();
@@ -1991,6 +2035,242 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     // It runs its 0.7 s in CSS and ends invisible by itself: the page does not redraw for it, so it can stay in the page.
     for (const page of [host, student]) {
       await page.waitForFunction(() => { const r = document.querySelector(".circle .seat > .spark .ring"); return !r || getComputedStyle(r).opacity === "0"; }, null, { timeout: WAIT });
+    }
+  });
+
+  // ---- Batch 9: the host screen ----
+
+  test("Remember me: a second visit needs no passcode; Forget this computer asks again; a key from another passcode is refused", async () => {
+    // The first visit: the passcode, and Remember me (off until ticked).
+    const first = await newPage("/host");
+    assert.equal(await first.locator("#signin-first").isVisible(), true);
+    assert.equal(await first.locator("#signin-back").isHidden(), true);
+    assert.equal(await first.locator("#remember").isChecked(), false, "Remember me is off by default");
+    await first.fill("#passcode", PASSCODE);
+    await first.check("#remember");
+    await first.click("#createbtn");
+    await first.locator(".p-code").waitFor({ timeout: WAIT });
+    const stored: Record<string, string> = await first.evaluate(() => ({ ...localStorage }));
+    const key = stored["wordfire.hostKey"];
+    assert.ok(typeof key === "string" && key.length > 0, "the host key is kept");
+    assert.ok(!Object.values(stored).some((v) => v.includes(PASSCODE)), "the passcode is never stored");
+    assert.ok(!(await first.content()).includes(key), "the key is never on the page");
+
+    // A second visit in the same browser: Welcome back, and Create a room needs no passcode.
+    const back = await newTab(first, "/host");
+    await back.locator("#signin-back").waitFor({ timeout: WAIT });
+    assert.equal(await back.locator("#signin-first").isHidden(), true);
+    assert.equal(await back.locator("#forget-link").isVisible(), true);
+    assert.equal(await back.locator("#join-link").isHidden(), true);
+    await back.click("#createbtn");
+    const code = (await back.locator(".p-code").textContent({ timeout: WAIT })).trim();
+    // The control window on the same computer needs only the room code.
+    const ctl = await newTab(first, "/control");
+    await ctl.locator("#signin-back").waitFor({ timeout: WAIT });
+    assert.equal(await ctl.locator("#passcode").isHidden(), true);
+    await ctl.fill("#code", code);
+    await ctl.click("#controlbtn");
+    await ctl.locator("#panel .ctl").waitFor({ timeout: WAIT });
+
+    // Forget this computer: the key is gone and the passcode is asked for again.
+    const forget = await newTab(first, "/host");
+    await forget.click("#forget-link");
+    await forget.locator("#signin-first").waitFor({ timeout: WAIT });
+    assert.equal(await forget.locator("#signin-back").isHidden(), true);
+    assert.equal(await forget.evaluate(() => localStorage.getItem("wordfire.hostKey")), null);
+    await forget.click("#createbtn");
+    await forget.locator("#createerror", { hasText: "Type the host passcode" }).waitFor({ timeout: WAIT });
+
+    // HOST_PASSCODE changed in Netlify: a key made with the old one is refused, and the computer
+    // signs in again with the new passcode.
+    process.env.HOST_PASSCODE = "another";
+    const other = await startDevServer(0);
+    delete process.env.HOST_PASSCODE;
+    const ctx = await browser.newContext();
+    try {
+      const page = await ctx.newPage();
+      page.on("pageerror", (e: Error) => pageErrors.push(`other /host: ${e.message}`));
+      page.on("console", (m: any) => {
+        if (m.type() === "error") pageErrors.push(`other /host: ${m.text()}`);
+      });
+      await page.goto(other.url + "/host");
+      await page.evaluate((k: string) => localStorage.setItem("wordfire.hostKey", k), key);
+      await page.reload();
+      await page.locator("#signin-back").waitFor({ timeout: WAIT });
+      await page.click("#createbtn");
+      await page.locator("#createerror", { hasText: "isn't remembered any more" }).waitFor({ timeout: WAIT });
+      assert.equal(await page.locator("#signin-first").isVisible(), true, "the passcode box is back");
+      assert.equal(await page.evaluate(() => localStorage.getItem("wordfire.hostKey")), null, "the old key is forgotten");
+      await page.fill("#passcode", "another");
+      await page.click("#createbtn");
+      await page.locator(".p-code").waitFor({ timeout: WAIT });
+    } finally {
+      await ctx.close();
+      await other.close();
+    }
+  });
+
+  test("Start is the bomb: disabled at 1 player, Enter on the focused bomb starts a game with 2", async () => {
+    const { host, code } = await hostRoom();
+    const start = host.locator("#projector [data-start]");
+    await wsPlayer(code, "Ann");
+    await host.locator("#projector .seat").first().waitFor({ timeout: WAIT });
+    assert.equal(await start.getAttribute("aria-label"), "Start game");
+    assert.equal(await start.isDisabled(), true, "one player: Start is greyed");
+    assert.equal((await host.locator("#projector .p-ask").textContent()).trim(), "WAITING FOR 2");
+    await start.click({ force: true });
+    await host.waitForTimeout(500);
+    assert.equal(await host.locator("#projector .p-lobby").count(), 1, "a click does nothing");
+
+    await wsPlayer(code, "Ben");
+    await host.locator("#projector [data-start]:not([disabled])").waitFor({ timeout: WAIT });
+    assert.equal((await host.locator("#projector .p-ask").textContent()).trim(), "CLICK TO");
+    await start.focus();
+    await host.keyboard.press("Enter");
+    await host.locator("#projector .p-classic").waitFor({ timeout: WAIT });
+  });
+
+  test("the corner's Setup and Mode change the settings, and a new room on the same browser starts with them", async () => {
+    const { host, code } = await hostRoom();
+    const pressed = (page: any, sel: string) => page.locator(`#projector ${sel}[aria-pressed="true"]`).waitFor({ timeout: WAIT });
+    const line = () => host.locator("#projector .p-setup-line").textContent();
+    // A computer that has never hosted starts on Classic, Normal and Workshop.
+    await pressed(host, '[data-mode="classic"]');
+    await pressed(host, '[data-preset="normal"]');
+    assert.match(await line(), /^Mixed letters · 2 lives · /);
+    assert.equal(await host.evaluate(() => document.documentElement.dataset.theme), "workshop");
+
+    await host.click('#projector [data-preset="gentle"]');
+    await pressed(host, '[data-preset="gentle"]');
+    assert.match(await line(), /^Mostly easy letters · 3 lives · /);
+    await host.click('#projector [data-mode="everyone"]');
+    await pressed(host, '[data-mode="everyone"]');
+    await pressed(host, '[data-preset="gentle"]');
+    assert.equal(await line(), "Mostly easy letters · 3 lives · 25 s rounds");
+    await settings(host, code, { theme: "enamel" });
+    await host.waitForFunction(() => document.documentElement.dataset.theme === "enamel", null, { timeout: WAIT });
+
+    // A new room in the same browser starts with the same choices.
+    const next = await newTab(host, "/host");
+    await next.fill("#passcode", PASSCODE);
+    await next.click("#createbtn");
+    await next.locator(".p-code").waitFor({ timeout: WAIT });
+    await pressed(next, '[data-mode="everyone"]');
+    await pressed(next, '[data-preset="gentle"]');
+    await next.waitForFunction(() => document.documentElement.dataset.theme === "enamel", null, { timeout: WAIT });
+    // And another browser starts on the defaults.
+    const { host: fresh } = await hostRoom();
+    await pressed(fresh, '[data-mode="classic"]');
+    await pressed(fresh, '[data-preset="normal"]');
+  });
+
+  test("the host bar hides 2 s after the mouse stops, sits at the bottom in a game and at the top on the results, and End game needs two clicks", async () => {
+    const { host, code } = await hostRoom();
+    for (const name of ["Ann", "Ben"]) await wsPlayer(code, name);
+    await host.locator("#projector .seat").nth(1).waitFor({ timeout: WAIT });
+    await host.setViewportSize({ width: 1920, height: 1080 });
+    await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60, promptTypes: ["contains"] });
+    assert.equal(await host.locator("#hostbar .host-bar").count(), 0, "no bar in the lobby");
+    await startGame(host);
+    const barBox = () => host.evaluate(() => {
+      const r = document.querySelector("#hostbar .host-bar")!.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, height: innerHeight };
+    });
+    const labels = () => host.locator("#hostbar .host-bar button").allTextContents();
+    /** The mouse moves once and rests: the bar shows, and hides about 2 s later. */
+    const hidesAfterRest = async (where: string) => {
+      const moved = Date.now();
+      await showBar(host);
+      await host.waitForTimeout(1200);
+      assert.equal(await host.locator("#hostbar .host-bar.hidden").count(), 0, `${where}: still shown after 1.2 s`);
+      await host.locator("#hostbar .host-bar.hidden").waitFor({ state: "attached", timeout: 3000 });
+      const after = Date.now() - moved;
+      assert.ok(after >= 1900 && after <= 3200, `${where}: hidden after ${after} ms`);
+      await host.waitForTimeout(400); // it has faded out
+      const style = await host.locator("#hostbar .host-bar").evaluate((el: Element) => ({ opacity: getComputedStyle(el).opacity, events: getComputedStyle(el).pointerEvents }));
+      assert.deepEqual(style, { opacity: "0", events: "none" }, `${where}: hidden bars ignore the mouse`);
+    };
+
+    // During a game: at the bottom, with the game's buttons.
+    await hidesAfterRest("playing");
+    await showBar(host);
+    let b = await barBox();
+    assert.ok(b.height - b.bottom < 0.05 * b.height, `at the bottom: ends ${b.bottom} of ${b.height}`);
+    assert.deepEqual(await labels(), ["❚❚ Pause", "Skip letters", "End game", "⚙ More settings", "Sound: Normal"]);
+
+    // Paused, it stays without the mouse.
+    await host.locator('#hostbar button[data-cmd="pause"]').click();
+    await host.locator("#projector .p-paused").waitFor({ timeout: WAIT });
+    await host.mouse.move(10, 10);
+    await host.waitForTimeout(2600);
+    assert.equal(await host.locator("#hostbar .host-bar:not(.hidden)").count(), 1, "shown while paused");
+    await host.locator('#hostbar button[data-cmd="resume"]').click();
+    await host.locator("#projector .p-paused").waitFor({ state: "detached", timeout: WAIT });
+
+    // End game: the first click only asks "Really end?", and that disarms again after 3 s.
+    await (await showBar(host)).locator('button[data-cmd="end"]').click();
+    await host.locator('#hostbar button[data-cmd="end"].armed', { hasText: "Really end?" }).waitFor({ timeout: WAIT });
+    await host.waitForTimeout(500);
+    assert.equal(await host.locator("#projector .p-classic").count(), 1, "one click doesn't end the game");
+    await host.locator('#hostbar button[data-cmd="end"]:not(.armed)', { hasText: "End game" }).waitFor({ timeout: 4000 });
+    assert.equal(await host.locator("#projector .p-classic").count(), 1, "still playing after it disarms");
+    await (await showBar(host)).locator('button[data-cmd="end"]').click();
+    await (await showBar(host)).locator('button[data-cmd="end"]', { hasText: "Really end?" }).click();
+    await host.locator("#projector .p-results").waitFor({ timeout: WAIT });
+
+    // On the results: at the top, with Play again and Show words, and it hides the same way.
+    await showBar(host);
+    b = await barBox();
+    assert.ok(b.top < 0.05 * b.height, `at the top: starts at ${b.top}`);
+    assert.deepEqual(await labels(), ["Play again", "Show words", "⚙ More settings", "Sound: Normal"]);
+    await hidesAfterRest("results");
+  });
+
+  test("with the bar showing at 1920×1080, nothing private is on the projector and the bar covers no seat with 15 and 30 players", async () => {
+    for (const n of [15, 30]) {
+      const typed = "champion";
+      const { host } = await spotlightRoom(typed, CLASS_30.slice(0, n));
+      await showBar(host);
+      await host.waitForTimeout(300); // the bar has slid in
+      const where = `${n} players`;
+      const l = await spotlightLayout(host, "#projector");
+      assert.equal(l.seats, n, where);
+      const bar = (await drawnBoxes(host, { bar: "#hostbar .host-bar" })).bar[0];
+      const out: string[] = [];
+      for (const seat of l.parts) for (const p of seat.boxes) if (overlaps(bar, p)) out.push(`the bar covers ${seat.name} ${by(bar, p)}`);
+      for (const [what, box] of [["the bomb", l.bomb], ["the spotlight", l.spot], ["the example words", l.examples]] as const) {
+        if (box && overlaps(bar, box)) out.push(`the bar covers ${what} ${by(bar, box)}`);
+      }
+      assert.deepEqual(out, [], where);
+      // Nothing private: no score, ghost point, passcode or token, on the projector or in the bar.
+      const shown = await host.evaluate(() => `${document.getElementById("projector")!.textContent} ${document.getElementById("hostbar")!.textContent}`);
+      assert.doesNotMatch(shown, /score|points|passcode|token/i, where);
+      const secrets: string[] = await host.evaluate(() => [sessionStorage.getItem("bomb.hostToken"), sessionStorage.getItem("bomb.token")].filter((x): x is string => !!x));
+      assert.equal(secrets.length, 2, "the tab has its tokens");
+      const page = await host.content();
+      for (const s of secrets) assert.ok(!page.includes(s), `${where}: a token is on the page`);
+      await closeContexts();
+    }
+  });
+
+  // Before batch 9 the lobby's names were 35.76 px with 6 players, 27.96 px with 15 and 21.84 px with
+  // 30 at 1920×1080. The corners took the bottom of the screen, but the names may never be smaller.
+  test("lobby at 1920×1080: names never smaller than before (6 ≥ 35.76px, 15 ≥ 27.96px, 30 ≥ 21.84px), clear of each other, the bomb and the corners", async () => {
+    for (const [n, before] of [[6, 35.76], [15, 27.96], [30, 21.84]] as const) {
+      const { host, code } = await hostRoom();
+      await host.setViewportSize({ width: 1920, height: 1080 });
+      for (const name of CLASS_30.slice(0, n)) await wsPlayer(code, name);
+      await host.locator("#projector .seat").nth(n - 1).waitFor({ timeout: WAIT });
+      await host.waitForTimeout(800); // the join pops are over
+      const where = `lobby with ${n}`;
+      const minName: number = await host.evaluate(() =>
+        Math.min(...[...document.querySelectorAll("#projector .circle > .seat .name")].map((el) => parseFloat(getComputedStyle(el).fontSize))));
+      assert.ok(minName >= before - 0.01, `${where}: names are ${minName.toFixed(2)} px, before ${before} px`);
+      const l = await circleLayout(host, "#projector .circle");
+      const g = { ...(await drawnBoxes(host, { corner: "#projector .p-corner" })), seat: l.seatBoxes, bomb: [l.bomb] };
+      assert.equal(g.seat.length, n, where);
+      assert.deepEqual([...withinProblems("seat", g.seat), ...boxProblems(g, [["seat", "bomb"], ["seat", "corner"], ["bomb", "corner"]])], [], where);
+      await closeContexts();
     }
   });
 });

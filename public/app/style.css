@@ -675,7 +675,9 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
    the corners came (about 595px tall at 1920x1080, was 650), so these are 1.1 times the old sizes:
    names are no smaller than they were (at 1920x1080: 35.8px up to 10 seats, 28px at 11 to 16, 21.8px
    with two rings). */
-.p-lobby .p-ring .circle { --seat-size: 4.6cqh; }
+/* The oval is as wide as before the corners came (about 2.73 times its height, where the game's is
+   at most 2.5): with the bigger names, long names at the top seats would otherwise touch. */
+.p-lobby .p-ring .circle { --seat-size: 4.6cqh; width: min(100cqw, 273cqh); }
 .p-lobby .p-ring .circle:not(:has(> .seat:nth-child(11))) { --seat-size: 6.05cqh; }
 .p-lobby .p-ring .circle:has(> .seat:nth-child(11)):not(:has(> .seat:nth-child(17))) { --seat-size: 4.75cqh; }
 .p-lobby .p-ring .circle:has(> .seat:nth-child(17)):not(:has(> .seat:nth-child(21))) { --seat-size: 3.75cqh; }

@@ -59,6 +59,8 @@ The host passcode stops students from creating rooms or taking over the control 
 
 Keep the passcode to yourself. The passcode box shows dots, but avoid typing it while students can see your keyboard. To change it later, edit the variable in the same place and redeploy.
 
+**Changing the passcode signs out every remembered computer** (see "Remember me" under [Running a lesson](#running-a-lesson)). Use this if a computer you ticked "Remember me" on is lost, or a colleague no longer hosts: change `HOST_PASSCODE` as above, click **Trigger deploy**, and every computer has to type the new passcode once.
+
 ## Step 4: Check the deploy
 
 Open your site address with `/api/health` at the end, for example `https://your-site.netlify.app/api/health`. You should see a short line of text that starts with `{"ok":true` and lists the word counts, something like this:
@@ -73,16 +75,22 @@ Then try the game once yourself: open `/host` in one tab and `/` in two other ta
 
 ## Running a lesson
 
-1. **Open `/host`** on the laptop connected to the projector, for example `https://your-site.netlify.app/host`.
-2. **Type the passcode** and click **Create room**.
+1. **Open `/host`** on the laptop connected to the projector, for example `https://your-site.netlify.app/host`. It says "For teachers" on the right.
+2. **Type the passcode** and click **Create a room**.
+   - **Remember me on this computer:** tick this box before you click **Create a room**, and next time the page says "Welcome back" and you just click **Create a room**, with no passcode. **Only tick it on your own computer**, never on a shared one or one students use. The passcode itself is never saved; the computer keeps a key instead.
+   - **Forget this computer** (the link under the button on a remembered computer) makes it ask for the passcode again.
+   - To sign out every remembered computer at once, change the passcode in Netlify (see [Step 3](#step-3-set-the-host-passcode-host_passcode)).
 3. **Put the code on the projector.** The screen shows the site address and a four-letter room code in big letters, and each name appears round the bomb, with its emoji, as a student joins.
 4. **Students go to the site** (the address without `/host`), type the code and their name, and click **Join the game**. Then they see their emoji page: their own emoji, name and the emoji's English word on the left, and all 60 emoji in a circle round the bomb on the right. Each student gets an emoji to start with and can tap another one, or click **Surprise me**, while they wait for the game to start. An emoji someone else has is greyed out.
-5. **Use ⚙ for the overlay, or open the control window on your laptop or phone.** The buttons are at the bottom right of the projector screen. They are faint until you move the mouse over them.
-   - **⚙ Control (overlay)** opens the control panel on top of the projector screen. The class can see it, so it doesn't show scores or ghost points. Close it with **Close** or the Esc key.
-   - **Open control window** opens the control panel in a separate window. Drag it to your own laptop screen if the projector shows a second screen and not a copy of yours.
-   - **On your phone**, go to the site address with `/control` at the end, then type the room code and the passcode.
+5. **Choose the game in the bottom-left corner of the projector screen:** under **Mode**, click **Classic** or **Everyone at once**; under **Setup**, click **Gentle**, **Normal** or **Fast**. The line under Setup says what it means, for example "Mostly easy letters · 3 lives · 15–40 s". The computer remembers your mode, setup and theme, and the next room you create on it starts with them.
+6. **Click the bomb to start.** The bomb in the middle says "CLICK TO START" once two students have joined (before that it says "WAITING FOR 2" and does nothing). You can also press Tab until the bomb is highlighted and press Enter.
+7. **During the game, move the mouse to show the game bar** at the bottom of the screen: **Pause** (then **Resume**), **Skip letters**, **End game**, **⚙ More settings** and **Sound**. The bar hides 2 seconds after the mouse stops, so the class only sees the game (it stays while the game is paused). **End game** asks "Really end?": click it a second time to end the game. After the game the bar is at the top of the screen, with **Play again** and **Show words**.
 
-**Before a lesson: pick Classic or Everyone at once, then Gentle, Normal or Fast. Other settings are under More settings.** In the control panel, under **Settings**:
+**More settings and the control panel.** Click **⚙ More settings** (in the bottom-right corner before a game, or in the bar) to open the control panel on top of the projector screen. The class can see it, so it doesn't show scores or ghost points. Close it with **Close** or the Esc key.
+- **Open in its own window** (at the top of the panel) opens the control panel in a separate window. Drag it to your own laptop screen if the projector shows a second screen and not a copy of yours. It shows only the buttons you can use right now.
+- **On your phone**, go to the site address with `/control` at the end, then type the room code and the passcode. "Remember me on this device" works as on `/host`.
+
+**Gentle, Normal or Fast.** You choose these in the projector's corner, or in the control panel under **Settings**:
 
 1. Next to **Mode**, choose **Classic** or **Everyone at once**.
 2. Click **Gentle**, **Normal** or **Fast**. The button you clicked stays highlighted, and the line under the buttons says, for example, "Using: Gentle".
@@ -91,7 +99,7 @@ Then try the game once yourself: open `/host` in one tab and `/` in two other ta
    - **Fast:** the same letters as Normal, with less time.
 3. That's all. Everything else is under **More settings**: click it to open the list. If you change one of those settings by hand, the line says "Using: Custom". Click a setup button again to go back to it.
 
-A setup never changes the mode or the theme. Switching mode keeps the setup (Gentle, Normal or Fast). If you changed settings by hand ("Custom"), switching mode goes back to Normal's timing for the new mode. Every new room starts on Normal, so choose again at the start of each lesson.
+A setup never changes the mode or the theme. Switching mode keeps the setup (Gentle, Normal or Fast). If you changed settings by hand ("Custom"), switching mode goes back to Normal's timing for the new mode. A new room starts with the mode, setup and theme you used last on that computer. Settings you changed by hand are not remembered: after a Custom game, the next room starts with the last Gentle, Normal or Fast (a computer that has never hosted starts on Classic and Normal).
 
 In the control panel you can:
 
@@ -104,7 +112,7 @@ In the control panel you can:
 - **Minimum turn time** (Classic, hidden fuse) is 8 seconds: after a correct word, the next player always has at least this long.
 - **Live typing** is on by default: in Classic, everyone can watch the current player's letters appear on the projector and on the laptops (rude words show as stars). To switch it off, untick **Live typing** in the settings.
 - **Sparks:** when a waiting student answers silently, their seat gives a small spark on the projector and on every laptop. A ghost's answer gets a fainter spark. The words are never shown, and there's no sound.
-- **Start**, **Pause** and **Resume**, **Skip** a prompt nobody can answer, and **End** the game early.
+- **Start**, **Pause** and **Resume**, **Skip** a prompt nobody can answer, and **End** the game early (click **End game**, then **Really end?**).
 - **Play again** after a game. The same players stay in the room.
 - **Lock** the room so nobody new can join.
 - **Rename** a player with an unsuitable nickname, or **Kick** a player (click **Kick**, then **Really kick?**). A kicked student can't join that room again from the same browser, even in a new tab. A determined student could still get back in from a private window as a new player, so if you kick someone, **Lock** the room straight after.
@@ -122,22 +130,22 @@ In the control panel you can:
    - If you end the game early with **End**, there's no winner and no fuse: the screen says "No winner this time", with the cards, for about 10 seconds.
 2. **Words we played**: every word the class saw during the game, each once, in alphabetical order, with no names. Words students typed silently or as ghosts are never shown.
 
-In the control panel (overlay, control window or phone):
+In the game bar at the top of the projector, or in the control panel (overlay, control window or phone):
 
 - **Show words** moves the projector to "Words we played" straight away, even in the middle of the fuse.
-- **Copy words** copies all the words on the wall, one per line. Paste them into a worksheet or Quizlet for a later lesson. The button says "Copied" for a moment. If your browser won't copy, the words appear in a small box: click in it, press Ctrl+A and then Ctrl+C. The words are copied in your browser only, and nothing is saved: once the room closes, they are gone.
+- **Copy words** (control panel only) copies all the words on the wall, one per line. Paste them into a worksheet or Quizlet for a later lesson. The button says "Copied" for a moment. If your browser won't copy, the words appear in a small box: click in it, press Ctrl+A and then Ctrl+C. The words are copied in your browser only, and nothing is saved: once the room closes, they are gone.
 
 Each laptop shows the same fuse and top three in the student's own circle, and beside it the student's private **Your game** card: how many words they played (on their turns, silently and as a ghost), their longest and rarest word, and any award they won. Only that student sees their own card. The laptops no longer show "Your score" at the end of a game.
 
 Click **Play again** when you're ready for the next game.
 
-Sound plays only on the projector. The **Sound** button at the bottom of the projector screen switches between **Normal**, **Quiet** and **Off**. The projector browser remembers your choice for the next lesson.
+Sound plays only on the projector. The **Sound** button (in the projector's bottom-right corner before a game, and in the game bar) switches between **Normal**, **Quiet** and **Off**. The projector browser remembers your choice for the next lesson.
 
 Things that are fine during a lesson:
 
 - **A student refreshes the page or loses the connection for a moment.** They come back as the same player automatically.
 - **You refresh the projector.** The game carries on where it was.
-- **The projector tab closes or crashes.** Open `/host` again. Under **Reconnect to a running room**, type the room code (it's also on the students' screens if you've forgotten it) and the passcode, and click **Reconnect**. The game carries on where it was.
+- **The projector tab closes or crashes.** Open `/host` again and click **Reconnect to a running room** under the button. Type the room code (it's also on the students' screens if you've forgotten it) and the passcode (not needed on a remembered computer), and click **Reconnect**. The game carries on where it was.
 - **A student joins after the game has started.** They see the emoji page, can pick their emoji, and join the next game.
 
 A room closes by itself after 30 minutes with no activity. Create a new one if that happens.
@@ -164,6 +172,9 @@ The connection test page now lives at **`/check/`**, for example `https://your-s
 
 **The host page says "No host passcode is set."**
 `HOST_PASSCODE` is missing, or the site hasn't been deployed again since you added it. Do [Step 3](#step-3-set-the-host-passcode-host_passcode) again, check the spelling of `HOST_PASSCODE` and that the scopes include **Functions**, and remember to **Trigger deploy** at the end.
+
+**"This computer isn't remembered any more. Type the passcode"**
+The passcode in Netlify was changed (which signs out every remembered computer), or it's more than a year since the computer was remembered. Type the passcode, tick **Remember me on this computer** if it's your own, and click **Create a room**.
 
 **"Wrong passcode" or "Too many tries. Wait a minute."**
 Check the passcode for typos and capital letters. After a few wrong tries the game makes you wait a minute before trying again.
