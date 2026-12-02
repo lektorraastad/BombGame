@@ -18,7 +18,7 @@ const near = (actual: number, expected: number) =>
 test("generated sizes match the supplied lists", () => {
   const { summary } = loadWordData(gen);
   near(summary.counts.known, 12610);
-  near(summary.counts.dictionary, 143784);
+  near(summary.counts.dictionary, 266250);
   const c = summary.prompts.contains;
   assert.ok(c.veryEasy + c.easy >= 150, `Easy option has ${c.veryEasy + c.easy} "contains" prompts (need 150+)`);
   assert.ok(c.veryEasy >= 100, `very easy has ${c.veryEasy} "contains" prompts (need 100+)`);
@@ -246,4 +246,36 @@ test("over every prompt in prompts.json, every example is a beginner or everyday
     }
   }
   console.log("examples per prompt (0,1,2,3):", counts.join(","));
+});
+
+test("the bot page's word list is the known words (npm run build:words writes both)", () => {
+  assert.equal(readFileSync(join(root, "public", "bots", "words.txt"), "utf8"), gen("known.txt"));
+});
+
+test("batch 11's extra lists: the bigger SCOWL size, ENABLE and the modern words are accepted", () => {
+  const dict = new Set(gen("dictionary.txt").split("\n"));
+  for (const w of ["animalistic", "soya", "verandah", "youtuber", "wifi", "esports", "rizz", "lol", "hangry"]) {
+    assert.ok(dict.has(w), w);
+  }
+});
+
+test("batch 11's review: offensive words from the bigger lists are refused", () => {
+  const dict = new Set(gen("dictionary.txt").split("\n"));
+  for (const w of ["negroidal", "erotical", "smartass", "kaffirs", "pornier", "gollywogs", "sodomist"]) assert.ok(!dict.has(w), w);
+});
+
+test("batch 11's lists change no prompt levels, known words or example answers", () => {
+  const summary = JSON.parse(gen("summary.json"));
+  assert.equal(summary.counts.known, 12610);
+  assert.equal(summary.counts.beginner, 2653);
+  assert.deepEqual(summary.prompts.ends, { veryEasy: 67, easy: 59, medium: 17, hard: 67 });
+  assert.deepEqual(summary.prompts.contains, { veryEasy: 341, easy: 287, medium: 347, hard: 219 });
+});
+
+test("batch 11's lists add no first names (a blocked nickname would stop a student using their name, so names are left out)", () => {
+  const extra = (f: string) => new Set(readFileSync(join(root, "data", "raw", f), "utf8").split("\n").filter((l) => l && !l.startsWith("#")));
+  for (const f of ["scowl-80-extra.txt", "enable-extra.txt", "modern-words.txt"]) {
+    const words = extra(f);
+    for (const w of ["emma", "alma", "oliver", "nils", "knut", "oda", "mille"]) assert.ok(!words.has(w), `${w} in ${f}`);
+  }
 });

@@ -8,7 +8,8 @@ import { AVATARS } from "./avatars.js";
 import { seatOf } from "./emoji-ring.js";
 import { isMe } from "./render-lobby.js";
 import { createMotion } from "./motion.js";
-import { initialJoin, saveJoin, clearJoin, terminalError, joinStatusText, submitOutcome, rememberKick, wasKicked, KICKED_TEXT, promptKey, putBack } from "./session.js";
+import { createKnockoutMoments, OUT_LEAD_MS } from "./knockout-moments.js";
+import { initialJoin, saveJoin, clearJoin, terminalError, joinStatusText, submitOutcome, rememberKick, wasKicked, KICKED_TEXT, promptKey, putBack, sendingExpired } from "./session.js";
 import { renderLogo } from "./logo.js";
 import { cleanCode, codeSlots, joinExample } from "./join-form.js";
 
@@ -79,7 +80,7 @@ codeBox.addEventListener("beforeinput", (ev) => {
 /** @type {any} */ let lastResult;
 /** The letters on the bomb in the last view (promptKey): when they change, the box empties. */
 let lastKey = "";
-/** The last word sent with Enter and the letters it was sent for, until its result comes. @type {{ word: string, key: string } | null} */
+/** The last word sent with Enter, the letters it was sent for and when, until its result comes. @type {{ word: string, key: string, at: number } | null} */
 let sent = null;
 /** A refused word is back in the box on the student's own turn: "Esc to clear" shows beside the message. */
 let escHint = false;
@@ -88,6 +89,7 @@ let joined = false;
 /** @type {ReturnType<typeof createConnection> | null} */ let conn = null;
 const countdown = createCountdown(() => Date.now());
 const motion = createMotion(() => Date.now());
+const knockout = createKnockoutMoments(() => Date.now());
 
 /** The player's own emoji in the last view (undefined before the first view). @type {unknown} */
 let myAvatar;
@@ -189,6 +191,10 @@ function onMessage(msg) {
     document.documentElement.dataset.theme = themeOf(view);
     countdown.update(view);
     motion.view(view);
+    const wasOut = knockout.outShown();
+    knockout.view(view);
+    // Just knocked out: the last heart breaks first, then "You're out!" is drawn.
+    if (!wasOut && knockout.outLead()) setTimeout(() => draw(), OUT_LEAD_MS + 20);
     noteAvatar(view);
     // New letters on the bomb: last word's message goes, and so does anything half typed for the old letters.
     const key = promptKey(view);
@@ -197,7 +203,7 @@ function onMessage(msg) {
       escHint = false;
       sent = null;
       const box = document.getElementById("word");
-      if (box instanceof HTMLInputElement && box.value !== "") {
+      if (box instanceof HTMLInputElement) {
         box.value = "";
         paintWord();
       }
@@ -217,6 +223,7 @@ function onMessage(msg) {
       escHint = view?.me?.isOn === true;
     }
     sent = null;
+    paintWord(); // the sending tiles go
     draw();
   } else if (msg.t === "error") {
     const end = terminalError(msg.reason);
@@ -267,7 +274,8 @@ function paintWord() {
   const box = document.getElementById("word");
   const mirror = document.getElementById("word-tiles");
   if (!(box instanceof HTMLInputElement) || !mirror) return;
-  mirror.innerHTML = wordTiles(box.value, box.selectionStart ?? box.value.length);
+  // Just sent with Enter (batch 11): the word stays as sending tiles until its answer, unless typing has begun.
+  mirror.innerHTML = box.value === "" && sent ? wordTiles(sent.word, 0, true) : wordTiles(box.value, box.selectionStart ?? box.value.length);
   const caret = /** @type {HTMLElement | null} */ (mirror.querySelector(".caret"));
   mirror.scrollLeft = caret ? Math.max(0, caret.offsetLeft - mirror.clientWidth + 40) : 0;
 }
@@ -301,6 +309,14 @@ function replaceAround(root, html, oldBox) {
   oldMain.toggleAttribute("data-turn-start", newMain.hasAttribute("data-turn-start"));
   oldBox.className = /** @type {HTMLInputElement} */ (newBox).className;
   oldBox.placeholder = /** @type {HTMLInputElement} */ (newBox).placeholder;
+  // The box's own look and its hearts (batch 11): the wrapper's class and style, and the hearts swapped.
+  oldWrap.className = newWrap.className;
+  const style = newWrap.getAttribute("style");
+  if (style === null) oldWrap.removeAttribute("style");
+  else oldWrap.setAttribute("style", style);
+  // Its hearts and the red glow (marked data-swap) are drawn anew each time, so their moments run on.
+  for (const n of oldWrap.querySelectorAll(":scope > [data-swap]")) n.remove();
+  oldWrap.prepend(...newWrap.querySelectorAll(":scope > [data-swap]"));
   // Outside <main> (the banner, the top bar): replaced.
   for (const n of [...root.childNodes]) if (n !== oldMain) n.remove();
   const outside = [...tpl.content.childNodes];
@@ -308,6 +324,16 @@ function replaceAround(root, html, oldBox) {
   oldMain.before(...outside.slice(0, m));
   oldMain.after(...outside.slice(m + 1));
   return true;
+}
+
+/** The most hearts this student has had in this game: the text box's empty outlines (batch 11). */
+let maxLivesSeen = 0;
+/** @param {any} v */
+function maxLivesOf(v) {
+  if (v?.phase === "lobby") maxLivesSeen = 0;
+  const lives = v?.me?.lives;
+  if (typeof lives === "number" && Number.isFinite(lives) && lives > maxLivesSeen) maxLivesSeen = Math.min(lives, 10);
+  return maxLivesSeen;
 }
 
 /** The circle's shape on screen (width / height), measured after each draw, so the arrow points at the seat. */
@@ -331,7 +357,8 @@ function draw(again = true) {
   const pick = currentPick();
   const bomb = motion.bombState(countdownMs, shown.phase === "playing" && !shown.paused);
   const html = renderPlayer(shown, {
-    countdownMs, lastResult, escHint, status, bomb, ringAspect,
+    countdownMs, lastResult, escHint, status, bomb, ringAspect, maxLives: maxLivesOf(shown), heartBreak: motion.ownHeart(),
+    out: knockout.outShown() ? { lead: knockout.outLead() } : null, comeback: knockout.comebackElapsed(), comebackNeed: knockout.comebackNeed(),
     word: motion.word(), refused: motion.refused(), hearts: motion.hearts(), sparks: motion.sparks(), win: motion.win(), finale: motion.finale(),
     examples: motion.examplesShown(shown) ? shown.examples : null,
     examplesPrompt: motion.examplesShown(shown) ? shown.examplesPrompt ?? null : null,
@@ -352,6 +379,12 @@ function draw(again = true) {
     } else if (pickFocus !== undefined) {
       /** @type {HTMLElement | null} */ (root.querySelector(`button[data-avatar="${Number(pickFocus)}"]`))?.focus();
     }
+  }
+  // Endless animations (the ghost's stars, the out button's pulse) are drawn anew on each view: their
+  // delay from the clock keeps them going smoothly instead of starting over.
+  for (const el of root.querySelectorAll("[data-clock]")) {
+    const period = Number(/** @type {HTMLElement} */ (el).dataset.clock);
+    if (period > 0) /** @type {HTMLElement} */ (el).style.animationDelay = `-${Date.now() % period}ms`;
   }
   // The large emoji pops when it changes: picked up where it is on each draw of the swing.
   const big = /** @type {HTMLElement | null} */ (root.querySelector("main.lobby .you .avatar.big"));
@@ -378,6 +411,11 @@ $("game").addEventListener("click", (ev) => {
   /** @param {string} sel */
   const find = (sel) => (ev.target instanceof Element ? ev.target.closest(sel) : null) ?? at?.closest(sel) ?? null;
   if (find("#surprise")) return surprise();
+  // "You're out!": a click goes on at once; Enter on the button (a click with no pointer) waits a second.
+  if (find(".out-button")) {
+    if (ev.detail === 0 && !knockout.enterAllowed()) return;
+    return goOn();
+  }
   const btn = /** @type {HTMLButtonElement | null} */ (find("button[data-avatar]"));
   if (!btn || btn.disabled || !$("game").contains(btn)) return;
   conn?.send({ t: "avatar", avatar: Number(btn.dataset.avatar) });
@@ -451,17 +489,31 @@ $("game").addEventListener("keydown", (ev) => {
   }
   if (ev.key !== "Enter") return;
   ev.preventDefault();
+  // The last heart is breaking before "You're out!": nothing is sent as a ghost answer yet.
+  if (knockout.outShown()) return;
   const word = box.value.trim();
   if (!word) return;
   const out = submitOutcome(conn ? conn.send({ t: "submit", word }) : false);
   if (out.clear) {
-    sent = { word, key: promptKey(view) };
+    sent = { word, key: promptKey(view), at: Date.now() };
     box.value = "";
     paintWord();
   } else {
     lastResult = { ok: false, reason: "not-sent" };
     draw();
   }
+});
+
+/** "You're out!" clicked through: the ghost screen (or the out screen with Just watch), with an empty box. */
+function goOn() {
+  knockout.acknowledge();
+  draw();
+}
+// "You're out!": Enter goes on, once the screen has shown for a second (a student mid-word doesn't skip it).
+document.addEventListener("keydown", (ev) => {
+  if (ev.key !== "Enter" || !knockout.outShown() || knockout.outLead()) return;
+  ev.preventDefault();
+  if (!ev.repeat && knockout.enterAllowed()) goOn();
 });
 
 // The cursor moved without typing (arrow keys, Home, End, a click in the box): move the tile caret.
@@ -489,7 +541,19 @@ setInterval(() => {
 // draw picks the animation up where it is), and once more when it has finished.
 let animating = false;
 setInterval(() => {
-  const busy = motion.busy();
+  // A word with no answer after a while (the game may have dropped it): back in the box to send again.
+  if (sent && sendingExpired(sent.at, Date.now())) {
+    const box = document.getElementById("word");
+    if (box instanceof HTMLInputElement && box.value === "" && sent.key === promptKey(view)) {
+      box.value = sent.word;
+      box.setSelectionRange(sent.word.length, sent.word.length);
+    }
+    sent = null;
+    lastResult = { ok: false, reason: "no-answer" };
+    paintWord();
+    draw();
+  }
+  const busy = motion.busy() || knockout.busy();
   if (busy || animating) draw();
   animating = busy;
 }, 100);

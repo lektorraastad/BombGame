@@ -179,7 +179,8 @@ export function playerView(room: Room, pid: PlayerId): PlayerView | null {
   };
   if (room.phase !== "lobby" && p.role === "player" && !p.alive) {
     const activity = room.activityView(pid);
-    if (activity) me.activity = activity;
+    // "Just watch" (noopActivity) has an empty view: no activity, so the laptop shows the out screen.
+    if (activity && Object.keys(activity).length > 0) me.activity = activity;
   }
   if (room.phase === "results") {
     const summary = summaryOf(room, pid);

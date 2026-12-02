@@ -1,10 +1,10 @@
 {
   "counts": {
-    "dictionary": 143784,
+    "dictionary": 266250,
     "known": 12610,
     "beginner": 2653,
-    "blockedWords": 499,
-    "blockedNames": 312
+    "blockedWords": 810,
+    "blockedNames": 484
   },
   "prompts": {
     "contains": {

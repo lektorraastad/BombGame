@@ -1,0 +1,25 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const toml = readFileSync(new URL("../../netlify.toml", import.meta.url), "utf8");
+/** The `command = "..."` line in a [section], or null. */
+function commandIn(section: string): string | null {
+  const start = toml.indexOf(`[${section}]\n`);
+  if (start < 0) return null;
+  const rest = toml.slice(start + section.length + 3);
+  const body = rest.slice(0, rest.search(/\n\[/) >= 0 ? rest.search(/\n\[/) : undefined);
+  return body.match(/^\s*command\s*=\s*"([^"]*)"/m)?.[1] ?? null;
+}
+
+test("the live site never has the bot page: the production build removes public/bots", () => {
+  const prod = commandIn("context.production");
+  assert.ok(prod, "netlify.toml has a [context.production] command");
+  assert.match(prod, /npm run build:words/);
+  assert.match(prod, /rm -rf public\/bots\b/);
+});
+
+test("deploy previews keep the bot page", () => {
+  const build = commandIn("build");
+  assert.equal(build, "npm run build:words");
+});

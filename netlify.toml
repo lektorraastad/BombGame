@@ -2,6 +2,11 @@
   command = "npm run build:words"
   publish = "public"
 
+# The live site never has the /bots/ test page (docs/superpowers/specs/2026-12-02-bot-page-design.md);
+# deploy previews and the local dev server keep it.
+[context.production]
+  command = "npm run build:words && rm -rf public/bots"
+
 [build.environment]
   NODE_VERSION = "24"
 

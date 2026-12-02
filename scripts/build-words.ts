@@ -33,6 +33,8 @@ export function readRaw(rawDir: string): {
     // Roy's own lists: known-extra.txt words count as known, names-extra.txt are answers only.
     knownExtra: opt("known-extra.txt"),
     namesExtra: opt("names-extra.txt"),
+    // Answers only (batch 11): the bigger SCOWL size, ENABLE and the modern words.
+    extraAnswers: [req("scowl-80-extra.txt"), req("enable-extra.txt"), req("modern-words.txt")],
     // English + Roy's own list block answers and nicknames.
     blocked: [req("blocked-en.txt"), ...opt("blocked-extra.txt")],
     // The Norwegian list blocks nicknames only ("fan" is an everyday English answer).
@@ -82,6 +84,8 @@ function main() {
   const { raw, skipped } = readRaw(join(root, "data", "raw"));
   for (const s of skipped) console.log(`(skipped optional file data/raw/${s}: not found)`);
   const summary = writeGenerated(join(root, "data", "generated"), buildWordData(raw), skipped);
+  // The /bots/ test page's words (deploy previews only; the production build deletes public/bots).
+  writeFileSync(join(root, "public", "bots", "words.txt"), readFileSync(join(root, "data", "generated", "known.txt")));
   console.log(JSON.stringify(summary, null, 2));
   const bad = problems(summary);
   if (bad.length) {

@@ -103,3 +103,12 @@ test("putBack: nothing for a blocked or correct word, a box with text, new lette
   assert.equal(putBack(sent, { ok: false, reason: "used" }, "", "starts:OU"), null);
   assert.equal(putBack(null, { ok: false, reason: "used" }, "", "contains:OU"), null);
 });
+
+import { SENDING_TIMEOUT_MS, sendingExpired } from "../../public/app/session.js";
+
+test("batch 11: a word sending with no answer goes back after 3 s", () => {
+  assert.equal(SENDING_TIMEOUT_MS, 3000);
+  assert.equal(sendingExpired(1000, 1000 + 2999), false);
+  assert.equal(sendingExpired(1000, 1000 + 3000), true);
+  assert.equal(sendingExpired(Number.NaN, 5000), true);
+});

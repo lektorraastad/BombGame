@@ -110,6 +110,10 @@ In the control panel you can:
   - **Normal** (the default): mostly easy letters, with a slightly harder one about every fifth turn.
   - **Rising:** starts with the easiest letters and gets harder each time the bomb has gone round the class, until it reaches Normal.
   - **Hard:** any letters at all, including very hard ones like "sts".
+- **When knocked out** decides what a student does after losing their last heart:
+  - **Play as a ghost** (the default, and what Gentle, Normal and Fast use): the laptop shows "You're out!", and the student clicks (or presses Enter) to keep playing as a ghost. Ghosts keep answering for ghost points, which only they see, and with **Comebacks** on, a ghost who answers 3 prompts in a row comes back with one heart.
+  - **Just watch**: the laptop says "You're out! Watch the rest of the game. You'll be back in the next one." The student can't answer until the next game.
+- **On the laptops**, each student's hearts sit inside their text box. A lost heart breaks there, and on the last heart the box gets a red edge with "Last heart!" above it.
 - **Minimum turn time** (Classic, hidden fuse) is 8 seconds: after a correct word, the next player always has at least this long.
 - **Live typing** is on by default: in Classic, everyone can watch the current player's letters appear on the projector and on the laptops (rude words show as stars). To switch it off, untick **Live typing** in the settings.
 - **Sparks:** when a waiting student answers silently, their seat gives a small spark on the projector and on every laptop. A ghost's answer gets a fainter spark. The words are never shown, and there's no sound.
@@ -154,6 +158,19 @@ A room closes by itself after 30 minutes with no activity. Create a new one if t
 **Don't change or redeploy the site during a lesson.** A deploy restarts the server and ends every game. That includes editing a word list on GitHub, because Netlify then redeploys by itself. Make changes after school.
 
 The game was tested with 32 computer players answering at the same time on one test computer, and the screens updated within 10 milliseconds. That test ran the game and the computer players on the same machine, with no real network in between, so it's a best case and not a measurement of Netlify or the school network. Your first lesson with the class is the real test: watch whether answers show up on the projector straight away.
+
+## Testing with bots (test copies only)
+
+On a **test copy** of the game (a deploy preview, for example `https://deploy-preview-13--wordfire.netlify.app`), the page **`/bots/`** fills a room with pretend players, so you can try the game without a class. It doesn't exist on the live game.
+
+1. On the projector computer, open the test copy's `/host` and create a room as usual.
+2. On any computer (or in a second tab), open the test copy's `/bots/`.
+3. Type the room code and your host passcode, choose how many bots (1 to 30) and a speed, and click **Start bots**. Their names start with "Bot", for example "Bot Ada".
+4. To play along, open the test copy on a school laptop and join with the room code and a nickname, like a student.
+5. Start the game from the projector. The bots answer on their turn, sometimes fail on purpose (so hearts are lost), and answer silently or as ghosts now and then.
+6. Click **Stop bots** when you're done. The bots leave the room.
+
+Speeds: **Slow** waits 3 to 6 seconds on a turn, **Normal** 1.5 to 4, and **Fast** 0.8 to 2.
 
 ## The connection test
 

@@ -1,0 +1,69 @@
+# Answers only (batch 11): modern words that no free word list has yet, drafted by Claude
+# and approved by Roy on 2 December 2026. Lower-case, one per line. Blocked words always win.
+# online and tech
+youtuber
+youtubers
+wifi
+hotspot
+hotspots
+chatbot
+chatbots
+screenshotted
+ereader
+ereaders
+audiobook
+audiobooks
+gifs
+unfollow
+unfollows
+unfollowed
+unfollowing
+photobomb
+photobombs
+photobombed
+# games
+esport
+esports
+noob
+noobs
+laggy
+respawn
+respawns
+respawned
+respawning
+speedrun
+speedruns
+speedrunner
+speedrunners
+speedrunning
+walkthrough
+walkthroughs
+# everyday
+bestie
+besties
+hangry
+cringey
+cringy
+vibing
+adulting
+fomo
+bingeable
+# things to do and wear
+glamping
+jeggings
+zipline
+ziplines
+ziplining
+paddleboarding
+upcycle
+upcycles
+upcycled
+upcycling
+# text shortcuts and slang (Roy said yes)
+lol
+omg
+brb
+btw
+bff
+rizz
+yeet

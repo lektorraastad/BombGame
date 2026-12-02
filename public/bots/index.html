@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en" data-theme="workshop">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Wordfire: test bots</title>
+  <link rel="stylesheet" href="/app/themes.css">
+  <link rel="stylesheet" href="/app/style.css">
+  <style>
+    .bots-card { max-width: 420px; margin: 40px auto; padding: 24px; background: var(--panel); border-radius: 16px; color: var(--names); }
+    .bots-card h1 { font-size: 30px; margin: 0 0 6px; color: var(--spark); }
+    .bots-card p.note { color: var(--muted); margin: 0 0 18px; }
+    .bots-card label { display: block; font-weight: 600; margin: 14px 0 6px; }
+    .bots-card input, .bots-card select { width: 100%; box-sizing: border-box; font: inherit; font-size: 18px; padding: 8px 10px; border-radius: 8px; border: 2px solid var(--tile-edge); background: var(--stage); color: var(--names); }
+    .bots-buttons { display: flex; gap: 12px; margin-top: 20px; }
+    .bots-buttons button { flex: 1; font: inherit; font-size: 18px; font-weight: 700; padding: 12px; border-radius: 10px; border: 0; cursor: pointer; }
+    #start { background: var(--spark); color: var(--tile-ink); }
+    #stop { background: var(--stage-light); color: var(--names); }
+    button:disabled { opacity: .5; cursor: default; }
+    #status { min-height: 1.5em; margin: 16px 0 0; font-weight: 600; }
+  </style>
+</head>
+<body style="background: var(--stage)">
+  <main class="bots-card">
+    <h1>Test bots</h1>
+    <p class="note">For trying the game without a class. Only on test copies, never on the live game.</p>
+    <form id="botform" autocomplete="off" novalidate>
+      <label for="code">Room code</label>
+      <input id="code" maxlength="4" autocapitalize="characters" spellcheck="false">
+      <label for="passcode">Host passcode</label>
+      <input id="passcode" type="password" autocomplete="off">
+      <label for="count">Number of bots (1 to 30)</label>
+      <input id="count" type="number" min="1" max="30" value="15">
+      <label for="speed">Speed</label>
+      <select id="speed">
+        <option value="slow">Slow</option>
+        <option value="normal" selected>Normal</option>
+        <option value="fast">Fast</option>
+      </select>
+      <div class="bots-buttons">
+        <button id="start" type="submit">Start bots</button>
+        <button id="stop" type="button" disabled>Stop bots</button>
+      </div>
+    </form>
+    <p id="status" role="status"></p>
+  </main>
+  <script type="module" src="/bots/bots-page.js"></script>
+</body>
+</html>

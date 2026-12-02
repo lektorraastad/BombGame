@@ -320,12 +320,12 @@ main.lobby .result:empty { display: none; }
 
 /* While a game runs (on turn, waiting, ghost) the screen is exactly one window tall, so the text box
    is never scrolled away: the circle gets whatever height is left over, and the rest keep theirs. */
-.gamepage:has(> main.turn-on, > main.waiting, > main.ghost, > main.out) {
+.gamepage:has(> main.turn-on, > main.waiting, > main.ghost, > main.out, > main.knocked) {
   max-width: 1100px; height: 100vh; height: 100dvh; display: flex; flex-direction: column; padding: 8px 16px 10px;
 }
-.gamepage:has(> main.turn-on, > main.waiting, > main.ghost, > main.out) > .top { flex: none; margin-bottom: 2px; }
-.gamepage:has(> main.turn-on, > main.waiting, > main.ghost, > main.out) > .banner { flex: none; }
-main.turn-on, main.waiting, main.ghost, main.out {
+.gamepage:has(> main.turn-on, > main.waiting, > main.ghost, > main.out, > main.knocked) > .top { flex: none; margin-bottom: 2px; }
+.gamepage:has(> main.turn-on, > main.waiting, > main.ghost, > main.out, > main.knocked) > .banner { flex: none; }
+main.turn-on, main.waiting, main.ghost, main.out, main.knocked {
   position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; text-align: center;
 }
 /* The circle's box: an oval as wide as the space allows (up to about 2:1) and as tall, but never
@@ -355,12 +355,6 @@ main.turn-on, main.waiting, main.ghost, main.out {
   background: var(--tile); color: var(--tile-ink); border: 4px solid var(--turn); border-radius: 12px; padding: 2px 18px;
   font-size: 34px; font-weight: 900; letter-spacing: 0.04em;
 }
-/* Ghost: a quiet dashed label, as a knocked-out seat has, and what it means. */
-.ghost-tag {
-  display: inline-flex; align-items: center; font-family: var(--font-display); font-weight: 800; font-size: 18px; color: var(--muted);
-  border: 2px dashed var(--muted); border-radius: 999px; padding: 1px 12px 3px;
-}
-.ghost-say { font-size: 19px; }
 .turnline { display: inline-flex; align-items: center; gap: 8px; font-size: 24px; }
 .turnline .avatar { width: 34px; height: 34px; }
 .status .hint { font-size: 18px; }
@@ -397,6 +391,29 @@ main.turn-on .result:not(:empty), main.waiting .result:not(:empty), main.ghost .
   background: var(--panel); border: 2px solid var(--answered); color: var(--answered);
 }
 main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main.ghost .result.bad:not(:empty) { border-color: var(--refusal); color: var(--refusal); }
+/* Batch 11: the student's hearts inside the text box, on the left, drawn (not typed) so they line up on
+   every laptop: filled in --lives, a lost one as a grey outline, a thin line between them and the typing.
+   The input and its tile mirror start after them (--hearts, set by the renderer, is how many there are). */
+.wordbox.has-hearts { --hearts-w: calc(var(--hearts, 3) * 32px + 26px); z-index: 3; }
+.wordbox.has-hearts #word, .wordbox.has-hearts .word-tiles { padding-left: calc(var(--hearts-w) + 14px); }
+.box-hearts {
+  position: absolute; z-index: 4; left: 4px; top: 13px; bottom: 13px; display: flex; align-items: center; gap: 6px;
+  padding: 0 12px 0 12px; border-right: 2px solid color-mix(in srgb, var(--muted) 35%, transparent); pointer-events: none;
+}
+.box-hearts .hrt, .box-hearts .breaking { width: 26px; height: 24px; flex: none; display: block; }
+.box-hearts .hrt, .box-hearts .breaking .whole, .box-hearts .breaking .l, .box-hearts .breaking .r {
+  fill: var(--lives); stroke: color-mix(in srgb, var(--lives) 65%, var(--tile-ink)); stroke-width: 1.2;
+}
+.box-hearts .hrt.empty, .box-hearts .breaking .ghosted { fill: none; stroke: color-mix(in srgb, var(--muted) 75%, transparent); stroke-width: 2; }
+/* The last heart: a soft red edge on the waiting box, and "Last heart!" just above it. */
+.wordbox.last-heart > .word.calm {
+  border-color: color-mix(in srgb, var(--lives) 55%, var(--muted));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lives) 18%, transparent);
+}
+.last-heart-label {
+  width: 100%; max-width: 680px; text-align: left; margin-top: 4px; margin-bottom: -2px; padding-left: 6px;
+  color: var(--refusal); font-weight: 600; font-size: 17px; letter-spacing: 0.02em;
+}
 /* Beside a refusal on the student's turn: how to empty the box. */
 .result .esc-hint {
   margin-left: 4px; padding-left: 10px; border-left: 2px solid color-mix(in srgb, var(--muted) 50%, transparent);
@@ -412,15 +429,6 @@ main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main
   font-weight: 800; font-size: 13px; color: var(--muted); border: 2px solid color-mix(in srgb, var(--muted) 45%, transparent);
 }
 .lt.got { background: var(--spark); color: var(--tile-ink); border-color: var(--tile-ink); box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--spark) 68%, var(--tile-ink)); }
-/* A ghost's one small comeback pill, under the box (the ghost points are in the corner). */
-.comeback { margin-top: 10px; display: flex; align-items: center; justify-content: center; }
-.comeback .pill {
-  display: inline-flex; align-items: baseline; gap: 8px; background: var(--panel); border: 2px solid color-mix(in srgb, var(--muted) 40%, transparent);
-  border-radius: 999px; padding: 4px 14px 5px; font-size: 16px; color: var(--muted);
-}
-.comeback .pips { display: inline-flex; gap: 5px; align-self: center; }
-.comeback .pips i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--muted); }
-.comeback .pips i.on { background: var(--answered); border-color: var(--answered); }
 /* Out, with no activity: the live circle, then two lines. */
 .outmsg { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 4px 0 26px; }
 .gamepage .outmsg h1 { font-size: 30px; margin: 0; color: var(--names); }
@@ -1570,4 +1578,206 @@ main:not(.p-lobby) .finale .seat:not(.small) { --av: 1.5em; }
   @keyframes fin-ring-up-2 { from { translate: 0 0; scale: 1; } to { translate: 0 -13vh; scale: 1.25; } }
   .has-finale .r-card { animation: fin-card 450ms ease-out both; }
   @keyframes fin-card { from { opacity: 0; translate: 0 4vh; } to { opacity: 1; translate: 0 0; } }
+}
+
+/* ---- Batch 11: hearts, knock-outs and ghosts on the laptop (after the finale, in their own section) ---- */
+
+/* Batch 11: the laptop's own heart breaking in its text box, about 1.5 s (motion.js HEART_BOX_MS),
+   never blocking typing. It swells and wobbles, a crack draws down it, it splits into two halves that
+   fall and fade, and the empty outline is left; the box glows red for a moment (softer and shorter than
+   a refusal), the other hearts give a tiny jolt, and "−1" floats up. Each part runs from --t, the elapsed
+   time as a negative delay, so a redraw part-way picks it up where it is. */
+.box-hearts .breaking { position: relative; }
+.wordbox > .box-hurt { position: absolute; inset: 0; z-index: 2; border-radius: 12px; pointer-events: none; }
+.box-hearts .breaking svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.box-hearts .breaking .crackline { fill: none; stroke: var(--tile-ink); stroke-width: 1.6; stroke-linecap: round; }
+.box-hearts .minus-one {
+  position: absolute; z-index: 5; left: calc(12px + var(--at, 0) * 32px); top: -24px; width: 26px; text-align: center; opacity: 0;
+  font-family: var(--font-display); font-weight: 800; font-size: 20px; color: var(--lives); white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .box-hearts .breaking .whole, .box-hearts .breaking .l, .box-hearts .breaking .r { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .box-hearts .breaking *, .wordbox > .box-hurt, .wordbox > .box-hurt ~ .box-hearts > .hrt, .box-hearts .minus-one {
+    animation-duration: 1500ms; animation-delay: var(--t, 0ms); animation-fill-mode: both; animation-iteration-count: 1;
+  }
+  .box-hearts .breaking .ghosted { animation-name: heart-empty-in; }
+  .box-hearts .breaking .whole { animation-name: heart-swell; transform-origin: 50% 60%; }
+  .box-hearts .breaking .crackline { stroke-dasharray: 30; animation-name: heart-crack; }
+  .box-hearts .breaking .l, .box-hearts .breaking .r { transform-origin: 50% 60%; animation-timing-function: cubic-bezier(0.4, 0, 1, 1); }
+  .box-hearts .breaking .l { clip-path: polygon(0 0, 50% 0, 42% 35%, 56% 55%, 46% 100%, 0 100%); animation-name: heart-fall-l; }
+  .box-hearts .breaking .r { clip-path: polygon(50% 0, 100% 0, 100% 100%, 46% 100%, 56% 55%, 42% 35%); animation-name: heart-fall-r; }
+  .wordbox > .box-hurt { animation-name: box-hurt; animation-timing-function: ease-out; }
+  .wordbox > .box-hurt ~ .box-hearts > .hrt { animation-name: heart-jolt; }
+  .box-hearts .minus-one { animation-name: minus-rise; animation-timing-function: ease-out; }
+  @keyframes heart-empty-in { 0%, 55% { opacity: 0; } 75%, 100% { opacity: 1; } }
+  @keyframes heart-swell {
+    0% { transform: scale(1); opacity: 1; } 18% { transform: scale(1.35) rotate(-6deg); } 26% { transform: scale(1.3) rotate(5deg); }
+    34% { transform: scale(1.32) rotate(0); opacity: 1; } 36%, 100% { opacity: 0; }
+  }
+  @keyframes heart-crack {
+    0%, 20% { stroke-dashoffset: 30; opacity: 1; transform: scale(1.32); } 34% { stroke-dashoffset: 0; opacity: 1; transform: scale(1.32); }
+    36%, 100% { opacity: 0; }
+  }
+  @keyframes heart-fall-l {
+    0%, 35% { opacity: 0; transform: scale(1.32); } 36% { opacity: 1; transform: scale(1.32); }
+    80%, 100% { opacity: 0; transform: translate(-9px, 34px) rotate(-40deg) scale(1); }
+  }
+  @keyframes heart-fall-r {
+    0%, 35% { opacity: 0; transform: scale(1.32); } 36% { opacity: 1; transform: scale(1.32); }
+    80%, 100% { opacity: 0; transform: translate(9px, 34px) rotate(40deg) scale(1); }
+  }
+  @keyframes box-hurt {
+    0%, 28% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--lives) 0%, transparent); }
+    40% { box-shadow: 0 0 20px 4px color-mix(in srgb, var(--lives) 45%, transparent), inset 0 0 0 4px color-mix(in srgb, var(--lives) 75%, var(--muted)); }
+    85%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--lives) 0%, transparent); }
+  }
+  @keyframes heart-jolt { 0%, 36% { transform: none; } 41% { transform: translateX(-3px); } 46% { transform: translateX(2px); } 51%, 100% { transform: none; } }
+  @keyframes minus-rise {
+    0%, 36% { opacity: 0; transform: translateY(10px); } 46% { opacity: 1; transform: none; }
+    80% { opacity: 1; transform: translateY(-8px); } 100% { opacity: 0; transform: translateY(-16px); }
+  }
+}
+
+/* Batch 11: the last heart in the text box beats gently. */
+@media (prefers-reduced-motion: no-preference) {
+  .wordbox.last-heart .box-hearts .hrt:not(.empty) { animation: last-beat 1.4s ease-in-out infinite; transform-origin: 50% 60%; }
+  @keyframes last-beat { 0%, 100% { transform: scale(1); } 12% { transform: scale(1.18); } 24% { transform: scale(1); } 36% { transform: scale(1.1); } 48% { transform: scale(1); } }
+}
+
+/* Batch 11: "You're out!" on the laptop. The circle stays, dimmed; big words on the dark screen, the
+   comeback circles, and the text box turned into a glowing button that pulses until clicked. */
+main.knocked .out-dim { position: fixed; inset: 0; z-index: 3; background: color-mix(in srgb, var(--ghost-sky) 86%, transparent); }
+main.knocked .out-plain {
+  position: absolute; left: 0; right: 0; top: 12%; z-index: 4; display: grid; gap: clamp(12px, 2.6vh, 22px); justify-items: center;
+}
+.gamepage main.knocked .out-big { margin: 0; font-size: clamp(48px, 10vh, 84px); line-height: 1; color: var(--names); }
+main.knocked .out-small { margin: 0; font-size: clamp(18px, 3vh, 24px); color: var(--names); max-width: 30em; }
+main.knocked .out-circles { display: flex; align-items: center; gap: 12px; }
+main.knocked .out-circles .pip { width: 30px; height: 30px; border-radius: 50%; border: 3px solid var(--ghost); }
+main.knocked .out-circles .to { font-size: 28px; color: var(--muted); line-height: 1; }
+main.knocked .out-circles .hrt { width: 36px; height: 33px; fill: var(--lives); }
+main.knocked .out-button {
+  position: relative; z-index: 4; flex: none; width: 100%; max-width: 680px; margin-top: 6px; min-height: 86px; padding: 10px 20px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; cursor: pointer;
+  font: inherit; font-size: 24px; font-weight: 600; color: var(--names);
+  background: var(--ghost-glow); border: 4px solid var(--ghost); border-radius: 14px;
+}
+main.knocked .out-button:focus-visible { outline: 3px solid var(--names); outline-offset: 3px; }
+main.knocked .out-button .sub { font-size: 17px; font-weight: 400; color: var(--ghost); }
+main.knocked .out-button .keycap {
+  display: inline-block; white-space: nowrap; font-weight: 600; color: var(--ghost-ink); background: var(--ghost);
+  border-radius: 6px; padding: 1px 9px; box-shadow: 0 3px 0 color-mix(in srgb, var(--ghost) 55%, var(--ghost-ink));
+}
+@media (prefers-reduced-motion: no-preference) {
+  main.knocked .out-button { animation: out-pulse 1.6s ease-in-out infinite; }
+  @keyframes out-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ghost) 65%, transparent); }
+    50% { box-shadow: 0 0 0 16px color-mix(in srgb, var(--ghost) 0%, transparent); }
+  }
+}
+
+/* Batch 11: the ghost screen on the laptop. A night sky with faint stars behind everything, a glowing
+   outline that turns the whole screen into a ghost (a rounded top, a wavy hem) and the GHOST tab; the
+   circle is paler, the corner and the box glow lilac, and a ghost bobs in the box. On a comeback the
+   look fades away (.fading, from --t). */
+.ghost-look > .ghost-sky {
+  position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 38%, color-mix(in srgb, var(--ghost-glow) 80%, var(--ghost-sky)), var(--ghost-sky) 72%);
+}
+.ghost-sky .stars {
+  position: absolute; inset: 0; opacity: 0.7;
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--names) 75%, transparent) 1.4px, transparent 2.4px),
+    radial-gradient(circle, color-mix(in srgb, var(--ghost) 60%, transparent) 1.2px, transparent 2.2px);
+  background-size: 170px 130px, 250px 190px; background-position: 26px 36px, 118px 90px;
+}
+.ghost-sky .stars.s2 { background-size: 300px 210px, 140px 160px; background-position: 196px 12px, 52px 116px; }
+.ghost-look > .ghost-outline {
+  position: fixed; inset: 8px 8px 22px; z-index: -1; pointer-events: none;
+  border: 3px solid var(--ghost); border-bottom: 0; border-radius: min(30vw, 44vh) min(30vw, 44vh) 0 0;
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--ghost) 90%, transparent)) drop-shadow(0 0 14px color-mix(in srgb, var(--ghost) 55%, transparent));
+}
+.ghost-outline .ghost-hem { position: absolute; left: -3px; right: -3px; top: 100%; width: calc(100% + 6px); height: 18px; overflow: visible; }
+.ghost-hem path { fill: none; stroke: var(--ghost); vector-effect: non-scaling-stroke; stroke-width: 3px; }
+.ghost-look > .ghost-tab {
+  position: fixed; left: 50%; top: 0; transform: translateX(-50%); z-index: 2; pointer-events: none;
+  background: var(--ghost); color: var(--ghost-ink); font-family: var(--font-display); font-weight: 800; font-size: 20px;
+  letter-spacing: 0.06em; padding: 2px 24px 6px; border-radius: 0 0 22px 22px; white-space: nowrap;
+}
+main.ghost .arena { filter: saturate(0.35) brightness(0.9); }
+main.ghost .corner { background: var(--ghost-glow); border-color: var(--ghost); }
+main.ghost .corner .score { color: var(--ghost); }
+main.ghost .status .hint { color: var(--ghost); }
+.wordbox.ghost-box { background: var(--ghost-glow); box-shadow: 0 0 26px color-mix(in srgb, var(--ghost) 30%, transparent); }
+.word.ghost { border-color: var(--ghost); }
+.wordbox.ghost-box #word, .wordbox.ghost-box .word-tiles { padding-left: 64px; }
+.wordbox.ghost-box #word::placeholder { color: color-mix(in srgb, var(--ghost) 80%, transparent); }
+.wordbox.ghost-box::before {
+  content: "👻"; position: absolute; left: 18px; top: 50%; margin-top: -0.6em; z-index: 2; font-size: 30px; line-height: 1.2; pointer-events: none;
+}
+main.ghost .result.good:not(:empty) { border-color: var(--ghost); color: var(--ghost); }
+/* "Back in the game": under the box on the right, the streak ticked off, then a heart. */
+.back-meter {
+  position: absolute; right: 0; bottom: 46px; z-index: 2; display: grid; gap: 6px; justify-items: end;
+  font-size: 16px; color: var(--ghost); white-space: nowrap; pointer-events: none;
+}
+.back-meter .icons { display: flex; gap: 7px; align-items: center; }
+.back-meter .c { width: 24px; height: 24px; border-radius: 50%; border: 3px solid var(--ghost); box-sizing: border-box; }
+.back-meter .c.on { background: var(--ghost); }
+.back-meter .hrt { width: 26px; height: 24px; fill: var(--lives); opacity: 0.6; }
+@media (max-width: 1060px) { .back-meter:not(.full) { position: static; margin-top: 4px; justify-items: center; } }
+
+/* The comeback (about 3.1 s, knockout-moments.js COMEBACK_MS): the meter fills, the heart flies from it
+   into the box, the ghost look fades over 1.1 s, and "You're back! ❤" shows with a small burst. Each
+   part runs from --t (a negative delay), so a redraw part-way picks it up where it is. */
+.ghost-look.fading > .back-meter { opacity: 0; }
+.ghost-look.fading > .flyer { position: absolute; z-index: 6; width: 30px; height: 28px; fill: var(--lives); opacity: 0; pointer-events: none; }
+.comeback-moment { position: absolute; left: 0; right: 0; bottom: 160px; z-index: 5; height: 0; pointer-events: none; }
+.comeback-moment .back-msg {
+  position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); opacity: 0; white-space: nowrap;
+  font-family: var(--font-display); font-weight: 800; font-size: 40px; line-height: 1.2; color: var(--names);
+  background: var(--panel); border: 3px solid var(--lives); border-radius: 18px; padding: 4px 26px 6px;
+}
+.comeback-moment .back-msg b { color: var(--lives); }
+.comeback-moment .burst { position: absolute; left: 50%; bottom: 20px; }
+.comeback-moment .burst i { position: absolute; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: var(--spark); opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .ghost-sky .stars { animation: ghost-twinkle 4s ease-in-out infinite alternate; }
+  .ghost-sky .stars.s2 { animation-duration: 5.5s; animation-direction: alternate-reverse; }
+  @keyframes ghost-twinkle { from { opacity: 0.3; } to { opacity: 0.85; } }
+  .wordbox.ghost-box::before { animation: ghost-bob 2.4s ease-in-out infinite; }
+  @keyframes ghost-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+
+  .ghost-look.fading > * { animation: ghost-fade 3100ms linear var(--t) both; }
+  @keyframes ghost-fade { 0%, 40% { opacity: 1; } 75%, 100% { opacity: 0; } }
+  .ghost-look.fading > .back-meter { animation: meter-full 3100ms linear var(--t) both; }
+  @keyframes meter-full { 0% { opacity: 1; transform: scale(1); } 6% { transform: scale(1.12); } 11% { opacity: 1; transform: scale(1); } 15%, 100% { opacity: 0; } }
+  .ghost-look.fading > .flyer { animation: heart-fly 3100ms cubic-bezier(0.5, 0, 0.3, 1) var(--t) both; }
+  @keyframes heart-fly {
+    0%, 11% { opacity: 0; right: 0; bottom: 46px; transform: scale(1); }
+    12% { opacity: 1; right: 0; bottom: 46px; transform: scale(1); }
+    26% { opacity: 1; right: 30%; bottom: 150px; transform: scale(2.2); }
+    40% { opacity: 1; right: calc(50% + min(340px, 50%) - 52px); bottom: 64px; transform: scale(1); }
+    41%, 100% { opacity: 0; right: calc(50% + min(340px, 50%) - 52px); bottom: 64px; }
+  }
+  main.comeback .wordbox .box-hearts .hrt:not(.empty) { animation: heart-landed 500ms ease-out both; animation-delay: calc(1250ms - var(--cb, 9999) * 1ms); transform-origin: 50% 60%; }
+  @keyframes heart-landed { 0% { transform: scale(1.8); } 60% { transform: scale(0.9); } 100% { transform: scale(1); } }
+  .comeback-moment .back-msg { animation: back-msg 3100ms ease-out var(--t) both; }
+  @keyframes back-msg { 0%, 40% { opacity: 0; transform: translate(-50%, 14px); } 46%, 94% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 0); } }
+  .comeback-moment .burst i { animation: back-burst 3100ms ease-out var(--t) both; }
+  @keyframes back-burst { 0%, 40% { opacity: 0; transform: rotate(var(--a)) translateY(0); } 41% { opacity: 1; } 70%, 100% { opacity: 0; transform: rotate(var(--a)) translateY(-90px); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ghost-look.fading { display: none; }
+  main.comeback .comeback-moment .back-msg { opacity: 1; }
+}
+
+/* Batch 11: a word just sent with Enter stays in the box as tiles, a little faded and gently pulsing,
+   until the game answers; the placeholder hides behind them. */
+.word-tiles .sending { display: inline-flex; opacity: 0.7; }
+.wordbox:has(.word-tiles .sending) #word::placeholder { color: transparent; }
+@media (prefers-reduced-motion: no-preference) {
+  .word-tiles .sending { animation: sending-pulse 0.7s ease-in-out infinite alternate; }
+  @keyframes sending-pulse { from { opacity: 0.85; } to { opacity: 0.5; } }
 }

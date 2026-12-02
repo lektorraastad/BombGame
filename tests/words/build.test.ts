@@ -12,7 +12,7 @@ const sorted = (s: Set<string>) => [...s].sort();
 /** Raw input for buildWordData, empty except for the fields a test sets. */
 const raw = (over: Partial<Parameters<typeof buildWordData>[0]> = {}): Parameters<typeof buildWordData>[0] => ({
   scowl: "", ngsl: [], cefrj: "", places: "", holidays: "", brands: "",
-  knownExtra: [], namesExtra: [], blocked: [], namesOnly: [], ...over,
+  knownExtra: [], namesExtra: [], extraAnswers: [], blocked: [], namesOnly: [], ...over,
 });
 
 test("parseScowl keeps only lower-case entries (drops proper names and acronyms)", () => {
@@ -326,4 +326,19 @@ test("levels and heads for the Rarest word award", () => {
   assert.equal(d.heads.get("her"), undefined); // a CEFR-J headword stands for itself
   assert.equal(d.heads.get("hope"), undefined);
   assert.equal(d.heads.get("fourth"), undefined); // "four" has no NGSL rank
+});
+
+test("extra answer lists are accepted as answers only, and blocked words still win", () => {
+  const d = buildWordData(raw({
+    scowl: lines(["apple"]),
+    ngsl: [lines(["apple"])],
+    extraAnswers: ["zorbing\nZorbs\n", "# a comment\nfakebad\nfakebads\nnot-a-word\n"],
+    blocked: [lines(["fakebad"])],
+  }));
+  assert.ok(d.dictionary.includes("zorbing"));
+  assert.ok(!d.dictionary.includes("zorbs"), "only lower-case entries, as SCOWL");
+  assert.ok(!d.dictionary.includes("fakebad"));
+  assert.ok(!d.dictionary.includes("fakebads"), "a blocked word's variants are blocked too");
+  assert.ok(!d.known.includes("zorbing"));
+  assert.ok(!d.beginner.includes("zorbing"));
 });
