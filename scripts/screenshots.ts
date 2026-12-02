@@ -428,6 +428,11 @@ async function smallRoom(): Promise<void> {
         b.send({ t: "submit", word: wordFor(t.prompt, used) });
       }
     }
+    // Batch 11: knocked out, Aisha clicks through "You're out!" to her ghost screen.
+    if (!ghostShotDone && (await aisha.locator("main.knocked .out-button").count()) > 0) {
+      await aisha.click("main.knocked .out-button");
+      await aisha.locator("main.ghost").waitFor({ timeout: WAIT });
+    }
     // Aisha's ghost screen, once she is out: she answers as a ghost early in someone else's turn.
     if (!ghostShotDone && (await aisha.locator("main.ghost").count()) > 0) {
       await sleep(1500); // a turn can start with an explosion: let it finish
@@ -535,7 +540,7 @@ async function classOf15(): Promise<void> {
   // The host bar at the bottom, as when Roy moves the mouse during the game.
   await everyThemeWithBar(ctl, host, "30-projector-classic-bar");
   await host.mouse.move(0, 0);
-  await outScreen(structuredClone(bots[0].view()));
+  await drawnScreens(structuredClone(bots[0].view()));
 
   // Paused.
   await ctl.cmd({ cmd: "pause" });
@@ -557,31 +562,44 @@ async function classOf15(): Promise<void> {
 }
 
 /**
- * The out screen. No real game reaches it today (a knocked-out player is a ghost, the only knockout
- * activity), so a copy of a live player's view is made into one that is out with nothing to do, and
- * drawn with the real renderer on a fresh laptop page that has no connection, in each theme.
+ * Screens drawn from a copy of a live player's view with the real renderer, on a fresh laptop page
+ * that has no connection, in each theme: the out screen (with Just watch), and batch 11's moments,
+ * held part-way (each moment's CSS runs from its elapsed time): the heart breaking in the box, "You're
+ * out!" as a ghost and with Just watch, and the comeback.
  */
-async function outScreen(live: any): Promise<void> {
-  live.me.alive = false;
-  live.me.lives = 0;
-  delete live.me.activity;
-  for (const p of live.players) if (p.id === live.me.id) Object.assign(p, { alive: false, lives: 0 }); // their seat too
+async function drawnScreens(live: any): Promise<void> {
+  const mine = (over: object) => live.players.map((p: any) => (p.id === live.me.id ? { ...p, ...over } : p)); // their seat too
+  const out = { ...live, players: mine({ alive: false, lives: 0 }), me: { ...live.me, alive: false, lives: 0, isOn: false } };
+  delete out.me.activity;
+  const ghost = { ...out, me: { ...out.me, activity: { ghostPoints: 0, streak: 0, comebackOn: true, comebackAvailable: true, comebackStreak: 3 } } };
+  const oneHeart = { ...live, players: mine({ alive: true, lives: 1 }), me: { ...live.me, alive: true, lives: 1, isOn: false } };
+  const shots: [name: string, view: any, ui: object][] = [
+    ["24-student-out", out, {}],
+    ["34-student-knocked-out", ghost, { out: { lead: false } }],
+    ["35-student-knocked-out-watch", out, { out: { lead: false } }],
+    ["36-student-heart-break", oneHeart, { maxLives: 3, heartBreak: 450 }],
+    ["37-student-comeback", oneHeart, { maxLives: 3, comeback: 1650 }],
+  ];
   const page = await newPage("/", LAPTOP);
   for (const theme of THEMES) {
-    await page.evaluate(async ({ view, theme }: { view: any; theme: string }) => {
-      const url = "/app/render-player.js"; // the browser's own copy (a variable, so tsc doesn't look for it)
-      const { renderPlayer } = await import(url);
-      document.getElementById("join")!.hidden = true;
-      const game = document.getElementById("game")!;
-      game.hidden = false;
-      document.documentElement.dataset.theme = theme;
-      for (let i = 0, ringAspect = 1; i < 2; i++) {
-        game.innerHTML = renderPlayer({ ...view, theme }, { status: "open", countdownMs: null, ringAspect });
-        const r = game.querySelector(".arena .circle")?.getBoundingClientRect(); // as the page does: again with the oval's real shape
-        if (r && r.height > 0) ringAspect = r.width / r.height;
-      }
-    }, { view: live, theme });
-    await shoot(page, `${theme}-24-student-out`);
+    for (const [name, view, ui] of shots) {
+      await page.evaluate(async ({ view, theme, ui }: { view: any; theme: string; ui: object }) => {
+        const url = "/app/render-player.js"; // the browser's own copy (a variable, so tsc doesn't look for it)
+        const { renderPlayer } = await import(url);
+        document.getElementById("join")!.hidden = true;
+        const game = document.getElementById("game")!;
+        game.hidden = false;
+        document.documentElement.dataset.theme = theme;
+        for (let i = 0, ringAspect = 1; i < 2; i++) {
+          game.innerHTML = renderPlayer({ ...view, theme }, { status: "open", countdownMs: null, ringAspect, ...ui });
+          const r = game.querySelector(".arena .circle")?.getBoundingClientRect(); // as the page does: again with the oval's real shape
+          if (r && r.height > 0) ringAspect = r.width / r.height;
+        }
+        // Each moment held where it was drawn.
+        for (const a of document.getAnimations()) a.pause();
+      }, { view, theme, ui });
+      await shoot(page, `${theme}-${name}`);
+    }
   }
 }
 

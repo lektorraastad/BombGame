@@ -84,7 +84,15 @@ Roy is a teacher, not a developer. Explain things in plain language, keep messag
    - The boom is chosen (batch 10, section 4.1); the six parked versions in `docs/superpowers/specs/2026-11-30-boom-lab/` are dropped.
 4. **In progress (December 2026), on branch `claude/relaxed-maxwell-rlk7wv`:**
    - **The bot page** is built (design `docs/superpowers/specs/2026-12-02-bot-page-design.md`, plan `docs/superpowers/plans/2026-12-02-bot-page.md`), so Roy can feel the lag on a deploy preview, playing on a school laptop among bots.
-   - **Being designed with Roy:** clearer hearts and knock-outs on the laptop (hearts inside the text box, the heart-loss animation, the "You're out" screen, the ghost screen B and the comeback moment, all locked with mockups), "Just watch" as a "When knocked out" choice (registers `noopActivity`), the lag fixes (on hold until Roy has tried the bots), and more words (the next SCOWL size, the ENABLE list, and a modern-word list Claude drafts for Roy's approval). Points ideas are parked in `docs/improvements.md`.
+   - **Batch 11 is built** (design `docs/superpowers/specs/2026-12-02-hearts-ghosts-words-design.md`, approved by Roy on 2 December 2026; plan `docs/superpowers/plans/2026-12-02-hearts-ghosts-words.md`). It changes no game rules apart from the new "Just watch" choice.
+     - **Hearts in the box:** the laptop's hearts sit inside the text box (`boxHearts` in `public/app/render-player.js`); the corner shows only the score. A lost heart breaks there (about 1.5 s, `HEART_BOX_MS` in `motion.js`), and the last heart gives the box a red edge with "Last heart!".
+     - **"You're out!"** after the last heart, then the ghost screen (a night sky, a glowing outline, the GHOST tab, "Back in the game") and the comeback moment ("You're back!"). When they play is decided in `public/app/knockout-moments.js`; never after a refresh, never over the results. Ghost colours are the `--ghost*` tokens in every theme.
+     - **"Just watch"** is a "When knocked out" choice (`noopActivity`, id `none`); the setups keep Play as a ghost.
+     - **A snappier Enter:** the word stays as sending tiles until the game answers, and comes back after 3 s with no answer (`SENDING_TIMEOUT_MS` in `session.js`).
+     - **More words, answers only:** `data/raw/scowl-80-extra.txt`, `enable-extra.txt` and `modern-words.txt`, with 172 more offensive words in `blocked-en.txt`. Known words, beginner words, prompts and examples are unchanged.
+     - Screenshots: `docs/screenshots/*-34-student-knocked-out.png`, `*-35-student-knocked-out-watch.png`, `*-36-student-heart-break.png`, `*-37-student-comeback.png` and the updated `*-12-student-ghost.png`.
+     - Things for Roy to watch: whether students notice the lost heart and "You're out!", the ghost screen on older laptops, and whether any new word feels wrong (blocked words always win: add it to `data/raw/blocked-extra.txt`).
+   - The lag fixes are parked in `docs/improvements.md` ("Fewer full redraws"). Points ideas are parked there too.
 5. **After that:** nothing else is planned. Wait for Roy's report from the first classroom trial, then design any adjustments with him (short design, Roy's approval, plan, build with review), on a branch with a deploy preview if he wants to try it first.
 6. **Later:**
    - the "Slate and violet" theme;

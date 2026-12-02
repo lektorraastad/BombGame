@@ -769,10 +769,12 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     await startGame(host);
 
     const on = await playerOnTurn(players);
-    // Their own hearts, in the corner (the seats on the circle have hearts too).
-    assert.equal(await on.locator(".corner .lives").textContent(), "❤❤");
-    // Nobody answers: the 5 s bomb goes off.
-    await on.locator(".corner .lives", { hasText: /^❤$/ }).waitFor({ timeout: WAIT });
+    // Their own hearts, inside the text box (batch 11; the seats on the circle have hearts too).
+    assert.equal(await on.locator(".box-hearts").getAttribute("aria-label"), "2 of 2 lives");
+    // Nobody answers: the 5 s bomb goes off, and the lost heart breaks in the box.
+    await on.locator(".box-hearts .breaking").waitFor({ timeout: WAIT });
+    await on.locator('.box-hearts[aria-label="1 of 2 lives"]').waitFor({ timeout: WAIT });
+    await on.locator(".last-heart-label", { hasText: "Last heart!" }).waitFor({ timeout: WAIT });
     // The example answers show big under the bomb, on the projector and the laptops.
     await host.locator(".spot-examples", { hasText: "Could have said" }).waitFor({ timeout: WAIT });
     await on.locator(".spot-examples", { hasText: "Could have said" }).waitFor({ timeout: WAIT });
@@ -780,7 +782,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
 
   test("ghost: knocked-out player sees the ghost panel", async () => {
     const { host, code } = await hostRoom();
-    const players = [await joinPlayer(code, "Ann"), await joinPlayer(code, "Ben"), await joinPlayer(code, "Cat")];
+    const players = [await joinPlayer(code, "Ann"), await joinPlayer(code, "Ben"), await joinPlayer(code, "Cat"), await joinPlayer(code, "Dan")]; // 3 left after one is out: a comeback is possible
     await settings(host, code, {
       mode: "classic",
       timerStyle: "visible",
@@ -792,8 +794,23 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     await startGame(host);
 
     const out = await playerOnTurn(players);
+    // Batch 11: the last heart breaks, then "You're out!" with the box as a glowing button.
+    const knocked = out.locator("main.knocked");
+    await knocked.waitFor({ timeout: WAIT });
+    assert.match(await knocked.locator(".out-big").textContent(), /You're out!/);
+    assert.match(await knocked.locator(".out-small").textContent(), /Answer 3 prompts in a row to come back/);
+    assert.equal(await knocked.locator(".out-circles .pip").count(), 3);
+    // Enter straight away does nothing (a student mid-word doesn't skip it)...
+    await out.keyboard.press("Enter");
+    await out.waitForTimeout(300);
+    assert.equal(await out.locator("main.knocked").count(), 1, "Enter in the first second does nothing");
+    // ...and a click goes on to the ghost screen.
+    await out.locator(".out-button", { hasText: "Keep playing as a ghost" }).click();
     const ghost = out.locator("main.ghost");
     await ghost.waitFor({ timeout: WAIT });
+    assert.equal(await ghost.locator(".ghost-tab").textContent(), "👻 GHOST");
+    assert.equal(await out.locator("#word").getAttribute("placeholder"), "Ghost answer…");
+    assert.equal(await out.locator("#word").inputValue(), "", "the box starts empty");
     assert.match(await ghost.locator(".ghost-say").textContent(), /keep answering for ghost points/);
     assert.match(await ghost.locator(".corner").textContent(), /Ghost points 0/);
 
@@ -801,8 +818,56 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const word = wordFor(await projectorPrompt(host));
     await out.fill("#word", word);
     await out.press("#word", "Enter");
-    await out.locator(".result.good", { hasText: "+1 ghost point" }).waitFor({ timeout: WAIT });
+    await out.locator(".result.good", { hasText: "👻 +1 ghost point" }).waitFor({ timeout: WAIT });
     await out.locator(".corner", { hasText: "Ghost points 1" }).waitFor({ timeout: WAIT });
+  });
+
+  test("batch 11: You're out! goes on with Enter after a second", async () => {
+    const { host, code } = await hostRoom();
+    const players = [await joinPlayer(code, "Ann"), await joinPlayer(code, "Ben"), await joinPlayer(code, "Cat")];
+    await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 5, startLives: 1, knockout: "ghost", comeback: false, promptTypes: ["contains"] });
+    await startGame(host);
+    const out = await playerOnTurn(players);
+    await out.locator("main.knocked").waitFor({ timeout: WAIT });
+    assert.match(await out.locator(".out-small").textContent(), /Keep answering for ghost points/);
+    assert.equal(await out.locator(".out-circles").count(), 0);
+    await out.waitForTimeout(1100);
+    await out.keyboard.press("Enter");
+    await out.locator("main.ghost").waitFor({ timeout: WAIT });
+  });
+
+  test("batch 11: Just watch: You're out! with OK, then the out screen", async () => {
+    const { host, code } = await hostRoom();
+    const players = [await joinPlayer(code, "Ann"), await joinPlayer(code, "Ben"), await joinPlayer(code, "Cat")];
+    await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 5, startLives: 1, knockout: "none", promptTypes: ["contains"] });
+    await startGame(host);
+    const out = await playerOnTurn(players);
+    const knocked = out.locator("main.knocked");
+    await knocked.waitFor({ timeout: WAIT });
+    assert.match(await knocked.locator(".out-small").textContent(), /Watch the rest of the game/);
+    await knocked.locator(".out-button.watch", { hasText: "OK" }).click();
+    await out.locator("main.out").waitFor({ timeout: WAIT });
+    assert.equal(await out.locator("#word").count(), 0, "a watcher can't answer");
+  });
+
+  test("batch 11: Enter shows the word as sending tiles at once, before the game answers", async () => {
+    const { host, code } = await hostRoom();
+    const players = [await joinPlayer(code, "Ann"), await joinPlayer(code, "Ben")];
+    await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 20, startLives: 2, promptTypes: ["contains"] });
+    await startGame(host);
+    const on = await playerOnTurn(players);
+    const word = wordFor(await projectorPrompt(host));
+    await on.fill("#word", word);
+    // Enter and the check in the same task: no answer from the server can have come yet.
+    const sending = await on.evaluate(() => {
+      const box = document.getElementById("word")!;
+      box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      return document.querySelector("#word-tiles .sending")?.textContent ?? null;
+    });
+    assert.equal(sending?.toLowerCase(), word.toLowerCase());
+    // The answer comes: accepted, the sending tiles go and the box is empty.
+    await on.locator("main.waiting").waitFor({ timeout: WAIT });
+    await on.waitForFunction(() => !document.querySelector("#word-tiles .sending"), null, { timeout: WAIT });
   });
 
   test("student laptop (1366×768 and 1366×620): the emoji page in view in the lobby; the circle and the text box without scrolling", async () => {
@@ -1087,7 +1152,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     assert.equal(await ctl.locator('select[name="band"]').inputValue(), "easy", "Gentle means easy letters");
     await ctl.click('button[data-cmd="start"]');
     await host.locator(".p-classic").waitFor({ timeout: WAIT });
-    for (const p of players) await p.locator(".corner .lives", { hasText: /^❤❤❤$/ }).waitFor({ timeout: WAIT });
+    for (const p of players) await p.locator('.box-hearts[aria-label="3 of 3 lives"]').waitFor({ timeout: WAIT });
     assert.ok(await ctl.locator('button[data-preset="fast"]').isDisabled(), "locked while the game runs");
 
     // End game needs a second click ("Really end?"), so one stray click can't end a game.
@@ -2552,7 +2617,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     assert.equal(await student.locator("#word-tiles .tile").count(), 0, "no letters left in the box");
   });
 
-  test("the ghost screen has ghost points in the corner and no comeback pill with comebacks off", async () => {
+  test("the ghost screen has ghost points in the corner and no comeback meter with comebacks off", async () => {
     const { host, code } = await hostRoom();
     const players = [await joinPlayer(code, "Ann"), await joinPlayer(code, "Ben"), await joinPlayer(code, "Cat")];
     await settings(host, code, {
@@ -2560,17 +2625,18 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     });
     await startGame(host);
     const out = await playerOnTurn(players);
+    await out.locator(".out-button").click({ timeout: WAIT });
     const ghost = out.locator("main.ghost");
     await ghost.waitFor({ timeout: WAIT });
     assert.match(await ghost.locator(".corner").textContent(), /Ghost points 0/);
-    assert.equal(await ghost.locator(".comeback, .pill").count(), 0, "no comeback pill");
+    assert.equal(await ghost.locator(".back-meter, .pill").count(), 0, "no comeback meter");
     assert.doesNotMatch(await ghost.textContent(), /Comeback/i);
     // A ghost's word still scores, in the corner.
     const word = wordFor(await projectorPrompt(host));
     await out.fill("#word", word);
     await out.press("#word", "Enter");
     await out.locator(".corner", { hasText: "Ghost points 1" }).waitFor({ timeout: WAIT });
-    assert.equal(await out.locator("main.ghost .comeback, main.ghost .pill").count(), 0, "still no comeback pill");
+    assert.equal(await out.locator("main.ghost .back-meter, main.ghost .pill").count(), 0, "still no comeback meter");
   });
 
   test("Could have said is labelled with the missed letters and shortest first, on the projector and a laptop", async () => {

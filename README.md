@@ -110,6 +110,10 @@ In the control panel you can:
   - **Normal** (the default): mostly easy letters, with a slightly harder one about every fifth turn.
   - **Rising:** starts with the easiest letters and gets harder each time the bomb has gone round the class, until it reaches Normal.
   - **Hard:** any letters at all, including very hard ones like "sts".
+- **When knocked out** decides what a student does after losing their last heart:
+  - **Play as a ghost** (the default, and what Gentle, Normal and Fast use): the laptop shows "You're out!", and the student clicks (or presses Enter) to keep playing as a ghost. Ghosts keep answering for ghost points, which only they see, and with **Comebacks** on, a ghost who answers 3 prompts in a row comes back with one heart.
+  - **Just watch**: the laptop says "You're out! Watch the rest of the game. You'll be back in the next one." The student can't answer until the next game.
+- **On the laptops**, each student's hearts sit inside their text box. A lost heart breaks there, and on the last heart the box gets a red edge with "Last heart!" above it.
 - **Minimum turn time** (Classic, hidden fuse) is 8 seconds: after a correct word, the next player always has at least this long.
 - **Live typing** is on by default: in Classic, everyone can watch the current player's letters appear on the projector and on the laptops (rude words show as stars). To switch it off, untick **Live typing** in the settings.
 - **Sparks:** when a waiting student answers silently, their seat gives a small spark on the projector and on every laptop. A ghost's answer gets a fainter spark. The words are never shown, and there's no sound.
