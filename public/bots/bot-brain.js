@@ -3,7 +3,7 @@
 // Design: docs/superpowers/specs/2026-12-02-bot-page-design.md
 
 /** @typedef {{ text: string, type: string }} Prompt */
-/** @typedef {{ at: number, msg: { t: "typing", text: string } | { t: "submit", word: string } }} Action */
+/** @typedef {{ at: number, key: string, msg: { t: "typing", text: string } | { t: "submit", word: string } }} Action */
 /** @typedef {"slow" | "normal" | "fast"} Speed */
 
 /** Wait before answering on its turn (ms), and the chance of a silent or ghost answer per prompt. */
@@ -56,15 +56,17 @@ export function createBrain({ words, speed, random }) {
     /** @type {Action[]} */
     const acts = [];
     const n = Math.min(letters, word.length);
-    for (let i = 1; i <= n; i++) acts.push({ at: at - (n - i + 1) * KEY_GAP_MS, msg: { t: "typing", text: word.slice(0, i) } });
+    for (let i = 1; i <= n; i++) acts.push({ at: at - (n - i + 1) * KEY_GAP_MS, key: lastKey, msg: { t: "typing", text: word.slice(0, i) } });
     if (submit) {
       used.add(word);
-      acts.push({ at, msg: { t: "submit", word } });
+      acts.push({ at, key: lastKey, msg: { t: "submit", word } });
     }
     return acts;
   }
 
   return {
+    /** The moment the bot last acted on; an action whose key differs is out of date. */
+    current: () => lastKey,
     /** @param {any} v a player view @returns {Action[]} */
     onView(v) {
       const me = v?.me;
@@ -88,7 +90,7 @@ export function createBrain({ words, speed, random }) {
       const word = pickWord(v.prompt, words, used, random);
       if (!word) return [];
       canRetry = true;
-      return [{ at: wait(EXTRA_DELAY_MS), msg: { t: "submit", word: (used.add(word), word) } }];
+      return [{ at: wait(EXTRA_DELAY_MS), key: lastKey, msg: { t: "submit", word: (used.add(word), word) } }];
     },
     /** One retry with another word after a refusal. @param {any} msg @returns {Action[]} */
     onResult(msg) {
@@ -97,7 +99,7 @@ export function createBrain({ words, speed, random }) {
       const word = pickWord(prompt, words, used, random);
       if (!word) return [];
       used.add(word);
-      return [{ at: RETRY_MS, msg: { t: "submit", word } }];
+      return [{ at: RETRY_MS, key: lastKey, msg: { t: "submit", word } }];
     },
   };
 }

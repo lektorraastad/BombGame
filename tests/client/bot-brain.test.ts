@@ -121,3 +121,15 @@ test("join errors read as plain language", () => {
   assert.match(joinErrorText("too-many-attempts"), /wait/i);
   assert.ok(joinErrorText("anything else").length > 0);
 });
+
+test("each action carries the moment it was made for, so the page can drop it once the game moves on", () => {
+  const brain = createBrain({ words: WORDS, speed: "fast", random: always(0.9) });
+  const acts = brain.onView(view());
+  const key = brain.current();
+  assert.ok(acts.length > 0);
+  for (const a of acts) assert.equal(a.key, key);
+  const retry = brain.onResult({ t: "result", ok: false, reason: "used" });
+  assert.equal(retry[0].key, key);
+  brain.onView(view({}, { prompt: { text: "ND", type: "ends" } }));
+  assert.notEqual(brain.current(), key);
+});

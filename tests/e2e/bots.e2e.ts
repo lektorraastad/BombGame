@@ -89,8 +89,9 @@ describe("the bot page", { skip: PLAYWRIGHT ? false : "Playwright is not install
     }
     await bots.locator("#status", { hasText: "3 bots playing" }).waitFor({ timeout: WAIT });
     await host.locator("#projector [data-start]:not([disabled])").click();
-    // A bot answered: its word sits under its name on the projector.
-    await host.locator("#projector .last-word").first().waitFor({ timeout: 20_000 });
+    // A bot answered: its word sits under its name on the projector. A bot gives up one turn in five,
+    // and then the whole fuse burns first, so allow a few turns.
+    await host.locator("#projector .last-word").first().waitFor({ timeout: 90_000 });
 
     // Stop in a second room's lobby, where leaving players drop out of the circle straight away.
     const second = await hostRoom();

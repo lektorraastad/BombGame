@@ -6,6 +6,7 @@ import { BOT_NAMES, createBrain, joinErrorText } from "./bot-brain.js";
 
 const JOIN_GAP_MS = 150;
 const KICK_GAP_MS = 100;
+const ANSWER_TIMEOUT_MS = 8000;
 const MAX_BOTS = BOT_NAMES.length;
 
 const $ = (/** @type {string} */ id) => /** @type {any} */ (document.getElementById(id));
@@ -82,7 +83,10 @@ function asControl(/** @type {string} */ code, /** @type {string} */ passcode, /
       pids.forEach((pid, i) => setTimeout(() => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify({ t: "cmd", cmd: "kick", pid })), i * KICK_GAP_MS));
       setTimeout(() => done("ok"), pids.length * KICK_GAP_MS + 300);
     };
+    // A close before the answer (a server restart, a dropped connection) or no answer at all still settles.
     ws.onerror = () => done("no-connection");
+    ws.onclose = () => done("no-connection");
+    setTimeout(() => done("no-connection"), ANSWER_TIMEOUT_MS + pids.length * KICK_GAP_MS);
   });
 }
 
@@ -113,9 +117,9 @@ function startBot(/** @type {string} */ code, /** @type {number} */ i, /** @type
         conn.close();
         report();
       } else if (m.t === "view") {
-        for (const a of brain.onView(m.view)) later(() => conn.send(a.msg), a.at);
+        for (const a of brain.onView(m.view)) later(() => brain.current() === a.key && conn.send(a.msg), a.at);
       } else if (m.t === "result") {
-        for (const a of brain.onResult(m)) later(() => conn.send(a.msg), a.at);
+        for (const a of brain.onResult(m)) later(() => brain.current() === a.key && conn.send(a.msg), a.at);
       }
     },
     () => {},
