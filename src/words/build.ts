@@ -245,6 +245,11 @@ export type RawWords = {
   knownExtra: string[];
   /** Roy's optional names-extra.txt (empty when missing). */
   namesExtra: string[];
+  /**
+   * Answer-only lists (batch 11): the bigger SCOWL size, ENABLE and the modern words. Lower-case
+   * entries only, as SCOWL; never known, never examples; blocked words still win.
+   */
+  extraAnswers: string[];
   /** ngsl-stats.csv (Lemma,SFI Rank,...): frequency ranks. Optional: without it every rank is 100000. */
   ngslStats?: string;
   blocked: string[];
@@ -282,7 +287,8 @@ export function buildWordData(raw: RawWords): WordData {
   for (const set of [cefrj.all, places.known, holidays, knownExtra]) set.forEach((w) => known.add(w));
   for (const w of blockedWords) known.delete(w);
 
-  const answerOnly = [...places.answerOnly, ...brands, ...namesExtra];
+  const extraAnswers = raw.extraAnswers.flatMap((t) => [...parseScowl(t)]);
+  const answerOnly = [...places.answerOnly, ...brands, ...namesExtra, ...extraAnswers];
   for (const w of blockedVariants([...scowl, ...known, ...answerOnly], known, new Set(blockedWords))) {
     blockedWords.add(w);
     known.delete(w);
