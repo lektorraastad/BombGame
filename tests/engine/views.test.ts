@@ -8,6 +8,7 @@ import { CORE_SETTINGS } from "../../src/engine/settings.ts";
 import { classicMode } from "../../src/engine/modes/classic.ts";
 import { everyoneMode } from "../../src/engine/modes/everyone.ts";
 import { ghostActivity } from "../../src/engine/knockout/ghost.ts";
+import { noopActivity } from "../../src/engine/knockout/activity.ts";
 import { createPromptBank } from "../../src/engine/prompts.ts";
 import type { Prompt } from "../../src/engine/types.ts";
 import { makeDeps, makeTestChecker, fixtureBlocked } from "./helpers.ts";
@@ -41,7 +42,7 @@ const others = (room: Room, ids: PlayerId[]) => ids.filter((id) => id !== curren
 
 test("registry lists the modes and activities", () => {
   assert.deepEqual(MODES, [classicMode, everyoneMode]);
-  assert.deepEqual(ACTIVITIES, [ghostActivity]);
+  assert.deepEqual(ACTIVITIES, [ghostActivity, noopActivity]);
 });
 
 test("projector view hides tokens, ghost words and silent words", () => {
@@ -159,7 +160,7 @@ test("settingsFor includes mode and activity settings with registry options", ()
   const knockout = decls.find((d) => d.key === "knockout")!;
   assert.ok(mode.kind === "choice" && knockout.kind === "choice");
   assert.deepEqual(mode.options, [{ value: "classic", label: "Classic" }, { value: "everyone", label: "Everyone at once" }]);
-  assert.deepEqual(knockout.options, [{ value: "ghost", label: "Ghost mode" }]);
+  assert.deepEqual(knockout.options, [{ value: "ghost", label: "Play as a ghost" }, { value: "none", label: "Just watch" }]);
   assert.deepEqual(
     decls.filter((d) => d.key !== "mode" && d.key !== "knockout").slice(0, CORE_SETTINGS.length - 2).map((d) => d.key),
     CORE_SETTINGS.filter((d) => d.key !== "mode" && d.key !== "knockout").map((d) => d.key),

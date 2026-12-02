@@ -24,7 +24,7 @@ const MIN_ALIVE_FOR_COMEBACK = 3;
 
 export const ghostActivity: KnockoutActivity = {
   id: "ghost",
-  name: "Ghost mode",
+  name: "Play as a ghost",
   description: "Knocked-out players keep answering privately for ghost points, and can earn a comeback.",
   settings: [
     { key: "comeback", label: "Comebacks", help: "A ghost who answers on several prompts in a row returns with one life.", kind: "boolean", default: true },

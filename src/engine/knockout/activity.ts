@@ -21,7 +21,7 @@ export interface KnockoutActivity {
 /** Used when the knockout setting names no known activity: knocked-out players just watch. */
 export const noopActivity: KnockoutActivity = {
   id: "none",
-  name: "Watch",
+  name: "Just watch",
   description: "Knocked-out players watch the rest of the game.",
   settings: [],
   onKnockedOut() {},

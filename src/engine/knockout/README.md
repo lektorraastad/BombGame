@@ -6,8 +6,8 @@ The activities that exist today:
 
 | File | id | What it does |
 |---|---|---|
-| `src/engine/knockout/ghost.ts` | `ghost` | Ghosts keep answering privately for ghost points, and can earn one comeback. |
-| `src/engine/knockout/activity.ts` (`noopActivity`) | `none` | Used when the setting names no known activity. Knocked-out players just watch. |
+| `src/engine/knockout/ghost.ts` | `ghost` | "Play as a ghost": ghosts keep answering privately for ghost points, and can earn one comeback. |
+| `src/engine/knockout/activity.ts` (`noopActivity`) | `none` | "Just watch" (registered since batch 11): knocked-out players watch. Also used when the setting names no known activity. Its view is empty, so a laptop gets no `me.activity` and shows the out screen. |
 
 The interface every activity must follow is `KnockoutActivity` in `src/engine/knockout/activity.ts`.
 
