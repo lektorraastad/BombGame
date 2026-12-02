@@ -746,3 +746,70 @@ test("batch 11: the last heart breaking leaves no filled heart", () => {
   assert.equal((h.match(/<svg class="hrt"/g) ?? []).length, 0);
   assert.ok(h.includes('class="breaking"'));
 });
+
+// ---- batch 11: "You're out!" (task 5) ----
+
+const outView = (activity: Record<string, unknown> | null, me: Record<string, unknown> = {}) =>
+  view({ players: withIds }, { id: "p1", alive: false, lives: 0, isOn: false, score: 4, ...(activity ? { activity: { ghostPoints: 0, streak: 0, comebackAvailable: true, comebackOn: true, comebackStreak: 3, ...activity } } : {}), ...me });
+
+test("batch 11: You're out! as a ghost: big words, the comeback circles and a heart, and the box as a glowing button", () => {
+  const html = renderPlayer(outView({}), ui({ out: { lead: false } }));
+  assert.match(mainTag(html), /class="knocked"/);
+  assert.ok(html.includes('class="circle compact"'), "the circle stays, dimmed");
+  assert.ok(html.includes('<div class="out-dim"></div>'));
+  assert.ok(html.includes('<h1 class="out-big">You\'re out!</h1>'));
+  const circles = html.match(/<div class="out-circles"[^>]*>(.*?)<\/div>/s)?.[1] ?? "";
+  assert.equal((circles.match(/<span class="pip"><\/span>/g) ?? []).length, 3);
+  assert.ok(circles.includes('<span class="to">›</span>') && circles.includes('<svg class="hrt"'));
+  assert.ok(html.includes('<p class="out-small">Answer 3 prompts in a row to come back</p>'));
+  assert.ok(html.includes('<button type="button" class="out-button">👻 Keep playing as a ghost <span class="sub">Click here or press <span class="keycap">Enter ⏎</span></span></button>'), html);
+  // No text box, no score corner, no result line: only the way on.
+  assert.ok(!html.includes('id="word"') && !html.includes('class="corner"') && !html.includes('class="result'));
+});
+
+test("batch 11: You're out! with one prompt to come back says so in the singular", () => {
+  const html = renderPlayer(outView({ comebackStreak: 1 }), ui({ out: { lead: false } }));
+  assert.ok(html.includes("Answer 1 prompt to come back"));
+  assert.equal((html.match(/class="pip"/g) ?? []).length, 1);
+});
+
+test("batch 11: You're out! with comebacks off or closed: keep answering for ghost points, and no circles", () => {
+  for (const a of [{ comebackOn: false }, { comebackAvailable: false }, { comebackStreak: 0 }]) {
+    const html = renderPlayer(outView(a), ui({ out: { lead: false } }));
+    assert.ok(html.includes('<p class="out-small">Keep answering for ghost points</p>'), JSON.stringify(a));
+    assert.ok(!html.includes("out-circles") && !html.includes("come back"), JSON.stringify(a));
+    assert.ok(html.includes("Keep playing as a ghost"));
+  }
+});
+
+test("batch 11: You're out! with Just watch: watch the rest, and an OK button", () => {
+  const html = renderPlayer(outView(null), ui({ out: { lead: false } }));
+  assert.ok(html.includes('<h1 class="out-big">You\'re out!</h1>'));
+  assert.ok(html.includes("<p class=\"out-small\">Watch the rest of the game. You'll be back in the next one.</p>"));
+  assert.ok(html.includes('<button type="button" class="out-button watch">OK <span class="sub">Click here or press <span class="keycap">Enter ⏎</span></span></button>'), html);
+  assert.ok(!html.includes("ghost") && !html.includes("out-circles"));
+  // Without the out screen: today's out screen.
+  assert.ok(renderPlayer(outView(null), ui()).includes("<h1>You're out</h1>"));
+});
+
+test("batch 11: before You're out! the last heart breaks in the box, as any heart does", () => {
+  const html = renderPlayer(outView({}), ui({ out: { lead: true }, maxLives: 3, heartBreak: 300 }));
+  assert.ok(!html.includes("You're out!"));
+  assert.match(mainTag(html), /class="waiting"/);
+  const h = html.match(/<span class="box-hearts"[^>]*>(.*?)<\/span><div id="word-tiles"/s)?.[1] ?? "";
+  assert.equal((h.match(/<svg class="hrt"/g) ?? []).length, 0);
+  assert.ok(h.includes('class="breaking"'), h);
+  assert.equal((h.match(/class="hrt empty"/g) ?? []).length, 2);
+});
+
+test("batch 11: the out screen never covers an alive student, the lobby or the results", () => {
+  assert.doesNotMatch(mainTag(renderPlayer(onTurn(), ui({ out: { lead: false } }))), /knocked/);
+  const res = renderPlayer(view({ phase: "results", players: withIds, results: { winner: null, places: [] } }, { id: "p1", alive: false, lives: 0 }), ui({ out: { lead: false } }));
+  assert.ok(!res.includes("You're out!"));
+});
+
+test("batch 11: You're out! is the same for junk numbers", () => {
+  const html = renderPlayer(outView({ comebackStreak: "<b>" }), ui({ out: { lead: false } }));
+  assert.ok(html.includes("Keep answering for ghost points"));
+  assert.equal((renderPlayer(outView({ comebackStreak: 5000 }), ui({ out: { lead: false } })).match(/class="pip"/g) ?? []).length, 10);
+});

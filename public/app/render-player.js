@@ -34,6 +34,7 @@ import { renderFinale } from "./render-finale.js";
  *   escHint?: boolean,  // the refused word is back in the box on the student's turn: "Esc to clear" beside the message
  *   maxLives?: number,  // the most hearts this student has had this game (the page keeps it): the box's empty outlines
  *   heartBreak?: number | null,  // ms since this laptop's own heart broke (motion.hearts()), while it breaks
+ *   out?: { lead: boolean } | null,  // knockout-moments.js: "You're out!" is up (lead: the last heart still breaking first)
  * }} PlayerUi
  */
 
@@ -281,6 +282,13 @@ function screen(view, ui) {
 
   const letters = bonusTiles(me.bonusLetters, me.bonusLeft);
 
+  // Batch 11: just knocked out. The last heart breaks in the box first, then "You're out!" (an alive
+  // student never gets it, whatever the page holds).
+  if (ui.out && me.alive === false) {
+    if (ui.out.lead) return waitingScreen(view, ui, paused, "");
+    return outScreen(me, view, ui, paused);
+  }
+
   if (me.activity) {
     const a = me.activity;
     // Numbers from the view are coerced, so a junk view can't draw thousands of pips.
@@ -312,11 +320,50 @@ function screen(view, ui) {
       + `<div class="status"><div class="yourturn">YOUR TURN!</div></div>`
       + `${wordBox("my-turn", "type a word...", boxHearts(me.lives, ui.maxLives, ui.heartBreak))}${resultLine(ui.lastResult, prompt, ui.escHint === true)}${letters}</main>`;
   }
+  return waitingScreen(view, ui, paused, letters);
+}
+
+/**
+ * Someone else's turn (or Everyone at once): the calm box with the student's hearts.
+ * @param {any} view @param {PlayerUi} ui @param {string} paused @param {string} letters
+ */
+function waitingScreen(view, ui, paused, letters) {
+  const me = view.me;
   const hint = me.canAnswerSilently ? "You can answer silently for points" : "Wait for your turn";
   const placeholder = me.canAnswerSilently ? "Answer silently..." : "Wait for your turn";
   return `<main class="waiting">${paused}${corner(me)}${arena(view, ui)}`
     + `<div class="status">${turnLine(view)}<p class="hint">${hint}</p></div>`
-    + `${wordBox("calm", placeholder, boxHearts(me.lives, ui.maxLives, ui.heartBreak))}${resultLine(ui.lastResult, prompt)}${letters}</main>`;
+    + `${wordBox("calm", placeholder, boxHearts(me.lives, ui.maxLives, ui.heartBreak))}${resultLine(ui.lastResult, view.prompt)}${letters}</main>`;
+}
+
+/**
+ * "You're out!" (batch 11): the circle dimmed, big words, and the text box turned into a glowing button
+ * the student clicks (or presses Enter on, after a second: player-page.js) to go on. As a ghost it
+ * shows the comeback circles while a comeback is possible; with Just watch (no activity) it says to
+ * watch the rest, with OK.
+ * @param {any} me @param {any} view @param {PlayerUi} ui @param {string} paused
+ */
+function outScreen(me, view, ui, paused) {
+  const keys = `<span class="sub">Click here or press <span class="keycap">Enter ⏎</span></span>`;
+  let line;
+  let circles = "";
+  let button;
+  if (me.activity) {
+    const a = me.activity;
+    const need = count(a.comebackStreak);
+    if (a.comebackOn === true && a.comebackAvailable === true && need > 0) {
+      circles = `<div class="out-circles" aria-hidden="true">${`<span class="pip"></span>`.repeat(need)}<span class="to">›</span>${heartSvg("hrt")}</div>`;
+      line = need === 1 ? "Answer 1 prompt to come back" : `Answer ${need} prompts in a row to come back`;
+    } else {
+      line = "Keep answering for ghost points";
+    }
+    button = `<button type="button" class="out-button">👻 Keep playing as a ghost ${keys}</button>`;
+  } else {
+    line = "Watch the rest of the game. You'll be back in the next one.";
+    button = `<button type="button" class="out-button watch">OK ${keys}</button>`;
+  }
+  return `<main class="knocked">${paused}${arena(view, ui)}<div class="out-dim"></div>`
+    + `<div class="out-plain"><h1 class="out-big">You're out!</h1>${circles}<p class="out-small">${line}</p></div>${button}</main>`;
 }
 
 /**

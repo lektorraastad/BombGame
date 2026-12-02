@@ -1,0 +1,106 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createKnockoutMoments, OUT_LEAD_MS, OUT_ENTER_GRACE_MS } from "../../public/app/knockout-moments.js";
+
+const me = (alive: boolean, over: Record<string, unknown> = {}) => ({ id: "p1", alive, lives: alive ? 1 : 0, ...over });
+const view = (alive: boolean, phase = "playing", over: Record<string, unknown> = {}): any => ({ phase, paused: false, me: me(alive), ...over });
+
+function tracker() {
+  const clock = { t: 1_000 };
+  return { clock, k: createKnockoutMoments(() => clock.t) };
+}
+
+test("the last heart is the out screen's lead-in: the heart breaks first, then the screen", () => {
+  assert.equal(OUT_LEAD_MS, 1500);
+  assert.equal(OUT_ENTER_GRACE_MS, 1000);
+  const { clock, k } = tracker();
+  k.view(view(true));
+  assert.equal(k.outShown(), false);
+  k.view(view(false));
+  assert.equal(k.outShown(), true);
+  assert.equal(k.outLead(), true);
+  clock.t += OUT_LEAD_MS - 1;
+  assert.equal(k.outLead(), true);
+  clock.t += 1;
+  assert.equal(k.outLead(), false);
+  assert.equal(k.outShown(), true);
+});
+
+test("Enter is ignored for the first second of the out screen", () => {
+  const { clock, k } = tracker();
+  k.view(view(true));
+  k.view(view(false));
+  assert.equal(k.enterAllowed(), false);
+  clock.t += OUT_LEAD_MS + 999;
+  assert.equal(k.enterAllowed(), false);
+  clock.t += 1;
+  assert.equal(k.enterAllowed(), true);
+});
+
+test("acknowledge hides the out screen, and more views of the same out student don't bring it back", () => {
+  const { clock, k } = tracker();
+  k.view(view(true));
+  k.view(view(false));
+  clock.t += 5000;
+  k.acknowledge();
+  assert.equal(k.outShown(), false);
+  k.view(view(false));
+  k.view(view(false, "paused"));
+  assert.equal(k.outShown(), false);
+});
+
+test("the out screen stays through a pause and up while it isn't acknowledged", () => {
+  const { clock, k } = tracker();
+  k.view(view(true));
+  k.view(view(false));
+  clock.t += 60_000;
+  k.view({ ...view(false), paused: true });
+  assert.equal(k.outShown(), true);
+  assert.equal(k.enterAllowed(), true);
+});
+
+test("a refresh or reconnect while out shows no out screen", () => {
+  const { k } = tracker();
+  k.view(view(false));
+  assert.equal(k.outShown(), false);
+  k.view(view(false));
+  assert.equal(k.outShown(), false);
+});
+
+test("the game ending on the last heart: the results are never covered", () => {
+  const { k } = tracker();
+  k.view(view(true));
+  k.view(view(false));
+  assert.equal(k.outShown(), true);
+  k.view(view(false, "results"));
+  assert.equal(k.outShown(), false);
+  assert.equal(k.outLead(), false);
+});
+
+test("a new game starts afresh: knocked out again shows the screen again", () => {
+  const { clock, k } = tracker();
+  k.view(view(true));
+  k.view(view(false));
+  k.acknowledge();
+  k.view(view(true, "lobby"));
+  k.view(view(true));
+  clock.t += 10;
+  k.view(view(false));
+  assert.equal(k.outShown(), true);
+});
+
+test("out from the lobby or straight into a game (a late view) shows nothing", () => {
+  const { k } = tracker();
+  k.view(view(true, "lobby"));
+  k.view(view(false));
+  assert.equal(k.outShown(), false);
+});
+
+test("junk views are ignored", () => {
+  const { k } = tracker();
+  k.view(null);
+  k.view({});
+  k.view({ phase: "playing", me: null });
+  assert.equal(k.outShown(), false);
+  assert.equal(k.enterAllowed(), false);
+});

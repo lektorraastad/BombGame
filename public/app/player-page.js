@@ -8,6 +8,7 @@ import { AVATARS } from "./avatars.js";
 import { seatOf } from "./emoji-ring.js";
 import { isMe } from "./render-lobby.js";
 import { createMotion } from "./motion.js";
+import { createKnockoutMoments, OUT_LEAD_MS } from "./knockout-moments.js";
 import { initialJoin, saveJoin, clearJoin, terminalError, joinStatusText, submitOutcome, rememberKick, wasKicked, KICKED_TEXT, promptKey, putBack } from "./session.js";
 import { renderLogo } from "./logo.js";
 import { cleanCode, codeSlots, joinExample } from "./join-form.js";
@@ -88,6 +89,7 @@ let joined = false;
 /** @type {ReturnType<typeof createConnection> | null} */ let conn = null;
 const countdown = createCountdown(() => Date.now());
 const motion = createMotion(() => Date.now());
+const knockout = createKnockoutMoments(() => Date.now());
 
 /** The player's own emoji in the last view (undefined before the first view). @type {unknown} */
 let myAvatar;
@@ -189,6 +191,10 @@ function onMessage(msg) {
     document.documentElement.dataset.theme = themeOf(view);
     countdown.update(view);
     motion.view(view);
+    const wasOut = knockout.outShown();
+    knockout.view(view);
+    // Just knocked out: the last heart breaks first, then "You're out!" is drawn.
+    if (!wasOut && knockout.outLead()) setTimeout(() => draw(), OUT_LEAD_MS + 20);
     noteAvatar(view);
     // New letters on the bomb: last word's message goes, and so does anything half typed for the old letters.
     const key = promptKey(view);
@@ -350,6 +356,7 @@ function draw(again = true) {
   const bomb = motion.bombState(countdownMs, shown.phase === "playing" && !shown.paused);
   const html = renderPlayer(shown, {
     countdownMs, lastResult, escHint, status, bomb, ringAspect, maxLives: maxLivesOf(shown), heartBreak: motion.ownHeart(),
+    out: knockout.outShown() ? { lead: knockout.outLead() } : null,
     word: motion.word(), refused: motion.refused(), hearts: motion.hearts(), sparks: motion.sparks(), win: motion.win(), finale: motion.finale(),
     examples: motion.examplesShown(shown) ? shown.examples : null,
     examplesPrompt: motion.examplesShown(shown) ? shown.examplesPrompt ?? null : null,
@@ -396,6 +403,11 @@ $("game").addEventListener("click", (ev) => {
   /** @param {string} sel */
   const find = (sel) => (ev.target instanceof Element ? ev.target.closest(sel) : null) ?? at?.closest(sel) ?? null;
   if (find("#surprise")) return surprise();
+  // "You're out!": a click goes on at once; Enter on the button (a click with no pointer) waits a second.
+  if (find(".out-button")) {
+    if (ev.detail === 0 && !knockout.enterAllowed()) return;
+    return goOn();
+  }
   const btn = /** @type {HTMLButtonElement | null} */ (find("button[data-avatar]"));
   if (!btn || btn.disabled || !$("game").contains(btn)) return;
   conn?.send({ t: "avatar", avatar: Number(btn.dataset.avatar) });
@@ -469,6 +481,8 @@ $("game").addEventListener("keydown", (ev) => {
   }
   if (ev.key !== "Enter") return;
   ev.preventDefault();
+  // The last heart is breaking before "You're out!": nothing is sent as a ghost answer yet.
+  if (knockout.outShown()) return;
   const word = box.value.trim();
   if (!word) return;
   const out = submitOutcome(conn ? conn.send({ t: "submit", word }) : false);
@@ -480,6 +494,18 @@ $("game").addEventListener("keydown", (ev) => {
     lastResult = { ok: false, reason: "not-sent" };
     draw();
   }
+});
+
+/** "You're out!" clicked through: the ghost screen (or the out screen with Just watch), with an empty box. */
+function goOn() {
+  knockout.acknowledge();
+  draw();
+}
+// "You're out!": Enter goes on, once the screen has shown for a second (a student mid-word doesn't skip it).
+document.addEventListener("keydown", (ev) => {
+  if (ev.key !== "Enter" || !knockout.outShown() || knockout.outLead()) return;
+  ev.preventDefault();
+  if (!ev.repeat && knockout.enterAllowed()) goOn();
 });
 
 // The cursor moved without typing (arrow keys, Home, End, a click in the box): move the tile caret.
