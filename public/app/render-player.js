@@ -34,7 +34,8 @@ import { renderFinale } from "./render-finale.js";
  *   escHint?: boolean,  // the refused word is back in the box on the student's turn: "Esc to clear" beside the message
  *   maxLives?: number,  // the most hearts this student has had this game (the page keeps it): the box's empty outlines
  *   heartBreak?: number | null,  // ms since this laptop's own heart broke (motion.hearts()), while it breaks
- *   out?: { lead: boolean } | null,  // knockout-moments.js: "You're out!" is up (lead: the last heart still breaking first)
+ *   out?: { lead: boolean } | null,
+ *   comeback?: number | null,  // knockout-moments.js: ms since this student came back from being a ghost, while it plays  // knockout-moments.js: "You're out!" is up (lead: the last heart still breaking first)
  * }} PlayerUi
  */
 
@@ -121,7 +122,7 @@ export function resultLine(r, prompt, escHint = false) {
   if (r.ok) {
     // A new emoji shows in the picker itself, so it needs no message.
     if (r.kind === "avatar") return `<div class="result good" aria-live="polite"></div>`;
-    const text = r.kind === "ghost" ? "✓ +1 ghost point" : "✓ +1 point";
+    const text = r.kind === "ghost" ? "👻 +1 ghost point" : "✓ +1 point";
     return `<div class="result good" aria-live="polite">${text}</div>`;
   }
   const hint = escHint ? `<span class="esc-hint">Esc to clear</span>` : "";
@@ -164,16 +165,19 @@ function turnLine(view) {
  * waiting and as a ghost it is calm, and its placeholder says what to do.
  * With the student's hearts (batch 11) they sit inside it on the left, and the last heart gives it its
  * own look with "Last heart!" just above.
- * @param {"my-turn" | "calm"} state @param {string} placeholder @param {ReturnType<typeof boxHearts> | null} [hearts]
+ * A ghost's box (batch 11) glows lilac with a bobbing ghost (drawn in CSS, so it bobs on through redraws).
+ * During a comeback, --cb (ms since it began) lets the heart land in the box at the right moment.
+ * @param {"my-turn" | "calm" | "ghost"} state @param {string} placeholder @param {ReturnType<typeof boxHearts> | null} [hearts]
+ * @param {number | null} [cb]
  */
-const wordBox = (state, placeholder, hearts = null) =>
-  (hearts && hearts.lives === 1 ? `<div class="last-heart-label">Last heart!</div>` : "")
+const wordBox = (state, placeholder, hearts = null, cb = null) =>
+  (hearts && hearts.lives === 1 && cb === null ? `<div class="last-heart-label">Last heart!</div>` : "")
   + (hearts
-    ? `<div class="wordbox has-hearts${hearts.lives === 1 ? " last-heart" : ""}" style="--hearts:${hearts.n}">`
+    ? `<div class="wordbox has-hearts${hearts.lives === 1 && cb === null ? " last-heart" : ""}" style="--hearts:${hearts.n}${cb === null ? "" : `;--cb:${cb}`}">`
       // The box's red glow is its own layer, drawn anew each time as the hearts are (the box itself is kept).
       + (hearts.breakMs === null ? "" : `<span class="box-hurt" data-swap style="--t:-${hearts.breakMs}ms"></span>`)
       + hearts.html
-    : `<div class="wordbox">`)
+    : `<div class="wordbox${state === "ghost" ? " ghost-box" : ""}">`)
   + `<div id="word-tiles" class="word-tiles" aria-hidden="true"></div>`
   + `<input id="word" class="word ${state}" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="40" placeholder="${placeholder}" aria-label="Your word"></div>`;
 
@@ -226,6 +230,8 @@ const count = (n) => (typeof n === "number" && Number.isFinite(n) ? Math.max(0, 
 
 /** How long the own heart breaks in the box (motion.js HEART_BOX_MS). */
 const HEART_BOX_MS = 1500;
+/** How long the comeback plays (knockout-moments.js COMEBACK_MS). */
+const COMEBACK_MS = 3100;
 
 /**
  * The heart breaking (batch 11): the empty outline left behind, the whole heart swelling with a crack
@@ -291,22 +297,12 @@ function screen(view, ui) {
 
   if (me.activity) {
     const a = me.activity;
-    // Numbers from the view are coerced, so a junk view can't draw thousands of pips.
-    const num = (/** @type {unknown} */ n) => (typeof n === "number" && Number.isFinite(n) ? n : 0);
-    const need = Math.max(0, Math.min(Math.floor(num(a.comebackStreak)), 10));
-    const have = Math.max(0, Math.floor(num(a.streak)));
-    const more = need - have;
-    const pips = Array.from({ length: need }, (_, i) => (i < have ? `<i class="on"></i>` : `<i></i>`)).join("");
-    const left = more <= 0 ? "" : more === 1 ? " 1 more word" : ` ${more} more words`;
-    // At most one small pill under the box: none with comebacks off in the settings, the pips while a
-    // comeback is possible, and "Comebacks closed" once it isn't (used, or too few players left).
-    const pill = a.comebackOn !== true ? ""
-      : a.comebackAvailable ? `<span class="pill">Comeback <span class="pips">${pips}</span>${left}</span>`
-      : `<span class="pill">Comebacks closed</span>`;
-    const comeback = pill ? `<div class="comeback">${pill}</div>` : "";
-    return `<main class="ghost">${paused}${corner(me, num(a.ghostPoints))}${arena(view, ui)}`
-      + `<div class="status"><span class="ghost-tag">Ghost</span><span class="ghost-say">You're out, but keep answering for ghost points</span></div>`
-      + `${wordBox("calm", "Answer silently...")}${resultLine(ui.lastResult, prompt)}${comeback}</main>`;
+    const ghostPoints = typeof a.ghostPoints === "number" && Number.isFinite(a.ghostPoints) ? a.ghostPoints : 0;
+    // The meter while a comeback is possible: none with comebacks off in the settings or once closed.
+    const meter = a.comebackOn === true && a.comebackAvailable === true ? backMeter(a.streak, a.comebackStreak, false) : "";
+    return `<main class="ghost">${ghostLook("", null)}${paused}${corner(me, ghostPoints)}${arena(view, ui)}`
+      + `<div class="status">${turnLine(view)}<p class="hint ghost-say">You're a ghost: keep answering for ghost points</p></div>`
+      + `${wordBox("ghost", "Ghost answer…")}${resultLine(ui.lastResult, prompt)}${meter}</main>`;
   }
 
   if (!me.alive) {
@@ -314,11 +310,12 @@ function screen(view, ui) {
       + `<div class="outmsg"><h1>You're out</h1><p>Watch the rest of the game. You'll be back in the next one.</p></div></main>`;
   }
 
+  const cb = comebackMs(ui.comeback);
   if (me.isOn) {
     // data-turn-start marks the start of a turn; the pulse itself runs in CSS as main.turn-on appears.
-    return `<main class="turn-on" data-turn-start>${paused}${corner(me)}${arena(view, ui)}`
+    return `<main class="turn-on${cb === null ? "" : " comeback"}" data-turn-start>${comebackLook(cb)}${paused}${corner(me)}${arena(view, ui)}`
       + `<div class="status"><div class="yourturn">YOUR TURN!</div></div>`
-      + `${wordBox("my-turn", "type a word...", boxHearts(me.lives, ui.maxLives, ui.heartBreak))}${resultLine(ui.lastResult, prompt, ui.escHint === true)}${letters}</main>`;
+      + `${wordBox("my-turn", "type a word...", boxHearts(me.lives, ui.maxLives, ui.heartBreak), cb)}${resultLine(ui.lastResult, prompt, ui.escHint === true)}${letters}${comebackMoment(cb)}</main>`;
   }
   return waitingScreen(view, ui, paused, letters);
 }
@@ -329,12 +326,58 @@ function screen(view, ui) {
  */
 function waitingScreen(view, ui, paused, letters) {
   const me = view.me;
+  const cb = ui.out ? null : comebackMs(ui.comeback);
   const hint = me.canAnswerSilently ? "You can answer silently for points" : "Wait for your turn";
   const placeholder = me.canAnswerSilently ? "Answer silently..." : "Wait for your turn";
-  return `<main class="waiting">${paused}${corner(me)}${arena(view, ui)}`
+  return `<main class="waiting${cb === null ? "" : " comeback"}">${comebackLook(cb)}${paused}${corner(me)}${arena(view, ui)}`
     + `<div class="status">${turnLine(view)}<p class="hint">${hint}</p></div>`
-    + `${wordBox("calm", placeholder, boxHearts(me.lives, ui.maxLives, ui.heartBreak))}${resultLine(ui.lastResult, view.prompt)}${letters}</main>`;
+    + `${wordBox("calm", placeholder, boxHearts(me.lives, ui.maxLives, ui.heartBreak), cb)}${resultLine(ui.lastResult, view.prompt)}${letters}${comebackMoment(cb)}</main>`;
 }
+
+/** The ghost's wavy hem, along the bottom of the screen (viewBox 0 0 100 4). */
+const HEM = `M0 0.4 Q2.5 4 5 0.4${Array.from({ length: 19 }, (_, i) => ` T${(i + 2) * 5} 0.4`).join("")}`;
+
+/**
+ * The ghost look (batch 11): a night sky with faint stars, a glowing outline that turns the whole
+ * screen into a ghost (a rounded top, a wavy hem) and the GHOST tab at the top. While a comeback
+ * plays it fades (`fadeMs`, ms since the comeback began), with `extra` (the full meter and the flying heart) in it.
+ * @param {string} extra @param {number | null} fadeMs
+ */
+const ghostLook = (extra, fadeMs) =>
+  `<div class="ghost-look${fadeMs === null ? "" : " fading"}" aria-hidden="true"${fadeMs === null ? "" : ` style="--t:-${fadeMs}ms"`}>`
+  + `<div class="ghost-sky"><i class="stars"></i><i class="stars s2"></i></div>`
+  + `<div class="ghost-outline"><svg class="ghost-hem" viewBox="0 0 100 4" preserveAspectRatio="none"><path d="${HEM}"/></svg></div>`
+  + `<div class="ghost-tab">👻 GHOST</div>${extra}</div>`;
+
+/**
+ * "Back in the game": a circle for each prompt the comeback needs, those answered in a row ticked
+ * off, then a heart. `full` is the comeback's first moment, every circle ticked.
+ * @param {unknown} streak @param {unknown} need @param {boolean} full
+ */
+function backMeter(streak, need, full) {
+  const n = count(need);
+  if (n === 0) return "";
+  const have = full ? n : count(streak);
+  const circles = Array.from({ length: n }, (_, i) => (i < have ? `<span class="c on"></span>` : `<span class="c"></span>`)).join("");
+  return `<div class="back-meter${full ? " full" : ""}">Back in the game<span class="icons">${circles}${heartSvg("hrt")}</span></div>`;
+}
+
+/** The comeback's clock from the page (knockout-moments.js), or null outside it. @param {unknown} ms */
+const comebackMs = (ms) => (typeof ms === "number" && Number.isFinite(ms) && ms >= 0 && ms < COMEBACK_MS ? Math.floor(ms) : null);
+
+/**
+ * The ghost look fading away on a comeback, with the meter full and the heart flying from it into the box.
+ * @param {number | null} cb
+ */
+const comebackLook = (cb) => (cb === null ? "" : ghostLook(`${backMeter(3, 3, true)}${heartSvg("hrt flyer")}`, cb));
+
+/**
+ * "You're back! ❤" with a small burst, over the screen, as the ghost look fades.
+ * @param {number | null} cb
+ */
+const comebackMoment = (cb) => (cb === null ? ""
+  : `<div class="comeback-moment" style="--t:-${cb}ms"><span class="back-msg">You're back! <b>❤</b></span>`
+    + `<span class="burst">${Array.from({ length: 8 }, (_, i) => `<i style="--a:${i * 45}deg"></i>`).join("")}</span></div>`);
 
 /**
  * "You're out!" (batch 11): the circle dimmed, big words, and the text box turned into a glowing button

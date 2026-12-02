@@ -1,5 +1,5 @@
 // When the laptop's knock-out moments play (batch 11): the "You're out!" screen after the last heart,
-// and (task 6) the comeback. Pure: it is fed every player view and a clock, and only answers questions;
+// and the comeback. Pure: it is fed every player view and a clock, and only answers questions;
 // player-page.js draws. As in motion.js, the first view after a load or refresh never starts anything,
 // so a student who reconnects while out goes straight to the ghost screen (or the out screen).
 import { HEART_BOX_MS } from "./motion.js";
@@ -8,6 +8,8 @@ import { HEART_BOX_MS } from "./motion.js";
 export const OUT_LEAD_MS = HEART_BOX_MS;
 /** Enter is ignored this long once "You're out!" shows, so a student mid-word doesn't skip it. */
 export const OUT_ENTER_GRACE_MS = 1000;
+/** The comeback: the meter fills, the heart flies into the box, the ghost look fades and "You're back!" shows. */
+export const COMEBACK_MS = 3100;
 
 /** @param {any} v */
 const inGame = (v) => v?.phase === "playing" || v?.phase === "paused";
@@ -20,6 +22,8 @@ export function createKnockoutMoments(now) {
   let wasAlive = null;
   /** When the student was knocked out, while the out screen is up (not yet acknowledged). */
   let outAt = /** @type {number | null} */ (null);
+  /** When a ghost came back to life, for COMEBACK_MS. */
+  let comebackAt = /** @type {number | null} */ (null);
   /** The last view's phase. */
   let phase = "";
 
@@ -32,10 +36,15 @@ export function createKnockoutMoments(now) {
       if (!inGame(v)) {
         // The lobby or the results: a new game starts afresh, and the out screen never covers them.
         outAt = null;
+        comebackAt = null;
         wasAlive = v.phase === "lobby" ? null : alive;
         return;
       }
       if (wasAlive === true && !alive) outAt = now();
+      if (wasAlive === false && alive) {
+        comebackAt = now();
+        outAt = null;
+      }
       wasAlive = alive;
     },
     /** "You're out!" (with its lead-in) is up: from the knock-out until acknowledged, in a game only. */
@@ -49,6 +58,16 @@ export function createKnockoutMoments(now) {
     /** Enter may go on (the screen has shown for a second). */
     enterAllowed() {
       return this.outShown() && now() - /** @type {number} */ (outAt) >= OUT_LEAD_MS + OUT_ENTER_GRACE_MS;
+    },
+    /** ms since the comeback began, while it plays; null otherwise. */
+    comebackElapsed() {
+      if (comebackAt === null || !(phase === "playing" || phase === "paused")) return null;
+      const e = now() - comebackAt;
+      return e >= 0 && e < COMEBACK_MS ? e : null;
+    },
+    /** Something here is moving: the page redraws about every 100 ms while it is. */
+    busy() {
+      return this.outLead() || this.comebackElapsed() !== null;
     },
     /** The student clicked through: the ghost screen (or the out screen with Just watch). */
     acknowledge() {

@@ -356,7 +356,7 @@ function draw(again = true) {
   const bomb = motion.bombState(countdownMs, shown.phase === "playing" && !shown.paused);
   const html = renderPlayer(shown, {
     countdownMs, lastResult, escHint, status, bomb, ringAspect, maxLives: maxLivesOf(shown), heartBreak: motion.ownHeart(),
-    out: knockout.outShown() ? { lead: knockout.outLead() } : null,
+    out: knockout.outShown() ? { lead: knockout.outLead() } : null, comeback: knockout.comebackElapsed(),
     word: motion.word(), refused: motion.refused(), hearts: motion.hearts(), sparks: motion.sparks(), win: motion.win(), finale: motion.finale(),
     examples: motion.examplesShown(shown) ? shown.examples : null,
     examplesPrompt: motion.examplesShown(shown) ? shown.examplesPrompt ?? null : null,
@@ -533,7 +533,7 @@ setInterval(() => {
 // draw picks the animation up where it is), and once more when it has finished.
 let animating = false;
 setInterval(() => {
-  const busy = motion.busy();
+  const busy = motion.busy() || knockout.busy();
   if (busy || animating) draw();
   animating = busy;
 }, 100);

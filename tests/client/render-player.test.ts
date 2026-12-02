@@ -80,9 +80,9 @@ test("my turn vs waiting vs ghost vs spectator states", () => {
     view({}, { alive: false, lives: 0, isOn: false, activity: { ghostPoints: 7, streak: 2, comebackAvailable: true, comebackOn: true, comebackStreak: 3 } }),
     ui(),
   );
-  assert.ok(ghost.includes("You're out, but keep answering for ghost points"));
+  assert.ok(ghost.includes("You're a ghost: keep answering for ghost points"));
   assert.ok(ghost.includes("Ghost points <b>7</b>"));
-  assert.ok(ghost.includes("1 more word"));
+  assert.ok(ghost.includes("Back in the game"));
   assert.ok(!waiting.includes("YOU'RE OUT"));
 
   const spectator = renderPlayer(
@@ -267,33 +267,31 @@ test("the status lines keep their wording", () => {
   assert.match(renderPlayer(everyoneView(), ui()), /<div class="yourturn">Everyone answers<\/div>/);
   assert.ok(!/<img/.test(renderPlayer(everyoneView(), ui()).match(/<div class="yourturn">.*?<\/div>/s)?.[0] ?? "<img"));
   const ghost = renderPlayer(ghostView(), ui());
-  assert.ok(ghost.includes('<div class="status"><span class="ghost-tag">Ghost</span><span class="ghost-say">You\'re out, but keep answering for ghost points</span></div>'));
-  assert.ok(!ghost.includes("'s turn"));
+  // Batch 11: whose turn it is, as while waiting, and what a ghost does; the GHOST tab says the rest.
+  assert.match(ghost, /<div class="status"><div class="yourturn turnline"><img[^>]*><span>Jon(&#39;|')s turn<\/span><\/div><p class="hint ghost-say">You(&#39;|')re a ghost: keep answering for ghost points<\/p><\/div>/);
   assert.ok(ghost.includes('<span class="score">Ghost points <b>2</b></span>'));
-  assert.ok(ghost.includes('<span class="pill">Comebacks closed</span>'));
+  assert.ok(!ghost.includes("Comebacks closed") && !ghost.includes("back-meter"));
 });
 
 const ghostWith = (activity: Record<string, unknown>) =>
   renderPlayer(view({ players: withIds }, { id: "p1", alive: false, lives: 0, isOn: false, activity: { ghostPoints: 0, comebackAvailable: true, comebackOn: true, ...activity } }), ui());
 
-test("the ghost's comeback pips: one per word needed, the streak lit, and how many more", () => {
-  const pips = (html: string) => html.match(/<span class="pips">.*?<\/span>/s)?.[0] ?? "";
-  const g0 = ghostWith({ streak: 0, comebackStreak: 3 });
-  assert.equal(pips(g0), '<span class="pips"><i></i><i></i><i></i></span>');
-  assert.ok(g0.includes('</span> 3 more words</span>'));
-  const g2 = ghostWith({ streak: 2, comebackStreak: 3 });
-  assert.equal(pips(g2), '<span class="pips"><i class="on"></i><i class="on"></i><i></i></span>');
-  assert.ok(g2.includes('</span> 1 more word</span>'));
-  // At or past the goal (the moment of a comeback): all lit, no "more" text.
-  const g3 = ghostWith({ streak: 3, comebackStreak: 3 });
-  assert.equal(pips(g3), '<span class="pips"><i class="on"></i><i class="on"></i><i class="on"></i></span>');
-  assert.ok(!g3.includes("more word"));
-  assert.ok(!ghostWith({ streak: 5, comebackStreak: 3 }).includes("more word"));
-  // Junk numbers are safe: not numbers count as 0, and the pips stop at 10.
+test("batch 11: the ghost's back meter: Back in the game, the streak ticked off, then a heart", () => {
+  const meter = (html: string) => html.match(/<div class="back-meter">.*?<\/div>/s)?.[0] ?? "";
+  const g0 = meter(ghostWith({ streak: 0, comebackStreak: 3 }));
+  assert.ok(g0.startsWith('<div class="back-meter">Back in the game<span class="icons">'), g0);
+  assert.equal((g0.match(/<span class="c"><\/span>/g) ?? []).length, 3);
+  assert.ok(g0.includes('<svg class="hrt"'));
+  const g2 = meter(ghostWith({ streak: 2, comebackStreak: 3 }));
+  assert.equal((g2.match(/<span class="c on"><\/span>/g) ?? []).length, 2);
+  assert.equal((g2.match(/<span class="c"><\/span>/g) ?? []).length, 1);
+  // At or past the goal (the moment of a comeback): all ticked.
+  assert.equal((meter(ghostWith({ streak: 5, comebackStreak: 3 })).match(/class="c on"/g) ?? []).length, 3);
+  // Junk numbers are safe: not numbers count as 0, and the circles stop at 10.
   const junk = ghostWith({ streak: "x", comebackStreak: 5000, ghostPoints: "<b>" });
-  assert.equal(junk.match(/<i[ >]/g)?.length, 10);
+  assert.equal(meter(junk).match(/class="c[ "]/g)?.length, 10);
   assert.ok(junk.includes("Ghost points <b>0</b>"));
-  assert.equal(ghostWith({ streak: null, comebackStreak: undefined }).match(/<i[ >]/g)?.length ?? 0, 0);
+  assert.ok(!ghostWith({ streak: null, comebackStreak: undefined }).includes("back-meter"));
 });
 
 test("the out screen: the live circle and two lines, with no text box and no result", () => {
@@ -364,7 +362,7 @@ test("batch 11: junk lives draw 0 to 10 hearts", () => {
 });
 
 test("the text box is still the same input, with a tile mirror behind it", () => {
-  for (const [html, mine, placeholder] of [[renderPlayer(onTurn(), ui()), true, "type a word..."], [renderPlayer(waitingView(), ui()), false, "Wait for your turn"], [renderPlayer(ghostView(), ui()), false, "Answer silently..."]] as const) {
+  for (const [html, mine, placeholder] of [[renderPlayer(onTurn(), ui()), true, "type a word..."], [renderPlayer(waitingView(), ui()), false, "Wait for your turn"], [renderPlayer(ghostView(), ui()), false, "Ghost answer…"]] as const) {
     const box = html.match(/<div class="wordbox[^"]*"[^>]*>.*?<\/div><input[^>]*><\/div>/s)?.[0] ?? "";
     assert.ok(/^<div class="wordbox[^"]*"[^>]*>(<span class="box-hearts".*?<\/span>)?<div id="word-tiles" class="word-tiles" aria-hidden="true"><\/div><input id="word"/s.test(box), box);
     const input = html.match(/<input id="word"[^>]*>/)?.[0] ?? "";
@@ -372,7 +370,7 @@ test("the text box is still the same input, with a tile mirror behind it", () =>
       assert.ok(input.includes(attr), attr);
     }
     assert.equal(/class="word my-turn"/.test(input), mine);
-    assert.equal(/class="word calm"/.test(input), !mine);
+    assert.equal(/class="word (calm|ghost)"/.test(input), !mine);
   }
 });
 
@@ -657,22 +655,11 @@ test("ghost: the corner shows Ghost points N, not Score; there is no .ghostscore
   assert.equal(html.match(/Ghost points/g)?.length, 1);
 });
 
-test("ghost, comebacks off: no comeback pill", () => {
-  const html = ghostWith({ comebackOn: false, comebackAvailable: false, streak: 0, comebackStreak: 3 });
-  assert.ok(!html.includes('class="pill"'));
-  assert.ok(!html.includes("Comeback"));
-});
-
-test("ghost, comeback possible: the pill with pips and 2 more words", () => {
-  const html = ghostWith({ streak: 1, comebackStreak: 3 });
-  assert.equal(html.match(/class="pill"/g)?.length, 1);
-  assert.ok(html.includes('<div class="comeback"><span class="pill">Comeback <span class="pips"><i class="on"></i><i></i><i></i></span> 2 more words</span></div>'));
-});
-
-test("ghost, comebacks on but not possible: Comebacks closed", () => {
-  const html = ghostWith({ comebackAvailable: false, streak: 0, comebackStreak: 3 });
-  assert.ok(html.includes('<div class="comeback"><span class="pill">Comebacks closed</span></div>'));
-  assert.ok(!html.includes("pips"));
+test("batch 11: ghost, comebacks off or closed: no back meter", () => {
+  for (const a of [{ comebackOn: false, comebackAvailable: false }, { comebackAvailable: false }]) {
+    const html = ghostWith({ streak: 0, comebackStreak: 3, ...a });
+    assert.ok(!html.includes("back-meter") && !html.includes("Back in the game") && !html.includes('class="pill"'), JSON.stringify(a));
+  }
 });
 
 const wordInput = (html: string) => html.match(/<input id="word"[^>]*>/)?.[0] ?? "";
@@ -682,11 +669,6 @@ test("waiting: the box is calm, with Answer silently..., or Wait for your turn w
   assert.ok(silent.includes('class="word calm"') && silent.includes('placeholder="Answer silently..."'), silent);
   const off = wordInput(renderPlayer(waitingView(), ui()));
   assert.ok(off.includes('class="word calm"') && off.includes('placeholder="Wait for your turn"'), off);
-});
-
-test("ghost: the box is calm, with Answer silently...", () => {
-  const input = wordInput(renderPlayer(ghostView(), ui()));
-  assert.ok(input.includes('class="word calm"') && input.includes('placeholder="Answer silently..."'), input);
 });
 
 test("your turn: the box has my-turn, the status reads YOUR TURN!, and main.turn-on carries data-turn-start", () => {
@@ -812,4 +794,52 @@ test("batch 11: You're out! is the same for junk numbers", () => {
   const html = renderPlayer(outView({ comebackStreak: "<b>" }), ui({ out: { lead: false } }));
   assert.ok(html.includes("Keep answering for ghost points"));
   assert.equal((renderPlayer(outView({ comebackStreak: 5000 }), ui({ out: { lead: false } })).match(/class="pip"/g) ?? []).length, 10);
+});
+
+// ---- batch 11: the ghost screen and the comeback (task 6) ----
+
+test("batch 11: the ghost screen: the night sky with stars, the glowing outline with a wavy hem, and the GHOST tab", () => {
+  const html = renderPlayer(ghostView(), ui());
+  assert.match(mainTag(html), /class="ghost"/);
+  const look = html.match(/<div class="ghost-look"[^>]*>.*?<\/div><\/div>/s)?.[0] ?? "";
+  assert.ok(look.includes('<div class="ghost-sky"><i class="stars"></i><i class="stars s2"></i></div>'), look);
+  assert.ok(/<div class="ghost-outline"><svg class="ghost-hem" viewBox="0 0 100 4" preserveAspectRatio="none"><path d="M0 0\.4 Q2\.5 4 5 0\.4 T10 0\.4[^"]*"\/><\/svg><\/div>/.test(look), look);
+  assert.ok(look.includes('<div class="ghost-tab">👻 GHOST</div>'));
+  // The look comes first, behind everything.
+  assert.ok(html.indexOf("ghost-look") < html.indexOf('class="circle compact"'));
+});
+
+test("batch 11: the ghost's box glows, with a bobbing ghost, Ghost answer… and no hearts", () => {
+  const html = renderPlayer(ghostView(), ui());
+  assert.ok(html.includes('<div class="wordbox ghost-box">'), html);
+  assert.match(wordInput(html), /class="word ghost"/);
+  assert.match(wordInput(html), /placeholder="Ghost answer…"/);
+  assert.ok(!html.includes("box-hearts"));
+});
+
+test("batch 11: an accepted ghost answer says 👻 +1 ghost point", () => {
+  const html = renderPlayer(ghostView(), ui({ lastResult: { ok: true, kind: "ghost" } }));
+  assert.ok(html.includes('<div class="result good" aria-live="polite">👻 +1 ghost point</div>'), html);
+});
+
+test("batch 11: the comeback: the ghost look fades, You're back! with a burst, and one heart in the box", () => {
+  const html = renderPlayer(waitingView({}, { lives: 1, alive: true }), ui({ comeback: 500, maxLives: 3 }));
+  assert.match(mainTag(html), /class="waiting comeback"/);
+  assert.ok(html.includes('<div class="ghost-look fading" aria-hidden="true" style="--t:-500ms">'), html);
+  const moment = html.match(/<div class="comeback-moment"[^>]*>.*?<\/div>/s)?.[0] ?? "";
+  assert.ok(moment.startsWith('<div class="comeback-moment" style="--t:-500ms">'), moment);
+  assert.ok(moment.includes('<span class="back-msg">You\'re back! <b>❤</b></span>'));
+  assert.equal((moment.match(/<i style="--a:\d+deg"><\/i>/g) ?? []).length, 8);
+  // The meter fills in the fading look, and the heart flies from it into the box.
+  assert.ok(/<div class="ghost-look fading"[^>]*>.*<div class="back-meter full">.*<svg class="hrt flyer"/s.test(html), html);
+  assert.ok(html.includes('<div class="wordbox has-hearts" style="--hearts:3;--cb:500">'), html);
+  // Over (null): the plain screen.
+  const after = renderPlayer(waitingView({}, { lives: 1, alive: true }), ui({ comeback: null, maxLives: 3 }));
+  assert.ok(!after.includes("ghost-look") && !after.includes("comeback"));
+});
+
+test("batch 11: the comeback on the turn too, and never on a dead student", () => {
+  assert.match(mainTag(renderPlayer(onTurn(), ui({ comeback: 100 }))), /class="turn-on comeback"/);
+  assert.ok(!renderPlayer(ghostView(), ui({ comeback: 100 })).includes("comeback-moment"));
+  for (const junk of [-1, 3100, Number.NaN, "x"]) assert.ok(!renderPlayer(onTurn(), ui({ comeback: junk })).includes("comeback-moment"), String(junk));
 });

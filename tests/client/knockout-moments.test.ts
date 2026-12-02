@@ -104,3 +104,50 @@ test("junk views are ignored", () => {
   assert.equal(k.outShown(), false);
   assert.equal(k.enterAllowed(), false);
 });
+
+test("the comeback: from ghost to alive in a game, for COMEBACK_MS", async () => {
+  const { COMEBACK_MS } = await import("../../public/app/knockout-moments.js");
+  assert.equal(COMEBACK_MS, 3100);
+  const { clock, k } = tracker();
+  k.view(view(false));
+  assert.equal(k.comebackElapsed(), null);
+  clock.t += 100;
+  k.view(view(true));
+  assert.equal(k.comebackElapsed(), 0);
+  assert.equal(k.busy(), true);
+  clock.t += COMEBACK_MS - 1;
+  assert.equal(k.comebackElapsed(), COMEBACK_MS - 1);
+  clock.t += 1;
+  assert.equal(k.comebackElapsed(), null);
+  assert.equal(k.busy(), false);
+});
+
+test("no comeback on a first view, from the lobby, or into the results", () => {
+  const a = tracker();
+  a.k.view(view(true));
+  assert.equal(a.k.comebackElapsed(), null);
+  const b = tracker();
+  b.k.view(view(false, "results"));
+  b.k.view(view(true, "lobby"));
+  b.k.view(view(true));
+  assert.equal(b.k.comebackElapsed(), null);
+  const c = tracker();
+  c.k.view(view(false));
+  c.k.view(view(true, "results"));
+  assert.equal(c.k.comebackElapsed(), null);
+  // Back in the game, and then the game ends: the moment stops.
+  const d = tracker();
+  d.k.view(view(false));
+  d.k.view(view(true));
+  d.k.view(view(true, "results"));
+  assert.equal(d.k.comebackElapsed(), null);
+});
+
+test("busy while the last heart breaks before You're out!", () => {
+  const { clock, k } = tracker();
+  k.view(view(true));
+  k.view(view(false));
+  assert.equal(k.busy(), true);
+  clock.t += OUT_LEAD_MS;
+  assert.equal(k.busy(), false);
+});
