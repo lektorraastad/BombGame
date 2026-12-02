@@ -9,7 +9,7 @@ import { seatOf } from "./emoji-ring.js";
 import { isMe } from "./render-lobby.js";
 import { createMotion } from "./motion.js";
 import { createKnockoutMoments, OUT_LEAD_MS } from "./knockout-moments.js";
-import { initialJoin, saveJoin, clearJoin, terminalError, joinStatusText, submitOutcome, rememberKick, wasKicked, KICKED_TEXT, promptKey, putBack } from "./session.js";
+import { initialJoin, saveJoin, clearJoin, terminalError, joinStatusText, submitOutcome, rememberKick, wasKicked, KICKED_TEXT, promptKey, putBack, sendingExpired } from "./session.js";
 import { renderLogo } from "./logo.js";
 import { cleanCode, codeSlots, joinExample } from "./join-form.js";
 
@@ -80,7 +80,7 @@ codeBox.addEventListener("beforeinput", (ev) => {
 /** @type {any} */ let lastResult;
 /** The letters on the bomb in the last view (promptKey): when they change, the box empties. */
 let lastKey = "";
-/** The last word sent with Enter and the letters it was sent for, until its result comes. @type {{ word: string, key: string } | null} */
+/** The last word sent with Enter, the letters it was sent for and when, until its result comes. @type {{ word: string, key: string, at: number } | null} */
 let sent = null;
 /** A refused word is back in the box on the student's own turn: "Esc to clear" shows beside the message. */
 let escHint = false;
@@ -203,7 +203,7 @@ function onMessage(msg) {
       escHint = false;
       sent = null;
       const box = document.getElementById("word");
-      if (box instanceof HTMLInputElement && box.value !== "") {
+      if (box instanceof HTMLInputElement) {
         box.value = "";
         paintWord();
       }
@@ -223,6 +223,7 @@ function onMessage(msg) {
       escHint = view?.me?.isOn === true;
     }
     sent = null;
+    paintWord(); // the sending tiles go
     draw();
   } else if (msg.t === "error") {
     const end = terminalError(msg.reason);
@@ -273,7 +274,8 @@ function paintWord() {
   const box = document.getElementById("word");
   const mirror = document.getElementById("word-tiles");
   if (!(box instanceof HTMLInputElement) || !mirror) return;
-  mirror.innerHTML = wordTiles(box.value, box.selectionStart ?? box.value.length);
+  // Just sent with Enter (batch 11): the word stays as sending tiles until its answer, unless typing has begun.
+  mirror.innerHTML = box.value === "" && sent ? wordTiles(sent.word, 0, true) : wordTiles(box.value, box.selectionStart ?? box.value.length);
   const caret = /** @type {HTMLElement | null} */ (mirror.querySelector(".caret"));
   mirror.scrollLeft = caret ? Math.max(0, caret.offsetLeft - mirror.clientWidth + 40) : 0;
 }
@@ -487,7 +489,7 @@ $("game").addEventListener("keydown", (ev) => {
   if (!word) return;
   const out = submitOutcome(conn ? conn.send({ t: "submit", word }) : false);
   if (out.clear) {
-    sent = { word, key: promptKey(view) };
+    sent = { word, key: promptKey(view), at: Date.now() };
     box.value = "";
     paintWord();
   } else {
@@ -533,6 +535,18 @@ setInterval(() => {
 // draw picks the animation up where it is), and once more when it has finished.
 let animating = false;
 setInterval(() => {
+  // A word with no answer after a while (the game may have dropped it): back in the box to send again.
+  if (sent && sendingExpired(sent.at, Date.now())) {
+    const box = document.getElementById("word");
+    if (box instanceof HTMLInputElement && box.value === "" && sent.key === promptKey(view)) {
+      box.value = sent.word;
+      box.setSelectionRange(sent.word.length, sent.word.length);
+    }
+    sent = null;
+    lastResult = { ok: false, reason: "no-answer" };
+    paintWord();
+    draw();
+  }
   const busy = motion.busy() || knockout.busy();
   if (busy || animating) draw();
   animating = busy;

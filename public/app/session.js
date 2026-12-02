@@ -56,6 +56,18 @@ export function submitOutcome(sent) {
   return sent ? { clear: true, message: "" } : { clear: false, message: "Reconnecting… your word wasn't sent" };
 }
 
+/** A word sent with Enter waits this long for its answer before it comes back into the box (batch 11). */
+export const SENDING_TIMEOUT_MS = 3000;
+
+/**
+ * The word sent at `sentAt` has had no answer for too long: the game may have dropped it (the hub
+ * ignores messages over its rate limit without answering), so it comes back to be sent again.
+ * @param {number} sentAt @param {number} now
+ */
+export function sendingExpired(sentAt, now) {
+  return !(now - sentAt < SENDING_TIMEOUT_MS);
+}
+
 /** The refusals whose word comes back into the box to be fixed. A blocked word never does. */
 export const PUT_BACK_REASONS = ["doesnt-match", "used", "not-a-word", "bad-characters", "too-long"];
 

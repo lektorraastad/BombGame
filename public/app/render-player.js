@@ -94,6 +94,7 @@ const REASONS = {
   "already-running": "The game has already started",
   "unknown-mode": "Unknown game mode",
   "not-sent": "Reconnecting… your word wasn't sent",
+  "no-answer": "No answer from the game: press Enter to try again",
   "game-running": "You can't change that during a game",
   // The emoji picker's reasons.
   "avatar-taken": "Taken, pick another",
@@ -185,11 +186,14 @@ const wordBox = (state, placeholder, hearts = null, cb = null) =>
  * What the text box shows: the typed letters as tiles, with a steady caret where the cursor is.
  * The cursor position is an input's selectionStart (UTF-16 units); a letter made of two units (an
  * emoji) is never split, and a junk position puts the caret at the end.
+ * A word just sent with Enter (batch 11) shows as sending tiles, with no caret, until its answer comes.
  * @param {string} value
  * @param {number} caret
+ * @param {boolean} [sending]
  * @returns {string}
  */
-export function wordTiles(value, caret) {
+export function wordTiles(value, caret, sending = false) {
+  if (sending) return `<span class="sending">${tiles(String(value))}</span>`;
   const chars = Array.from(String(value));
   const units = chars.reduce((n, c) => n + c.length, 0);
   const at = Number.isInteger(caret) && caret >= 0 && caret <= units ? caret : units;

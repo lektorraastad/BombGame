@@ -1772,3 +1772,12 @@ main.ghost .result.good:not(:empty) { border-color: var(--ghost); color: var(--g
   .ghost-look.fading { display: none; }
   main.comeback .comeback-moment .back-msg { opacity: 1; }
 }
+
+/* Batch 11: a word just sent with Enter stays in the box as tiles, a little faded and gently pulsing,
+   until the game answers; the placeholder hides behind them. */
+.word-tiles .sending { display: inline-flex; opacity: 0.7; }
+.wordbox:has(.word-tiles .sending) #word::placeholder { color: transparent; }
+@media (prefers-reduced-motion: no-preference) {
+  .word-tiles .sending { animation: sending-pulse 0.7s ease-in-out infinite alternate; }
+  @keyframes sending-pulse { from { opacity: 0.85; } to { opacity: 0.5; } }
+}

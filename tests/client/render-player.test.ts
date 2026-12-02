@@ -843,3 +843,10 @@ test("batch 11: the comeback on the turn too, and never on a dead student", () =
   assert.ok(!renderPlayer(ghostView(), ui({ comeback: 100 })).includes("comeback-moment"));
   for (const junk of [-1, 3100, Number.NaN, "x"]) assert.ok(!renderPlayer(onTurn(), ui({ comeback: junk })).includes("comeback-moment"), String(junk));
 });
+
+test("batch 11: a word just sent shows as sending tiles, with no caret, until the answer comes", () => {
+  assert.equal(wordTiles("cat", 3, true), `<span class="sending">${tiles("cat")}</span>`);
+  assert.ok(!wordTiles("cat", 3, false).includes("sending"));
+  assert.ok(wordTiles("<b>", 3, true).includes("&lt;"));
+  assert.ok(reasonText("no-answer").includes("try again"));
+});
