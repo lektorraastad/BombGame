@@ -1,6 +1,6 @@
 # Batch 11: hearts, knock-outs, ghosts, a snappier Enter and more words
 
-Status: **draft for Roy's approval** (2 December 2026). The decisions below were made with Roy in chat between 1 and 2 December 2026, with the mockups linked in each section.
+Status: **approved by Roy on 2 December 2026**. The decisions below were made with Roy in chat between 1 and 2 December 2026, with the mockups linked in each section.
 
 ## 1. Why
 Students told Roy:
@@ -119,11 +119,7 @@ All the new lists are **answers only**. They're accepted, but they don't change 
    - **Games:** esport, esports, noob, noobs, laggy, respawn, respawns, respawned, respawning, speedrun, speedruns, speedrunner, speedrunners, speedrunning, walkthrough, walkthroughs
    - **Everyday:** bestie, besties, hangry, cringey, cringy, vibing, adulting, fomo, bingeable
    - **Things to do and wear:** glamping, jeggings, zipline, ziplines, ziplining, paddleboarding, upcycle, upcycled, upcycling
-   - **For Roy to decide:**
-     - text shortcuts: lol, omg, brb, btw, bff;
-     - slang: rizz, yeet.
-
-     They're left out unless Roy says yes.
+   - **Text shortcuts and slang (Roy said yes):** lol, omg, brb, btw, bff, rizz, yeet
 
 "Rarest word" may now pick very rare words (for example "brachistochrone") when a student finds one. That's fine: it is rare.
 
