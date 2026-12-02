@@ -358,7 +358,7 @@ function draw(again = true) {
   const bomb = motion.bombState(countdownMs, shown.phase === "playing" && !shown.paused);
   const html = renderPlayer(shown, {
     countdownMs, lastResult, escHint, status, bomb, ringAspect, maxLives: maxLivesOf(shown), heartBreak: motion.ownHeart(),
-    out: knockout.outShown() ? { lead: knockout.outLead() } : null, comeback: knockout.comebackElapsed(),
+    out: knockout.outShown() ? { lead: knockout.outLead() } : null, comeback: knockout.comebackElapsed(), comebackNeed: knockout.comebackNeed(),
     word: motion.word(), refused: motion.refused(), hearts: motion.hearts(), sparks: motion.sparks(), win: motion.win(), finale: motion.finale(),
     examples: motion.examplesShown(shown) ? shown.examples : null,
     examplesPrompt: motion.examplesShown(shown) ? shown.examplesPrompt ?? null : null,
@@ -379,6 +379,12 @@ function draw(again = true) {
     } else if (pickFocus !== undefined) {
       /** @type {HTMLElement | null} */ (root.querySelector(`button[data-avatar="${Number(pickFocus)}"]`))?.focus();
     }
+  }
+  // Endless animations (the ghost's stars, the out button's pulse) are drawn anew on each view: their
+  // delay from the clock keeps them going smoothly instead of starting over.
+  for (const el of root.querySelectorAll("[data-clock]")) {
+    const period = Number(/** @type {HTMLElement} */ (el).dataset.clock);
+    if (period > 0) /** @type {HTMLElement} */ (el).style.animationDelay = `-${Date.now() % period}ms`;
   }
   // The large emoji pops when it changes: picked up where it is on each draw of the swing.
   const big = /** @type {HTMLElement | null} */ (root.querySelector("main.lobby .you .avatar.big"));

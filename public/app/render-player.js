@@ -35,7 +35,8 @@ import { renderFinale } from "./render-finale.js";
  *   maxLives?: number,  // the most hearts this student has had this game (the page keeps it): the box's empty outlines
  *   heartBreak?: number | null,  // ms since this laptop's own heart broke (motion.hearts()), while it breaks
  *   out?: { lead: boolean } | null,
- *   comeback?: number | null,  // knockout-moments.js: ms since this student came back from being a ghost, while it plays  // knockout-moments.js: "You're out!" is up (lead: the last heart still breaking first)
+ *   comeback?: number | null,
+ *   comebackNeed?: number,  // knockout-moments.js: the prompts the ghost needed, for the comeback's full meter  // knockout-moments.js: ms since this student came back from being a ghost, while it plays  // knockout-moments.js: "You're out!" is up (lead: the last heart still breaking first)
  * }} PlayerUi
  */
 
@@ -317,7 +318,7 @@ function screen(view, ui) {
   const cb = comebackMs(ui.comeback);
   if (me.isOn) {
     // data-turn-start marks the start of a turn; the pulse itself runs in CSS as main.turn-on appears.
-    return `<main class="turn-on${cb === null ? "" : " comeback"}" data-turn-start>${comebackLook(cb)}${paused}${corner(me)}${arena(view, ui)}`
+    return `<main class="turn-on${cb === null ? "" : " comeback"}" data-turn-start>${comebackLook(cb, ui.comebackNeed)}${paused}${corner(me)}${arena(view, ui)}`
       + `<div class="status"><div class="yourturn">YOUR TURN!</div></div>`
       + `${wordBox("my-turn", "type a word...", boxHearts(me.lives, ui.maxLives, ui.heartBreak), cb)}${resultLine(ui.lastResult, prompt, ui.escHint === true)}${letters}${comebackMoment(cb)}</main>`;
   }
@@ -333,7 +334,7 @@ function waitingScreen(view, ui, paused, letters) {
   const cb = ui.out ? null : comebackMs(ui.comeback);
   const hint = me.canAnswerSilently ? "You can answer silently for points" : "Wait for your turn";
   const placeholder = me.canAnswerSilently ? "Answer silently..." : "Wait for your turn";
-  return `<main class="waiting${cb === null ? "" : " comeback"}">${comebackLook(cb)}${paused}${corner(me)}${arena(view, ui)}`
+  return `<main class="waiting${cb === null ? "" : " comeback"}">${comebackLook(cb, ui.comebackNeed)}${paused}${corner(me)}${arena(view, ui)}`
     + `<div class="status">${turnLine(view)}<p class="hint">${hint}</p></div>`
     + `${wordBox("calm", placeholder, boxHearts(me.lives, ui.maxLives, ui.heartBreak), cb)}${resultLine(ui.lastResult, view.prompt)}${letters}${comebackMoment(cb)}</main>`;
 }
@@ -349,7 +350,7 @@ const HEM = `M0 0.4 Q2.5 4 5 0.4${Array.from({ length: 19 }, (_, i) => ` T${(i +
  */
 const ghostLook = (extra, fadeMs) =>
   `<div class="ghost-look${fadeMs === null ? "" : " fading"}" aria-hidden="true"${fadeMs === null ? "" : ` style="--t:-${fadeMs}ms"`}>`
-  + `<div class="ghost-sky"><i class="stars"></i><i class="stars s2"></i></div>`
+  + `<div class="ghost-sky"><i class="stars" data-clock="8000"></i><i class="stars s2" data-clock="11000"></i></div>`
   + `<div class="ghost-outline"><svg class="ghost-hem" viewBox="0 0 100 4" preserveAspectRatio="none"><path d="${HEM}"/></svg></div>`
   + `<div class="ghost-tab">👻 GHOST</div>${extra}</div>`;
 
@@ -371,9 +372,9 @@ const comebackMs = (ms) => (typeof ms === "number" && Number.isFinite(ms) && ms 
 
 /**
  * The ghost look fading away on a comeback, with the meter full and the heart flying from it into the box.
- * @param {number | null} cb
+ * @param {number | null} cb @param {unknown} [need] the prompts the ghost needed (ui.comebackNeed)
  */
-const comebackLook = (cb) => (cb === null ? "" : ghostLook(`${backMeter(3, 3, true)}${heartSvg("hrt flyer")}`, cb));
+const comebackLook = (cb, need = 3) => (cb === null ? "" : ghostLook(`${backMeter(need, need, true)}${heartSvg("hrt flyer")}`, cb));
 
 /**
  * "You're back! ❤" with a small burst, over the screen, as the ghost look fades.
@@ -404,10 +405,10 @@ function outScreen(me, view, ui, paused) {
     } else {
       line = "Keep answering for ghost points";
     }
-    button = `<button type="button" class="out-button">👻 Keep playing as a ghost ${keys}</button>`;
+    button = `<button type="button" class="out-button" data-clock="1600">👻 Keep playing as a ghost ${keys}</button>`;
   } else {
     line = "Watch the rest of the game. You'll be back in the next one.";
-    button = `<button type="button" class="out-button watch">OK ${keys}</button>`;
+    button = `<button type="button" class="out-button watch" data-clock="1600">OK ${keys}</button>`;
   }
   return `<main class="knocked">${paused}${arena(view, ui)}<div class="out-dim"></div>`
     + `<div class="out-plain"><h1 class="out-big">You're out!</h1>${circles}<p class="out-small">${line}</p></div>${button}</main>`;

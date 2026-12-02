@@ -1668,7 +1668,7 @@ main.knocked .out-button:focus-visible { outline: 3px solid var(--names); outlin
 main.knocked .out-button .sub { font-size: 17px; font-weight: 400; color: var(--ghost); }
 main.knocked .out-button .keycap {
   display: inline-block; white-space: nowrap; font-weight: 600; color: var(--ghost-ink); background: var(--ghost);
-  border-radius: 6px; padding: 1px 9px; box-shadow: 0 3px 0 color-mix(in srgb, var(--ghost) 55%, black);
+  border-radius: 6px; padding: 1px 9px; box-shadow: 0 3px 0 color-mix(in srgb, var(--ghost) 55%, var(--ghost-ink));
 }
 @media (prefers-reduced-motion: no-preference) {
   main.knocked .out-button { animation: out-pulse 1.6s ease-in-out infinite; }
@@ -1726,7 +1726,7 @@ main.ghost .result.good:not(:empty) { border-color: var(--ghost); color: var(--g
 .back-meter .c { width: 24px; height: 24px; border-radius: 50%; border: 3px solid var(--ghost); box-sizing: border-box; }
 .back-meter .c.on { background: var(--ghost); }
 .back-meter .hrt { width: 26px; height: 24px; fill: var(--lives); opacity: 0.6; }
-@media (max-width: 1060px) { .back-meter { position: static; margin-top: 4px; justify-items: center; } }
+@media (max-width: 1060px) { .back-meter:not(.full) { position: static; margin-top: 4px; justify-items: center; } }
 
 /* The comeback (about 3.1 s, knockout-moments.js COMEBACK_MS): the meter fills, the heart flies from it
    into the box, the ghost look fades over 1.1 s, and "You're back! ❤" shows with a small burst. Each

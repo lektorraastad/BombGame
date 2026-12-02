@@ -744,7 +744,7 @@ test("batch 11: You're out! as a ghost: big words, the comeback circles and a he
   assert.equal((circles.match(/<span class="pip"><\/span>/g) ?? []).length, 3);
   assert.ok(circles.includes('<span class="to">›</span>') && circles.includes('<svg class="hrt"'));
   assert.ok(html.includes('<p class="out-small">Answer 3 prompts in a row to come back</p>'));
-  assert.ok(html.includes('<button type="button" class="out-button">👻 Keep playing as a ghost <span class="sub">Click here or press <span class="keycap">Enter ⏎</span></span></button>'), html);
+  assert.ok(html.includes('<button type="button" class="out-button" data-clock="1600">👻 Keep playing as a ghost <span class="sub">Click here or press <span class="keycap">Enter ⏎</span></span></button>'), html);
   // No text box, no score corner, no result line: only the way on.
   assert.ok(!html.includes('id="word"') && !html.includes('class="corner"') && !html.includes('class="result'));
 });
@@ -768,7 +768,7 @@ test("batch 11: You're out! with Just watch: watch the rest, and an OK button", 
   const html = renderPlayer(outView(null), ui({ out: { lead: false } }));
   assert.ok(html.includes('<h1 class="out-big">You\'re out!</h1>'));
   assert.ok(html.includes("<p class=\"out-small\">Watch the rest of the game. You'll be back in the next one.</p>"));
-  assert.ok(html.includes('<button type="button" class="out-button watch">OK <span class="sub">Click here or press <span class="keycap">Enter ⏎</span></span></button>'), html);
+  assert.ok(html.includes('<button type="button" class="out-button watch" data-clock="1600">OK <span class="sub">Click here or press <span class="keycap">Enter ⏎</span></span></button>'), html);
   assert.ok(!html.includes("ghost") && !html.includes("out-circles"));
   // Without the out screen: today's out screen.
   assert.ok(renderPlayer(outView(null), ui()).includes("<h1>You're out</h1>"));
@@ -802,7 +802,7 @@ test("batch 11: the ghost screen: the night sky with stars, the glowing outline 
   const html = renderPlayer(ghostView(), ui());
   assert.match(mainTag(html), /class="ghost"/);
   const look = html.match(/<div class="ghost-look"[^>]*>.*?<\/div><\/div>/s)?.[0] ?? "";
-  assert.ok(look.includes('<div class="ghost-sky"><i class="stars"></i><i class="stars s2"></i></div>'), look);
+  assert.ok(look.includes('<div class="ghost-sky"><i class="stars" data-clock="8000"></i><i class="stars s2" data-clock="11000"></i></div>'), look);
   assert.ok(/<div class="ghost-outline"><svg class="ghost-hem" viewBox="0 0 100 4" preserveAspectRatio="none"><path d="M0 0\.4 Q2\.5 4 5 0\.4 T10 0\.4[^"]*"\/><\/svg><\/div>/.test(look), look);
   assert.ok(look.includes('<div class="ghost-tab">👻 GHOST</div>'));
   // The look comes first, behind everything.
@@ -849,4 +849,16 @@ test("batch 11: a word just sent shows as sending tiles, with no caret, until th
   assert.ok(!wordTiles("cat", 3, false).includes("sending"));
   assert.ok(wordTiles("<b>", 3, true).includes("&lt;"));
   assert.ok(reasonText("no-answer").includes("try again"));
+});
+
+test("batch 11: the comeback's full meter has the ghost's own number of circles", () => {
+  const html = renderPlayer(waitingView({}, { lives: 1, alive: true }), ui({ comeback: 100, comebackNeed: 5 }));
+  assert.equal((html.match(/<div class="back-meter full">.*?<\/div>/s)?.[0].match(/class="c on"/g) ?? []).length, 5);
+});
+
+test("batch 11: endless animations keep their place through redraws (the page sets their delay from the clock)", () => {
+  const ghost = renderPlayer(ghostView(), ui());
+  assert.ok(ghost.includes('<i class="stars" data-clock="8000"></i><i class="stars s2" data-clock="11000"></i>'), ghost);
+  const out = renderPlayer(view({ players: withIds }, { id: "p1", alive: false, lives: 0, isOn: false }), ui({ out: { lead: false } }));
+  assert.ok(out.includes('<button type="button" class="out-button watch" data-clock="1600">'));
 });

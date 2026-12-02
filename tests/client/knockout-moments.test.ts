@@ -151,3 +151,13 @@ test("busy while the last heart breaks before You're out!", () => {
   clock.t += OUT_LEAD_MS;
   assert.equal(k.busy(), false);
 });
+
+test("the comeback remembers how many prompts the ghost needed, for its full meter", () => {
+  const { k } = tracker();
+  k.view({ ...view(false), me: { ...me(false), activity: { comebackStreak: 5 } } });
+  k.view(view(true));
+  assert.equal(k.comebackNeed(), 5);
+  const j = tracker().k;
+  j.view({ ...view(false), me: { ...me(false), activity: { comebackStreak: "x" } } });
+  assert.equal(j.comebackNeed(), 3);
+});

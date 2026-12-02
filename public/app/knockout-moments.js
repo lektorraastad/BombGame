@@ -24,6 +24,8 @@ export function createKnockoutMoments(now) {
   let outAt = /** @type {number | null} */ (null);
   /** When a ghost came back to life, for COMEBACK_MS. */
   let comebackAt = /** @type {number | null} */ (null);
+  /** How many prompts in a row the ghost needed to come back (the comeback's full meter). */
+  let need = 3;
   /** The last view's phase. */
   let phase = "";
 
@@ -33,6 +35,8 @@ export function createKnockoutMoments(now) {
       const alive = v?.me?.alive;
       if (typeof alive !== "boolean" || typeof v?.phase !== "string") return;
       phase = v.phase;
+      const n = v.me.activity?.comebackStreak;
+      if (typeof n === "number" && Number.isFinite(n) && n >= 1) need = Math.min(Math.floor(n), 10);
       if (!inGame(v)) {
         // The lobby or the results: a new game starts afresh, and the out screen never covers them.
         outAt = null;
@@ -64,6 +68,10 @@ export function createKnockoutMoments(now) {
       if (comebackAt === null || !(phase === "playing" || phase === "paused")) return null;
       const e = now() - comebackAt;
       return e >= 0 && e < COMEBACK_MS ? e : null;
+    },
+    /** How many prompts the ghost needed: the comeback's meter shows that many circles, full. */
+    comebackNeed() {
+      return need;
     },
     /** Something here is moving: the page redraws about every 100 ms while it is. */
     busy() {
