@@ -82,6 +82,8 @@ function main() {
   const { raw, skipped } = readRaw(join(root, "data", "raw"));
   for (const s of skipped) console.log(`(skipped optional file data/raw/${s}: not found)`);
   const summary = writeGenerated(join(root, "data", "generated"), buildWordData(raw), skipped);
+  // The /bots/ test page's words (deploy previews only; the production build deletes public/bots).
+  writeFileSync(join(root, "public", "bots", "words.txt"), readFileSync(join(root, "data", "generated", "known.txt")));
   console.log(JSON.stringify(summary, null, 2));
   const bad = problems(summary);
   if (bad.length) {

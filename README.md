@@ -155,6 +155,19 @@ A room closes by itself after 30 minutes with no activity. Create a new one if t
 
 The game was tested with 32 computer players answering at the same time on one test computer, and the screens updated within 10 milliseconds. That test ran the game and the computer players on the same machine, with no real network in between, so it's a best case and not a measurement of Netlify or the school network. Your first lesson with the class is the real test: watch whether answers show up on the projector straight away.
 
+## Testing with bots (test copies only)
+
+On a **test copy** of the game (a deploy preview, for example `https://deploy-preview-13--wordfire.netlify.app`), the page **`/bots/`** fills a room with pretend players, so you can try the game without a class. It doesn't exist on the live game.
+
+1. On the projector computer, open the test copy's `/host` and create a room as usual.
+2. On any computer (or in a second tab), open the test copy's `/bots/`.
+3. Type the room code and your host passcode, choose how many bots (1 to 30) and a speed, and click **Start bots**. Their names start with "Bot", for example "Bot Ada".
+4. To play along, open the test copy on a school laptop and join with the room code and a nickname, like a student.
+5. Start the game from the projector. The bots answer on their turn, sometimes fail on purpose (so hearts are lost), and answer silently or as ghosts now and then.
+6. Click **Stop bots** when you're done. The bots leave the room.
+
+Speeds: **Slow** waits 3 to 6 seconds on a turn, **Normal** 1.5 to 4, and **Fast** 0.8 to 2.
+
 ## The connection test
 
 The connection test page now lives at **`/check/`**, for example `https://your-site.netlify.app/check/`. It checks whether the school network lets the game through.

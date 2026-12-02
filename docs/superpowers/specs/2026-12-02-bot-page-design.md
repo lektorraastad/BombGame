@@ -15,7 +15,7 @@ A page at `/bots/` on a **deploy preview only**:
   - the number of bots (1 to 30);
   - the speed (Slow, Normal or Fast).
 
-  Then he clicks **Start bots**. **Stop bots** makes them all leave.
+  Then he clicks **Start bots**. **Stop bots** removes them all from the room. It does this the way the control panel's Remove does, with the same passcode, because a student who simply leaves keeps an offline seat. (Changed while building: leaving alone left offline seats.)
 - He joins from a school laptop on the normal join page, like a student.
 
 The page checks the passcode by opening a control connection to the room (the same check as the ⚙ control window), and then closes that connection. A wrong passcode or an unknown room gives a plain message. Nothing on the server changes.
