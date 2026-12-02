@@ -397,6 +397,33 @@ main.turn-on .result:not(:empty), main.waiting .result:not(:empty), main.ghost .
   background: var(--panel); border: 2px solid var(--answered); color: var(--answered);
 }
 main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main.ghost .result.bad:not(:empty) { border-color: var(--refusal); color: var(--refusal); }
+/* Batch 11: the student's hearts inside the text box, on the left, drawn (not typed) so they line up on
+   every laptop: filled in --lives, a lost one as a grey outline, a thin line between them and the typing.
+   The input and its tile mirror start after them (--hearts, set by the renderer, is how many there are). */
+.wordbox.has-hearts { --hearts-w: calc(var(--hearts, 3) * 32px + 26px); }
+.wordbox.has-hearts #word, .wordbox.has-hearts .word-tiles { padding-left: calc(var(--hearts-w) + 14px); }
+.box-hearts {
+  position: absolute; z-index: 2; left: 4px; top: 13px; bottom: 13px; display: flex; align-items: center; gap: 6px;
+  padding: 0 12px 0 12px; border-right: 2px solid color-mix(in srgb, var(--muted) 35%, transparent); pointer-events: none;
+}
+.box-hearts .hrt, .box-hearts .breaking { width: 26px; height: 24px; flex: none; display: block; }
+.box-hearts .hrt, .box-hearts .breaking .whole, .box-hearts .breaking .l, .box-hearts .breaking .r {
+  fill: var(--lives); stroke: color-mix(in srgb, var(--lives) 65%, #000); stroke-width: 1.2;
+}
+.box-hearts .hrt.empty, .box-hearts .breaking .ghosted { fill: none; stroke: color-mix(in srgb, var(--muted) 75%, transparent); stroke-width: 2; }
+/* The last heart: a soft red edge on the waiting box, and "Last heart!" just above it. */
+.wordbox.last-heart > .word.calm {
+  border-color: color-mix(in srgb, var(--lives) 55%, var(--muted));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lives) 18%, transparent);
+}
+.last-heart-label {
+  width: 100%; max-width: 680px; text-align: left; margin-top: 4px; margin-bottom: -2px; padding-left: 6px;
+  color: var(--refusal); font-weight: 600; font-size: 17px; letter-spacing: 0.02em;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wordbox.last-heart .box-hearts .hrt:not(.empty) { animation: last-beat 1.4s ease-in-out infinite; transform-origin: 50% 60%; }
+  @keyframes last-beat { 0%, 100% { transform: scale(1); } 12% { transform: scale(1.18); } 24% { transform: scale(1); } 36% { transform: scale(1.1); } 48% { transform: scale(1); } }
+}
 /* Beside a refusal on the student's turn: how to empty the box. */
 .result .esc-hint {
   margin-left: 4px; padding-left: 10px; border-left: 2px solid color-mix(in srgb, var(--muted) 50%, transparent);

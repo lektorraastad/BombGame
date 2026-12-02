@@ -313,24 +313,60 @@ test("the waiting screen shows the current player's typing in the spotlight, not
   assert.ok(html.includes(`<div class="spotlight">${tiles("ban")}<span class="caret"></span></div>`));
 });
 
-test("own hearts and score sit in the corner; nobody else's score is shown", () => {
+test("the corner shows only the score (batch 11: the hearts are in the text box); nobody else's score is shown", () => {
   const html = renderPlayer(onTurn(), ui());
   const corner = html.match(/<div class="corner">.*?<\/div>/s)?.[0] ?? "";
-  assert.equal(corner, '<div class="corner"><span class="lives" aria-label="3 lives">❤❤❤</span><span class="score">Score <b>4</b></span></div>');
+  assert.equal(corner, '<div class="corner"><span class="score">Score <b>4</b></span></div>');
   assert.equal(html.match(/Score </g)?.length, 1);
   // The corner comes before the circle, so it sits at the top.
   assert.ok(html.indexOf('<div class="corner">') < html.indexOf('<div class="circle compact">'));
   const waiting = renderPlayer(waitingView({}, { lives: 2, score: 9 }), ui());
-  assert.ok(waiting.includes('<span class="lives" aria-label="2 lives">❤❤</span>') && waiting.includes("Score <b>9</b>"));
+  assert.ok(waiting.includes('<div class="corner"><span class="score">Score <b>9</b></span></div>'));
   // A ghost has no hearts left: the corner shows the ghost points in place of the frozen score.
   const ghost = renderPlayer(ghostView(), ui());
   assert.ok(ghost.includes('<div class="corner"><span class="score">Ghost points <b>2</b></span></div>'));
 });
 
+/** The hearts in the text box, as [filled, empty] counts, or null when there are none. */
+function boxHearts(html: string): [number, number] | null {
+  const h = html.match(/<span class="box-hearts"[^>]*>(.*?)<\/span>(?=<div id="word-tiles")/s)?.[1];
+  if (h === undefined) return null;
+  return [(h.match(/<svg class="hrt"/g) ?? []).length, (h.match(/<svg class="hrt empty"/g) ?? []).length];
+}
+
+test("batch 11: the student's hearts sit inside the text box, on the left, on the turn and while waiting", () => {
+  const turn = renderPlayer(onTurn(), ui());
+  assert.deepEqual(boxHearts(turn), [3, 0]);
+  assert.ok(/<div class="wordbox has-hearts" style="--hearts:3"><span class="box-hearts" aria-label="3 of 3 lives">/.test(turn), turn);
+  const waiting = renderPlayer(waitingView({}, { lives: 2 }), ui({ maxLives: 3 }));
+  assert.deepEqual(boxHearts(waiting), [2, 1]);
+  assert.ok(waiting.includes('aria-label="2 of 3 lives"'));
+  // The drawn heart, not a typed one.
+  assert.ok(turn.includes('<svg class="hrt" viewBox="0 0 24 22" aria-hidden="true"><path d="M12 20.5 3.4 12.2C1 9.8 1 6 3.4 3.7a5.6 5.6 0 0 1 8 0l.6.6.6-.6a5.6 5.6 0 0 1 8 7.9Z"/></svg>'));
+  // A ghost has none.
+  assert.equal(boxHearts(renderPlayer(ghostView(), ui())), null);
+});
+
+test("batch 11: on the last heart the box gets the last-heart look and Last heart! sits just above it", () => {
+  const html = renderPlayer(waitingView({}, { lives: 1 }), ui({ maxLives: 3 }));
+  assert.deepEqual(boxHearts(html), [1, 2]);
+  assert.ok(html.includes('<div class="last-heart-label">Last heart!</div><div class="wordbox has-hearts last-heart"'), html);
+  const two = renderPlayer(waitingView({}, { lives: 2 }), ui({ maxLives: 3 }));
+  assert.ok(!two.includes("Last heart!") && !two.includes("last-heart"));
+});
+
+test("batch 11: junk lives draw 0 to 10 hearts", () => {
+  for (const [lives, max] of [["x", 3], [-5, 3], [1e9, 3], [2, "y"], [2, 1e9]] as const) {
+    const html = renderPlayer(waitingView({}, { lives }), ui({ maxLives: max }));
+    const h = boxHearts(html);
+    assert.ok(h === null || (h[0] + h[1] >= 0 && h[0] + h[1] <= 10), `${lives}/${max}: ${h}`);
+  }
+});
+
 test("the text box is still the same input, with a tile mirror behind it", () => {
   for (const [html, mine, placeholder] of [[renderPlayer(onTurn(), ui()), true, "type a word..."], [renderPlayer(waitingView(), ui()), false, "Wait for your turn"], [renderPlayer(ghostView(), ui()), false, "Answer silently..."]] as const) {
-    const box = html.match(/<div class="wordbox">.*?<\/div><input[^>]*><\/div>/s)?.[0] ?? "";
-    assert.ok(box.startsWith('<div class="wordbox"><div id="word-tiles" class="word-tiles" aria-hidden="true"></div><input id="word"'), box);
+    const box = html.match(/<div class="wordbox[^"]*"[^>]*>.*?<\/div><input[^>]*><\/div>/s)?.[0] ?? "";
+    assert.ok(/^<div class="wordbox[^"]*"[^>]*>(<span class="box-hearts".*?<\/span>)?<div id="word-tiles" class="word-tiles" aria-hidden="true"><\/div><input id="word"/s.test(box), box);
     const input = html.match(/<input id="word"[^>]*>/)?.[0] ?? "";
     for (const attr of ['type="text"', 'autocomplete="off"', 'autocapitalize="off"', 'autocorrect="off"', 'spellcheck="false"', 'maxlength="40"', `placeholder="${placeholder}"`, 'aria-label="Your word"']) {
       assert.ok(input.includes(attr), attr);

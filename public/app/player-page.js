@@ -301,6 +301,14 @@ function replaceAround(root, html, oldBox) {
   oldMain.toggleAttribute("data-turn-start", newMain.hasAttribute("data-turn-start"));
   oldBox.className = /** @type {HTMLInputElement} */ (newBox).className;
   oldBox.placeholder = /** @type {HTMLInputElement} */ (newBox).placeholder;
+  // The box's own look and its hearts (batch 11): the wrapper's class and style, and the hearts swapped.
+  oldWrap.className = newWrap.className;
+  const style = newWrap.getAttribute("style");
+  if (style === null) oldWrap.removeAttribute("style");
+  else oldWrap.setAttribute("style", style);
+  oldWrap.querySelector(":scope > .box-hearts")?.remove();
+  const hearts = newWrap.querySelector(":scope > .box-hearts");
+  if (hearts) oldWrap.prepend(hearts);
   // Outside <main> (the banner, the top bar): replaced.
   for (const n of [...root.childNodes]) if (n !== oldMain) n.remove();
   const outside = [...tpl.content.childNodes];
@@ -308,6 +316,16 @@ function replaceAround(root, html, oldBox) {
   oldMain.before(...outside.slice(0, m));
   oldMain.after(...outside.slice(m + 1));
   return true;
+}
+
+/** The most hearts this student has had in this game: the text box's empty outlines (batch 11). */
+let maxLivesSeen = 0;
+/** @param {any} v */
+function maxLivesOf(v) {
+  if (v?.phase === "lobby") maxLivesSeen = 0;
+  const lives = v?.me?.lives;
+  if (typeof lives === "number" && Number.isFinite(lives) && lives > maxLivesSeen) maxLivesSeen = Math.min(lives, 10);
+  return maxLivesSeen;
 }
 
 /** The circle's shape on screen (width / height), measured after each draw, so the arrow points at the seat. */
@@ -331,7 +349,7 @@ function draw(again = true) {
   const pick = currentPick();
   const bomb = motion.bombState(countdownMs, shown.phase === "playing" && !shown.paused);
   const html = renderPlayer(shown, {
-    countdownMs, lastResult, escHint, status, bomb, ringAspect,
+    countdownMs, lastResult, escHint, status, bomb, ringAspect, maxLives: maxLivesOf(shown),
     word: motion.word(), refused: motion.refused(), hearts: motion.hearts(), sparks: motion.sparks(), win: motion.win(), finale: motion.finale(),
     examples: motion.examplesShown(shown) ? shown.examples : null,
     examplesPrompt: motion.examplesShown(shown) ? shown.examplesPrompt ?? null : null,

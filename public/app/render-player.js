@@ -32,6 +32,8 @@ import { renderFinale } from "./render-finale.js";
  *   finale?: { elapsedMs: number } | null,  // motion.finale(): the finale's clock on the results; null for its end picture
  *   pick?: import("./render-lobby.js").Pick | null,  // the emoji page's arrow swinging to a new pick
  *   escHint?: boolean,  // the refused word is back in the box on the student's turn: "Esc to clear" beside the message
+ *   maxLives?: number,  // the most hearts this student has had this game (the page keeps it): the box's empty outlines
+ *   heartBreak?: number | null,  // ms since this laptop's own heart broke (motion.hearts()), while it breaks
  * }} PlayerUi
  */
 
@@ -109,9 +111,6 @@ export function reasonText(reason, prompt) {
   return (reason && REASONS[reason]) || "Something went wrong. Try again";
 }
 
-/** @param {number} n */
-const hearts = (n) => "❤".repeat(Math.max(0, Math.min(n, 10)));
-
 /**
  * @param {ResultInfo | undefined} r @param {PromptInfo | null} prompt
  * @param {boolean} [escHint] a refusal gets a small "Esc to clear" beside it (the student's own turn only)
@@ -162,10 +161,14 @@ function turnLine(view) {
  * The text box: the real input on top, its text see-through, over a mirror the page fills with the
  * typed letters as tiles (wordTiles) on every keystroke. On the student's turn it glows (my-turn);
  * waiting and as a ghost it is calm, and its placeholder says what to do.
- * @param {"my-turn" | "calm"} state @param {string} placeholder
+ * With the student's hearts (batch 11) they sit inside it on the left, and the last heart gives it its
+ * own look with "Last heart!" just above.
+ * @param {"my-turn" | "calm"} state @param {string} placeholder @param {{ html: string, n: number, lives: number } | null} [hearts]
  */
-const wordBox = (state, placeholder) =>
-  `<div class="wordbox"><div id="word-tiles" class="word-tiles" aria-hidden="true"></div>`
+const wordBox = (state, placeholder, hearts = null) =>
+  (hearts && hearts.lives === 1 ? `<div class="last-heart-label">Last heart!</div>` : "")
+  + (hearts ? `<div class="wordbox has-hearts${hearts.lives === 1 ? " last-heart" : ""}" style="--hearts:${hearts.n}">${hearts.html}` : `<div class="wordbox">`)
+  + `<div id="word-tiles" class="word-tiles" aria-hidden="true"></div>`
   + `<input id="word" class="word ${state}" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="40" placeholder="${placeholder}" aria-label="Your word"></div>`;
 
 /**
@@ -199,14 +202,32 @@ export function renderPlayer(view, ui) {
 }
 
 /**
- * The student's own hearts (when they have any left to show) and score, for the top corner. A ghost's
- * corner shows their ghost points in place of the frozen score.
- * @param {any} me @param {boolean} withHearts @param {number} [ghostPoints]
+ * The student's score, for the top corner (batch 11: the hearts are in the text box). A ghost's corner
+ * shows their ghost points in place of the frozen score.
+ * @param {any} me @param {number} [ghostPoints]
  */
-function corner(me, withHearts, ghostPoints) {
-  const lives = withHearts ? `<span class="lives" aria-label="${esc(me.lives)} lives">${hearts(me.lives)}</span>` : "";
+function corner(me, ghostPoints) {
   const score = ghostPoints === undefined ? `Score <b>${esc(me.score)}</b>` : `Ghost points <b>${esc(ghostPoints)}</b>`;
-  return `<div class="corner">${lives}<span class="score">${score}</span></div>`;
+  return `<div class="corner"><span class="score">${score}</span></div>`;
+}
+
+/** The heart drawn in the text box (viewBox 0 0 24 22), the same on every laptop. */
+const HEART_PATH = "M12 20.5 3.4 12.2C1 9.8 1 6 3.4 3.7a5.6 5.6 0 0 1 8 0l.6.6.6-.6a5.6 5.6 0 0 1 8 7.9Z";
+/** @param {string} cls */
+const heartSvg = (cls) => `<svg class="${cls}" viewBox="0 0 24 22" aria-hidden="true"><path d="${HEART_PATH}"/></svg>`;
+/** A whole number from 0 to 10, from anything a view or the page might hold. @param {unknown} n */
+const count = (n) => (typeof n === "number" && Number.isFinite(n) ? Math.max(0, Math.min(Math.floor(n), 10)) : 0);
+
+/**
+ * The student's hearts for the text box: `lives` filled, then empty outlines up to `max`.
+ * @param {unknown} lives @param {unknown} max
+ * @returns {{ html: string, n: number, lives: number }}
+ */
+export function boxHearts(lives, max) {
+  const have = count(lives);
+  const n = Math.max(have, count(max));
+  const icons = Array.from({ length: n }, (_, i) => heartSvg(i < have ? "hrt" : "hrt empty")).join("");
+  return { html: `<span class="box-hearts" aria-label="${have} of ${n} lives">${icons}</span>`, n, lives: have };
 }
 
 /**
@@ -252,27 +273,27 @@ function screen(view, ui) {
       : a.comebackAvailable ? `<span class="pill">Comeback <span class="pips">${pips}</span>${left}</span>`
       : `<span class="pill">Comebacks closed</span>`;
     const comeback = pill ? `<div class="comeback">${pill}</div>` : "";
-    return `<main class="ghost">${paused}${corner(me, false, num(a.ghostPoints))}${arena(view, ui)}`
+    return `<main class="ghost">${paused}${corner(me, num(a.ghostPoints))}${arena(view, ui)}`
       + `<div class="status"><span class="ghost-tag">Ghost</span><span class="ghost-say">You're out, but keep answering for ghost points</span></div>`
       + `${wordBox("calm", "Answer silently...")}${resultLine(ui.lastResult, prompt)}${comeback}</main>`;
   }
 
   if (!me.alive) {
-    return `<main class="out">${paused}${corner(me, false)}${arena(view, ui)}`
+    return `<main class="out">${paused}${corner(me)}${arena(view, ui)}`
       + `<div class="outmsg"><h1>You're out</h1><p>Watch the rest of the game. You'll be back in the next one.</p></div></main>`;
   }
 
   if (me.isOn) {
     // data-turn-start marks the start of a turn; the pulse itself runs in CSS as main.turn-on appears.
-    return `<main class="turn-on" data-turn-start>${paused}${corner(me, true)}${arena(view, ui)}`
+    return `<main class="turn-on" data-turn-start>${paused}${corner(me)}${arena(view, ui)}`
       + `<div class="status"><div class="yourturn">YOUR TURN!</div></div>`
-      + `${wordBox("my-turn", "type a word...")}${resultLine(ui.lastResult, prompt, ui.escHint === true)}${letters}</main>`;
+      + `${wordBox("my-turn", "type a word...", boxHearts(me.lives, ui.maxLives))}${resultLine(ui.lastResult, prompt, ui.escHint === true)}${letters}</main>`;
   }
   const hint = me.canAnswerSilently ? "You can answer silently for points" : "Wait for your turn";
   const placeholder = me.canAnswerSilently ? "Answer silently..." : "Wait for your turn";
-  return `<main class="waiting">${paused}${corner(me, true)}${arena(view, ui)}`
+  return `<main class="waiting">${paused}${corner(me)}${arena(view, ui)}`
     + `<div class="status">${turnLine(view)}<p class="hint">${hint}</p></div>`
-    + `${wordBox("calm", placeholder)}${resultLine(ui.lastResult, prompt)}${letters}</main>`;
+    + `${wordBox("calm", placeholder, boxHearts(me.lives, ui.maxLives))}${resultLine(ui.lastResult, prompt)}${letters}</main>`;
 }
 
 /**
