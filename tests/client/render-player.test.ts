@@ -337,7 +337,7 @@ function boxHearts(html: string): [number, number] | null {
 test("batch 11: the student's hearts sit inside the text box, on the left, on the turn and while waiting", () => {
   const turn = renderPlayer(onTurn(), ui());
   assert.deepEqual(boxHearts(turn), [3, 0]);
-  assert.ok(/<div class="wordbox has-hearts" style="--hearts:3"><span class="box-hearts" aria-label="3 of 3 lives">/.test(turn), turn);
+  assert.ok(/<div class="wordbox has-hearts" style="--hearts:3"><span class="box-hearts" data-swap aria-label="3 of 3 lives">/.test(turn), turn);
   const waiting = renderPlayer(waitingView({}, { lives: 2 }), ui({ maxLives: 3 }));
   assert.deepEqual(boxHearts(waiting), [2, 1]);
   assert.ok(waiting.includes('aria-label="2 of 3 lives"'));
@@ -722,4 +722,27 @@ test("escHint on your turn after a refusal: Esc to clear beside the message; non
   assert.ok(!renderPlayer(onTurn(), ui({ lastResult: { ok: true, kind: "turn" }, escHint: true })).includes("Esc to clear"));
   assert.ok(!renderPlayer(waitingView({}, { canAnswerSilently: true }), ui(refused)).includes("Esc to clear"));
   assert.ok(!renderPlayer(ghostView(), ui(refused)).includes("Esc to clear"));
+});
+
+test("batch 11: a heart breaking in the box: halves, a crack, the empty outline, a red glow and −1", () => {
+  const html = renderPlayer(waitingView({}, { lives: 2 }), ui({ maxLives: 3, heartBreak: 200 }));
+  // Two filled, then the breaking one in the place of the lost heart.
+  const h = html.match(/<span class="box-hearts"[^>]*>(.*?)<\/span><div id="word-tiles"/s)?.[1] ?? "";
+  assert.equal((h.match(/<svg class="hrt"/g) ?? []).length, 2);
+  assert.ok(/<span class="breaking" style="--t:-200ms">/.test(h), h);
+  for (const part of ['class="ghosted"', 'class="whole"', 'class="crackline"', 'class="l"', 'class="r"']) assert.ok(h.includes(part), part);
+  assert.ok(html.includes('<div class="wordbox has-hearts" style="--hearts:3"><span class="box-hurt" data-swap style="--t:-200ms"></span><span class="box-hearts" data-swap'), html);
+  assert.ok(html.includes('<span class="minus-one" style="--t:-200ms;--at:2">−1</span>'));
+  // Over: the plain empty outline.
+  for (const done of [1500, null, undefined, -5, Number.NaN]) {
+    const after = renderPlayer(waitingView({}, { lives: 2 }), ui({ maxLives: 3, heartBreak: done }));
+    assert.ok(!after.includes("breaking") && !after.includes("minus-one") && !after.includes("box-hurt"), String(done));
+  }
+});
+
+test("batch 11: the last heart breaking leaves no filled heart", () => {
+  const html = renderPlayer(waitingView({}, { lives: 0, alive: true }), ui({ maxLives: 2, heartBreak: 100 }));
+  const h = html.match(/<span class="box-hearts"[^>]*>(.*?)<\/span><div id="word-tiles"/s)?.[1] ?? "";
+  assert.equal((h.match(/<svg class="hrt"/g) ?? []).length, 0);
+  assert.ok(h.includes('class="breaking"'));
 });

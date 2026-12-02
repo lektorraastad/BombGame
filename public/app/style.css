@@ -400,15 +400,15 @@ main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main
 /* Batch 11: the student's hearts inside the text box, on the left, drawn (not typed) so they line up on
    every laptop: filled in --lives, a lost one as a grey outline, a thin line between them and the typing.
    The input and its tile mirror start after them (--hearts, set by the renderer, is how many there are). */
-.wordbox.has-hearts { --hearts-w: calc(var(--hearts, 3) * 32px + 26px); }
+.wordbox.has-hearts { --hearts-w: calc(var(--hearts, 3) * 32px + 26px); z-index: 3; }
 .wordbox.has-hearts #word, .wordbox.has-hearts .word-tiles { padding-left: calc(var(--hearts-w) + 14px); }
 .box-hearts {
-  position: absolute; z-index: 2; left: 4px; top: 13px; bottom: 13px; display: flex; align-items: center; gap: 6px;
+  position: absolute; z-index: 4; left: 4px; top: 13px; bottom: 13px; display: flex; align-items: center; gap: 6px;
   padding: 0 12px 0 12px; border-right: 2px solid color-mix(in srgb, var(--muted) 35%, transparent); pointer-events: none;
 }
 .box-hearts .hrt, .box-hearts .breaking { width: 26px; height: 24px; flex: none; display: block; }
 .box-hearts .hrt, .box-hearts .breaking .whole, .box-hearts .breaking .l, .box-hearts .breaking .r {
-  fill: var(--lives); stroke: color-mix(in srgb, var(--lives) 65%, #000); stroke-width: 1.2;
+  fill: var(--lives); stroke: color-mix(in srgb, var(--lives) 65%, var(--tile-ink)); stroke-width: 1.2;
 }
 .box-hearts .hrt.empty, .box-hearts .breaking .ghosted { fill: none; stroke: color-mix(in srgb, var(--muted) 75%, transparent); stroke-width: 2; }
 /* The last heart: a soft red edge on the waiting box, and "Last heart!" just above it. */
@@ -419,10 +419,6 @@ main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main
 .last-heart-label {
   width: 100%; max-width: 680px; text-align: left; margin-top: 4px; margin-bottom: -2px; padding-left: 6px;
   color: var(--refusal); font-weight: 600; font-size: 17px; letter-spacing: 0.02em;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .wordbox.last-heart .box-hearts .hrt:not(.empty) { animation: last-beat 1.4s ease-in-out infinite; transform-origin: 50% 60%; }
-  @keyframes last-beat { 0%, 100% { transform: scale(1); } 12% { transform: scale(1.18); } 24% { transform: scale(1); } 36% { transform: scale(1.1); } 48% { transform: scale(1); } }
 }
 /* Beside a refusal on the student's turn: how to empty the box. */
 .result .esc-hint {
@@ -1597,4 +1593,70 @@ main:not(.p-lobby) .finale .seat:not(.small) { --av: 1.5em; }
   @keyframes fin-ring-up-2 { from { translate: 0 0; scale: 1; } to { translate: 0 -13vh; scale: 1.25; } }
   .has-finale .r-card { animation: fin-card 450ms ease-out both; }
   @keyframes fin-card { from { opacity: 0; translate: 0 4vh; } to { opacity: 1; translate: 0 0; } }
+}
+
+/* ---- Batch 11: hearts, knock-outs and ghosts on the laptop (after the finale, in their own section) ---- */
+
+/* Batch 11: the laptop's own heart breaking in its text box, about 1.5 s (motion.js HEART_BOX_MS),
+   never blocking typing. It swells and wobbles, a crack draws down it, it splits into two halves that
+   fall and fade, and the empty outline is left; the box glows red for a moment (softer and shorter than
+   a refusal), the other hearts give a tiny jolt, and "−1" floats up. Each part runs from --t, the elapsed
+   time as a negative delay, so a redraw part-way picks it up where it is. */
+.box-hearts .breaking { position: relative; }
+.wordbox > .box-hurt { position: absolute; inset: 0; z-index: 2; border-radius: 12px; pointer-events: none; }
+.box-hearts .breaking svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.box-hearts .breaking .crackline { fill: none; stroke: var(--tile-ink); stroke-width: 1.6; stroke-linecap: round; }
+.box-hearts .minus-one {
+  position: absolute; z-index: 5; left: calc(12px + var(--at, 0) * 32px); top: -24px; width: 26px; text-align: center; opacity: 0;
+  font-family: var(--font-display); font-weight: 800; font-size: 20px; color: var(--lives); white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .box-hearts .breaking .whole, .box-hearts .breaking .l, .box-hearts .breaking .r { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .box-hearts .breaking *, .wordbox > .box-hurt, .wordbox > .box-hurt ~ .box-hearts > .hrt, .box-hearts .minus-one {
+    animation-duration: 1500ms; animation-delay: var(--t, 0ms); animation-fill-mode: both; animation-iteration-count: 1;
+  }
+  .box-hearts .breaking .ghosted { animation-name: heart-empty-in; }
+  .box-hearts .breaking .whole { animation-name: heart-swell; transform-origin: 50% 60%; }
+  .box-hearts .breaking .crackline { stroke-dasharray: 30; animation-name: heart-crack; }
+  .box-hearts .breaking .l, .box-hearts .breaking .r { transform-origin: 50% 60%; animation-timing-function: cubic-bezier(0.4, 0, 1, 1); }
+  .box-hearts .breaking .l { clip-path: polygon(0 0, 50% 0, 42% 35%, 56% 55%, 46% 100%, 0 100%); animation-name: heart-fall-l; }
+  .box-hearts .breaking .r { clip-path: polygon(50% 0, 100% 0, 100% 100%, 46% 100%, 56% 55%, 42% 35%); animation-name: heart-fall-r; }
+  .wordbox > .box-hurt { animation-name: box-hurt; animation-timing-function: ease-out; }
+  .wordbox > .box-hurt ~ .box-hearts > .hrt { animation-name: heart-jolt; }
+  .box-hearts .minus-one { animation-name: minus-rise; animation-timing-function: ease-out; }
+  @keyframes heart-empty-in { 0%, 55% { opacity: 0; } 75%, 100% { opacity: 1; } }
+  @keyframes heart-swell {
+    0% { transform: scale(1); opacity: 1; } 18% { transform: scale(1.35) rotate(-6deg); } 26% { transform: scale(1.3) rotate(5deg); }
+    34% { transform: scale(1.32) rotate(0); opacity: 1; } 36%, 100% { opacity: 0; }
+  }
+  @keyframes heart-crack {
+    0%, 20% { stroke-dashoffset: 30; opacity: 1; transform: scale(1.32); } 34% { stroke-dashoffset: 0; opacity: 1; transform: scale(1.32); }
+    36%, 100% { opacity: 0; }
+  }
+  @keyframes heart-fall-l {
+    0%, 35% { opacity: 0; transform: scale(1.32); } 36% { opacity: 1; transform: scale(1.32); }
+    80%, 100% { opacity: 0; transform: translate(-9px, 34px) rotate(-40deg) scale(1); }
+  }
+  @keyframes heart-fall-r {
+    0%, 35% { opacity: 0; transform: scale(1.32); } 36% { opacity: 1; transform: scale(1.32); }
+    80%, 100% { opacity: 0; transform: translate(9px, 34px) rotate(40deg) scale(1); }
+  }
+  @keyframes box-hurt {
+    0%, 28% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--lives) 0%, transparent); }
+    40% { box-shadow: 0 0 20px 4px color-mix(in srgb, var(--lives) 45%, transparent), inset 0 0 0 4px color-mix(in srgb, var(--lives) 75%, var(--muted)); }
+    85%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--lives) 0%, transparent); }
+  }
+  @keyframes heart-jolt { 0%, 36% { transform: none; } 41% { transform: translateX(-3px); } 46% { transform: translateX(2px); } 51%, 100% { transform: none; } }
+  @keyframes minus-rise {
+    0%, 36% { opacity: 0; transform: translateY(10px); } 46% { opacity: 1; transform: none; }
+    80% { opacity: 1; transform: translateY(-8px); } 100% { opacity: 0; transform: translateY(-16px); }
+  }
+}
+
+/* Batch 11: the last heart in the text box beats gently. */
+@media (prefers-reduced-motion: no-preference) {
+  .wordbox.last-heart .box-hearts .hrt:not(.empty) { animation: last-beat 1.4s ease-in-out infinite; transform-origin: 50% 60%; }
+  @keyframes last-beat { 0%, 100% { transform: scale(1); } 12% { transform: scale(1.18); } 24% { transform: scale(1); } 36% { transform: scale(1.1); } 48% { transform: scale(1); } }
 }

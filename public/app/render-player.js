@@ -163,11 +163,16 @@ function turnLine(view) {
  * waiting and as a ghost it is calm, and its placeholder says what to do.
  * With the student's hearts (batch 11) they sit inside it on the left, and the last heart gives it its
  * own look with "Last heart!" just above.
- * @param {"my-turn" | "calm"} state @param {string} placeholder @param {{ html: string, n: number, lives: number } | null} [hearts]
+ * @param {"my-turn" | "calm"} state @param {string} placeholder @param {ReturnType<typeof boxHearts> | null} [hearts]
  */
 const wordBox = (state, placeholder, hearts = null) =>
   (hearts && hearts.lives === 1 ? `<div class="last-heart-label">Last heart!</div>` : "")
-  + (hearts ? `<div class="wordbox has-hearts${hearts.lives === 1 ? " last-heart" : ""}" style="--hearts:${hearts.n}">${hearts.html}` : `<div class="wordbox">`)
+  + (hearts
+    ? `<div class="wordbox has-hearts${hearts.lives === 1 ? " last-heart" : ""}" style="--hearts:${hearts.n}">`
+      // The box's red glow is its own layer, drawn anew each time as the hearts are (the box itself is kept).
+      + (hearts.breakMs === null ? "" : `<span class="box-hurt" data-swap style="--t:-${hearts.breakMs}ms"></span>`)
+      + hearts.html
+    : `<div class="wordbox">`)
   + `<div id="word-tiles" class="word-tiles" aria-hidden="true"></div>`
   + `<input id="word" class="word ${state}" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="40" placeholder="${placeholder}" aria-label="Your word"></div>`;
 
@@ -218,16 +223,34 @@ const heartSvg = (cls) => `<svg class="${cls}" viewBox="0 0 24 22" aria-hidden="
 /** A whole number from 0 to 10, from anything a view or the page might hold. @param {unknown} n */
 const count = (n) => (typeof n === "number" && Number.isFinite(n) ? Math.max(0, Math.min(Math.floor(n), 10)) : 0);
 
+/** How long the own heart breaks in the box (motion.js HEART_BOX_MS). */
+const HEART_BOX_MS = 1500;
+
 /**
- * The student's hearts for the text box: `lives` filled, then empty outlines up to `max`.
- * @param {unknown} lives @param {unknown} max
- * @returns {{ html: string, n: number, lives: number }}
+ * The heart breaking (batch 11): the empty outline left behind, the whole heart swelling with a crack
+ * drawn down it, and two halves that fall. CSS runs it from --t, the elapsed time as a negative delay.
+ * @param {number} ms
  */
-export function boxHearts(lives, max) {
+const breakingHeart = (ms) => `<span class="breaking" style="--t:-${ms}ms">`
+  + `<svg class="ghosted" viewBox="0 0 24 22" aria-hidden="true"><path d="${HEART_PATH}"/></svg>`
+  + `<svg class="whole" viewBox="0 0 24 22" aria-hidden="true"><path d="${HEART_PATH}"/></svg>`
+  + `<svg class="whole" viewBox="0 0 24 22" aria-hidden="true"><path class="crackline" d="M12 4.2 10.6 8.6 13.2 12.2 11.4 17.6"/></svg>`
+  + `<svg class="l" viewBox="0 0 24 22" aria-hidden="true"><path d="${HEART_PATH}"/></svg>`
+  + `<svg class="r" viewBox="0 0 24 22" aria-hidden="true"><path d="${HEART_PATH}"/></svg></span>`;
+
+/**
+ * The student's hearts for the text box: `lives` filled, then empty outlines up to `max`. While the
+ * own heart breaks (`breakMs`, from motion.ownHeart()), the heart just after the filled ones breaks.
+ * @param {unknown} lives @param {unknown} max @param {unknown} [breakMs]
+ * @returns {{ html: string, n: number, lives: number, breakMs: number | null }}
+ */
+export function boxHearts(lives, max, breakMs) {
   const have = count(lives);
-  const n = Math.max(have, count(max));
-  const icons = Array.from({ length: n }, (_, i) => heartSvg(i < have ? "hrt" : "hrt empty")).join("");
-  return { html: `<span class="box-hearts" aria-label="${have} of ${n} lives">${icons}</span>`, n, lives: have };
+  const b = typeof breakMs === "number" && Number.isFinite(breakMs) && breakMs >= 0 && breakMs < HEART_BOX_MS && have < 10 ? Math.floor(breakMs) : null;
+  const n = Math.max(have + (b === null ? 0 : 1), count(max));
+  const icons = Array.from({ length: n }, (_, i) => (i < have ? heartSvg("hrt") : i === have && b !== null ? breakingHeart(b) : heartSvg("hrt empty"))).join("");
+  const minus = b === null ? "" : `<span class="minus-one" style="--t:-${b}ms;--at:${have}">−1</span>`;
+  return { html: `<span class="box-hearts" data-swap aria-label="${have} of ${n} lives">${icons}${minus}</span>`, n, lives: have, breakMs: b };
 }
 
 /**
@@ -287,13 +310,13 @@ function screen(view, ui) {
     // data-turn-start marks the start of a turn; the pulse itself runs in CSS as main.turn-on appears.
     return `<main class="turn-on" data-turn-start>${paused}${corner(me)}${arena(view, ui)}`
       + `<div class="status"><div class="yourturn">YOUR TURN!</div></div>`
-      + `${wordBox("my-turn", "type a word...", boxHearts(me.lives, ui.maxLives))}${resultLine(ui.lastResult, prompt, ui.escHint === true)}${letters}</main>`;
+      + `${wordBox("my-turn", "type a word...", boxHearts(me.lives, ui.maxLives, ui.heartBreak))}${resultLine(ui.lastResult, prompt, ui.escHint === true)}${letters}</main>`;
   }
   const hint = me.canAnswerSilently ? "You can answer silently for points" : "Wait for your turn";
   const placeholder = me.canAnswerSilently ? "Answer silently..." : "Wait for your turn";
   return `<main class="waiting">${paused}${corner(me)}${arena(view, ui)}`
     + `<div class="status">${turnLine(view)}<p class="hint">${hint}</p></div>`
-    + `${wordBox("calm", placeholder, boxHearts(me.lives, ui.maxLives))}${resultLine(ui.lastResult, prompt)}${letters}</main>`;
+    + `${wordBox("calm", placeholder, boxHearts(me.lives, ui.maxLives, ui.heartBreak))}${resultLine(ui.lastResult, prompt)}${letters}</main>`;
 }
 
 /**

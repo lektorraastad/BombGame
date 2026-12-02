@@ -14,6 +14,8 @@ export const WORD_MS = 650;
 export const REFUSED_MS = 450;
 /** How long a lost heart takes to swell, crack and fall away. */
 export const HEART_MS = 900;
+/** How long the laptop's own lost heart takes to break in its text box (batch 11). */
+export const HEART_BOX_MS = 1500;
 /** How long the winner's moment lasts on the results screen. */
 export const WIN_MS = 1500;
 /** How long the circle stays up after the last explosion before the results show. */
@@ -69,6 +71,8 @@ export function createMotion(now) {
   let refusedAt = -Infinity;
   /** @type {Map<string, number>} */
   const heartAt = new Map();
+  /** When this laptop's own heart was lost (its text box breaks it), or -Infinity. */
+  let ownHeartAt = -Infinity;
   /** @type {string[]} */
   let winPids = [];
   let winAt = -Infinity;
@@ -188,6 +192,7 @@ export function createMotion(now) {
           refusedAt = t;
         } else if (m.kind === "hearts") {
           for (const pid of pidList(m.pids)) heartAt.set(pid, t);
+          if (typeof v?.me?.id === "string" && pidList(m.pids).includes(v.me.id)) ownHeartAt = t;
         } else if ((m.kind === "silent" || m.kind === "ghost") && typeof m.pid === "string" && m.pid !== "" && v?.phase === "playing") {
           // One spark per answer, but a seat sparks at most once per SPARK_GAP_MS. The moment never carries the word.
           const last = sparkAt.get(m.pid);
@@ -240,6 +245,12 @@ export function createMotion(now) {
       const out = new Map();
       for (const [pid, at] of heartAt) if (t - at < HEART_MS) out.set(pid, t - at);
       return out;
+    },
+
+    /** This laptop's own heart breaking in its text box: ms since it was lost, for HEART_BOX_MS; null otherwise. */
+    ownHeart() {
+      const e = now() - ownHeartAt;
+      return e >= 0 && e < HEART_BOX_MS ? e : null;
     },
 
     /** Each seat still sparking: player id to its elapsed ms and whether it is a ghost's, each for SPARK_MS. */
@@ -331,7 +342,8 @@ export function createMotion(now) {
       }
       // Sparks never keep the page busy: one starts on the redraw that follows its view and CSS ends it
       // (forwards, invisible). sparks() forgets a finished one.
-      return popping || cracking || swinging() || exploding() || holding() || showingWord() || showingRefused()
+      const ownBreaking = now() - ownHeartAt < HEART_BOX_MS;
+      return popping || cracking || ownBreaking || swinging() || exploding() || holding() || showingWord() || showingRefused()
         || (hasExamples && showingExamples());
     },
   };

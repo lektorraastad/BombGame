@@ -306,9 +306,9 @@ function replaceAround(root, html, oldBox) {
   const style = newWrap.getAttribute("style");
   if (style === null) oldWrap.removeAttribute("style");
   else oldWrap.setAttribute("style", style);
-  oldWrap.querySelector(":scope > .box-hearts")?.remove();
-  const hearts = newWrap.querySelector(":scope > .box-hearts");
-  if (hearts) oldWrap.prepend(hearts);
+  // Its hearts and the red glow (marked data-swap) are drawn anew each time, so their moments run on.
+  for (const n of oldWrap.querySelectorAll(":scope > [data-swap]")) n.remove();
+  oldWrap.prepend(...newWrap.querySelectorAll(":scope > [data-swap]"));
   // Outside <main> (the banner, the top bar): replaced.
   for (const n of [...root.childNodes]) if (n !== oldMain) n.remove();
   const outside = [...tpl.content.childNodes];
@@ -349,7 +349,7 @@ function draw(again = true) {
   const pick = currentPick();
   const bomb = motion.bombState(countdownMs, shown.phase === "playing" && !shown.paused);
   const html = renderPlayer(shown, {
-    countdownMs, lastResult, escHint, status, bomb, ringAspect, maxLives: maxLivesOf(shown),
+    countdownMs, lastResult, escHint, status, bomb, ringAspect, maxLives: maxLivesOf(shown), heartBreak: motion.ownHeart(),
     word: motion.word(), refused: motion.refused(), hearts: motion.hearts(), sparks: motion.sparks(), win: motion.win(), finale: motion.finale(),
     examples: motion.examplesShown(shown) ? shown.examples : null,
     examplesPrompt: motion.examplesShown(shown) ? shown.examplesPrompt ?? null : null,

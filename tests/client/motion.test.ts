@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   createMotion, POP_MS, WORD_MS, REFUSED_MS, HEART_MS, WIN_MS, RESULTS_HOLD_MS, EXAMPLES_MS, TENSION_FULL_MS,
-  SPARK_MS, SPARK_GAP_MS,
+  SPARK_MS, SPARK_GAP_MS, HEART_BOX_MS,
 } from "../../public/app/motion.js";
 import { seatPosition, seatedPlayers, arrowAngle, screenAngle } from "../../public/app/circle-geometry.js";
 import { ARROW_SWING_MS, EXPLOSION_MS } from "../../public/app/bomb.js";
@@ -640,4 +640,29 @@ test("finale() is null after a reload", () => {
   m.view({ ...classicView(null), phase: "results", results: { winners: ["a"] }, moments: [{ kind: "win", pids: ["a"] }] });
   assert.equal(m.finale(), null);
   assert.equal(m.busy(), false);
+});
+
+test("batch 11: the laptop's own heart breaks in its text box for HEART_BOX_MS, and keeps the page busy", () => {
+  const { clock, m } = tracker();
+  const mine = (over: Record<string, unknown> = {}) => classicView("b", { me: { id: "a" }, ...over });
+  m.view(mine());
+  assert.equal(HEART_BOX_MS, 1500);
+  assert.equal(m.ownHeart(), null);
+  clock.t += 100;
+  m.view(mine({ moments: [{ kind: "hearts", pids: ["c"] }] }));
+  assert.equal(m.ownHeart(), null, "someone else's heart");
+  m.view(mine({ moments: [{ kind: "hearts", pids: ["a", "c"] }] }));
+  assert.equal(m.ownHeart(), 0);
+  clock.t += HEART_MS + 100;
+  assert.equal(m.ownHeart(), HEART_MS + 100);
+  assert.equal(m.busy(), true, "still breaking after the seats' crack ends");
+  clock.t = clock.t - (HEART_MS + 100) + HEART_BOX_MS;
+  assert.equal(m.ownHeart(), null);
+  assert.equal(m.busy(), false);
+});
+
+test("batch 11: the own heart never breaks from the first view after a load", () => {
+  const { m } = tracker();
+  m.view(classicView("b", { me: { id: "a" }, moments: [{ kind: "hearts", pids: ["a"] }] }));
+  assert.equal(m.ownHeart(), null);
 });
