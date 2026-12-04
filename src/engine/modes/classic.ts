@@ -1,11 +1,21 @@
 import type { GameMode, ModeContext } from "./mode.ts";
 import type { PlayerId } from "../room.ts";
+import type { SettingDecl } from "../types.ts";
 
-type ClassicState = { seats: PlayerId[]; current: PlayerId; lastWord: { pid: PlayerId; word: string } | null };
+/** `queue` (the rest of this lap) and `done` (had the bomb this lap) are used by the random order only, and never shown in `view()`. */
+type Order = "circle" | "random";
+
+type TurnState = {
+  seats: PlayerId[];
+  current: PlayerId;
+  lastWord: { pid: PlayerId; word: string } | null;
+  queue: PlayerId[];
+  done: PlayerId[];
+};
 
 const num = (ctx: ModeContext, key: string): number => Number(ctx.settings[key]);
 const visible = (ctx: ModeContext): boolean => ctx.settings.timerStyle === "visible";
-const st = (ctx: ModeContext): ClassicState => ctx.state as unknown as ClassicState;
+const st = (ctx: ModeContext): TurnState => ctx.state as unknown as TurnState;
 
 /** A fresh fuse for a new turn: random and hidden, or the fixed visible turn time. */
 function armFresh(ctx: ModeContext): void {
@@ -18,16 +28,69 @@ function armFresh(ctx: ModeContext): void {
   ctx.armBomb((lo + ctx.random() * (hi - lo)) * 1000, false);
 }
 
-/** The next seat after `from` whose player is still alive in the room. */
+/** The next seat after `from` whose player is still alive in the room (the circle order). */
 function nextAlive(ctx: ModeContext, from: PlayerId): PlayerId | undefined {
   const { seats } = st(ctx);
   const start = seats.indexOf(from);
   for (let step = 1; step <= seats.length; step++) {
     const pid = seats[(start + step + seats.length) % seats.length];
-    const pl = ctx.player(pid);
-    if (pl && pl.role === "player" && pl.alive) return pid;
+    if (isAlive(ctx, pid)) return pid;
   }
   return undefined;
+}
+
+function isAlive(ctx: ModeContext, pid: PlayerId): boolean {
+  const pl = ctx.player(pid);
+  return !!pl && pl.role === "player" && pl.alive;
+}
+
+/** Fisher-Yates, using the room's random. */
+function shuffle(ctx: ModeContext, list: PlayerId[]): PlayerId[] {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(ctx.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+/** Starts a lap: everyone alive in a fresh order, and nobody gets the bomb twice in a row across laps. */
+function newLap(ctx: ModeContext, last: PlayerId, done: PlayerId[]): void {
+  const s = st(ctx);
+  s.done = done;
+  s.queue = shuffle(ctx, ctx.alive().map((p) => p.id));
+  if (s.queue.length > 1 && s.queue[0] === last) {
+    const j = 1 + Math.floor(ctx.random() * (s.queue.length - 1));
+    [s.queue[0], s.queue[j]] = [s.queue[j], s.queue[0]];
+  }
+}
+
+/** Random order: the student who gets the bomb after this one. No side effects. */
+function upcoming(ctx: ModeContext): PlayerId | undefined {
+  return st(ctx).queue.find((pid) => isAlive(ctx, pid));
+}
+
+/** Moves the bomb to the next student by the mode's order rule. Does not deal a prompt or arm the fuse. */
+function advance(ctx: ModeContext, from: PlayerId, order: Order): PlayerId | undefined {
+  const s = st(ctx);
+  if (order === "circle") {
+    const next = nextAlive(ctx, from);
+    if (next) s.current = next;
+    return next;
+  }
+  s.queue = s.queue.filter((pid) => isAlive(ctx, pid));
+  // Someone back from ghost joins the running lap at a random place.
+  for (const p of ctx.alive()) {
+    if (p.id === from || s.queue.includes(p.id) || s.done.includes(p.id)) continue;
+    s.queue.splice(Math.floor(ctx.random() * (s.queue.length + 1)), 0, p.id);
+  }
+  if (s.queue.length === 0) newLap(ctx, from, []);
+  const next = s.queue.shift();
+  if (next === undefined) return undefined;
+  s.current = next;
+  s.done.push(next);
+  if (s.queue.length === 0) newLap(ctx, next, [next]);
+  return next;
 }
 
 /** Ends the game if at most one player is left. Returns true when it did. */
@@ -38,72 +101,100 @@ function endIfDone(ctx: ModeContext): boolean {
   return true;
 }
 
-/** Deals a new prompt to the next alive seat after `from` with a fresh fuse. */
-function passTo(ctx: ModeContext, from: PlayerId): void {
-  const next = nextAlive(ctx, from);
-  if (!next) return;
-  st(ctx).current = next;
+/** The only place the bomb moves after a lost life or a leaver: next student, new prompt, fresh fuse. */
+function passTo(ctx: ModeContext, from: PlayerId, order: Order): void {
+  if (advance(ctx, from, order) === undefined) return;
   ctx.newPrompt();
   armFresh(ctx);
 }
 
-export const classicMode: GameMode = {
+const TURN_SETTINGS: SettingDecl[] = [
+  { key: "timerStyle", label: "Timer", help: "Hidden random fuse, or a visible countdown for each turn.", kind: "choice",
+    default: "hidden", options: [{ value: "hidden", label: "Hidden fuse" }, { value: "visible", label: "Visible countdown" }] },
+  { key: "fuseMin", label: "Shortest fuse", help: "Hidden fuse: the shortest it can be.", kind: "number", default: 10, min: 3, max: 60, step: 1, unit: "s" },
+  { key: "fuseMax", label: "Longest fuse", help: "Hidden fuse: the longest it can be.", kind: "number", default: 30, min: 5, max: 90, step: 1, unit: "s" },
+  { key: "minTurn", label: "Minimum turn time", help: "Hidden fuse: a valid word tops the fuse up to at least this.", kind: "number", default: 8, min: 2, max: 15, step: 1, unit: "s" },
+  { key: "turnTime", label: "Turn time", help: "Visible countdown: seconds for each turn.", kind: "number", default: 12, min: 5, max: 60, step: 1, unit: "s" },
+  { key: "silentAnswers", label: "Silent answers", help: "Waiting players can answer privately for points.", kind: "boolean", default: true },
+];
+
+const HEADS_UP: SettingDecl = {
+  key: "headsUp", label: "You're next!", kind: "boolean", default: false,
+  help: "Random: the next student's own laptop shows \"You're next!\" one turn early. Never on the projector.",
+};
+
+/** One bomb passed from student to student. The order is the circle (Classic) or a shuffled lap (Random). */
+export function makeTurnMode(o: { id: string; name: string; description: string; order: Order; extraSettings?: SettingDecl[] }): GameMode {
+  const { order } = o;
+  return {
+    id: o.id,
+    name: o.name,
+    description: o.description,
+    usedScope: "room",
+    settings: [...TURN_SETTINGS, ...(o.extraSettings ?? [])],
+    start(ctx) {
+      const seats = ctx.alive().map((p) => p.id);
+      const s = st(ctx);
+      s.seats = seats;
+      s.lastWord = null;
+      s.current = seats[Math.floor(ctx.random() * seats.length)];
+      s.queue = [];
+      s.done = [];
+      if (order === "random") {
+        s.done = [s.current];
+        s.queue = shuffle(ctx, seats.filter((id) => id !== s.current));
+      }
+      ctx.newPrompt();
+      armFresh(ctx);
+    },
+    onWord(ctx, pid, word) {
+      ctx.acceptWord(pid, word);
+      st(ctx).lastWord = { pid, word };
+      if (advance(ctx, pid, order) === undefined) return;
+      ctx.newPrompt();
+      if (visible(ctx)) ctx.armBomb(num(ctx, "turnTime") * 1000, true);
+      else {
+        const minTurn = num(ctx, "minTurn") * 1000;
+        if (ctx.bombRemaining() < minTurn) ctx.armBomb(minTurn, false);
+      }
+    },
+    onExplode(ctx) {
+      const from = st(ctx).current;
+      const prompt = ctx.prompt();
+      if (prompt) ctx.explodedPrompt(prompt);
+      ctx.loseLife(from);
+      if (endIfDone(ctx)) return;
+      passTo(ctx, from, order);
+    },
+    onPlayerGone(ctx, pid) {
+      if (endIfDone(ctx)) return;
+      if (pid === st(ctx).current) passTo(ctx, pid, order);
+    },
+    onSkip(ctx) {
+      ctx.newPrompt();
+      armFresh(ctx);
+    },
+    isOn: (ctx, pid) => st(ctx).current === pid,
+    view(ctx) {
+      const s = st(ctx);
+      const v: Record<string, unknown> = { seats: [...s.seats], current: s.current, timerStyle: ctx.settings.timerStyle, lastWord: s.lastWord ? { ...s.lastWord } : null };
+      if (visible(ctx)) v.bombEndsAt = ctx.now() + ctx.bombRemaining();
+      return v;
+    },
+  };
+}
+
+export const classicMode = makeTurnMode({
   id: "classic",
   name: "Classic",
   description: "One bomb, passed around. Answer the prompt before it blows.",
-  usedScope: "room",
-  settings: [
-    { key: "timerStyle", label: "Timer", help: "Hidden random fuse, or a visible countdown for each turn.", kind: "choice",
-      default: "hidden", options: [{ value: "hidden", label: "Hidden fuse" }, { value: "visible", label: "Visible countdown" }] },
-    { key: "fuseMin", label: "Shortest fuse", help: "Hidden fuse: the shortest it can be.", kind: "number", default: 10, min: 3, max: 60, step: 1, unit: "s" },
-    { key: "fuseMax", label: "Longest fuse", help: "Hidden fuse: the longest it can be.", kind: "number", default: 30, min: 5, max: 90, step: 1, unit: "s" },
-    { key: "minTurn", label: "Minimum turn time", help: "Hidden fuse: a valid word tops the fuse up to at least this.", kind: "number", default: 8, min: 2, max: 15, step: 1, unit: "s" },
-    { key: "turnTime", label: "Turn time", help: "Visible countdown: seconds for each turn.", kind: "number", default: 12, min: 5, max: 60, step: 1, unit: "s" },
-    { key: "silentAnswers", label: "Silent answers", help: "Waiting players can answer privately for points.", kind: "boolean", default: true },
-  ],
-  start(ctx) {
-    const seats = ctx.alive().map((p) => p.id);
-    const s = st(ctx);
-    s.seats = seats;
-    s.lastWord = null;
-    s.current = seats[Math.floor(ctx.random() * seats.length)];
-    ctx.newPrompt();
-    armFresh(ctx);
-  },
-  onWord(ctx, pid, word) {
-    ctx.acceptWord(pid, word);
-    st(ctx).lastWord = { pid, word };
-    const next = nextAlive(ctx, pid);
-    if (!next) return;
-    st(ctx).current = next;
-    ctx.newPrompt();
-    if (visible(ctx)) ctx.armBomb(num(ctx, "turnTime") * 1000, true);
-    else {
-      const minTurn = num(ctx, "minTurn") * 1000;
-      if (ctx.bombRemaining() < minTurn) ctx.armBomb(minTurn, false);
-    }
-  },
-  onExplode(ctx) {
-    const from = st(ctx).current;
-    const prompt = ctx.prompt();
-    if (prompt) ctx.explodedPrompt(prompt);
-    ctx.loseLife(from);
-    if (endIfDone(ctx)) return;
-    passTo(ctx, from);
-  },
-  onPlayerGone(ctx, pid) {
-    if (endIfDone(ctx)) return;
-    if (pid === st(ctx).current) passTo(ctx, pid);
-  },
-  onSkip(ctx) {
-    ctx.newPrompt();
-    armFresh(ctx);
-  },
-  isOn: (ctx, pid) => st(ctx).current === pid,
-  view(ctx) {
-    const s = st(ctx);
-    const v: Record<string, unknown> = { seats: [...s.seats], current: s.current, timerStyle: ctx.settings.timerStyle, lastWord: s.lastWord ? { ...s.lastWord } : null };
-    if (visible(ctx)) v.bombEndsAt = ctx.now() + ctx.bombRemaining();
-    return v;
-  },
-};
+  order: "circle",
+});
+
+export const randomMode = makeTurnMode({
+  id: "random",
+  name: "Random",
+  description: "One bomb, passed in a surprise order. Everyone has it once per lap.",
+  order: "random",
+  extraSettings: [HEADS_UP],
+});

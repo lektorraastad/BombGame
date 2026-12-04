@@ -5,7 +5,7 @@ import type { PlayerId } from "../../src/engine/room.ts";
 import { MODES, ACTIVITIES, settingsFor, createRoom } from "../../src/engine/registry.ts";
 import { projectorView, playerView, controlView } from "../../src/engine/views.ts";
 import { CORE_SETTINGS } from "../../src/engine/settings.ts";
-import { classicMode } from "../../src/engine/modes/classic.ts";
+import { classicMode, randomMode } from "../../src/engine/modes/classic.ts";
 import { everyoneMode } from "../../src/engine/modes/everyone.ts";
 import { ghostActivity } from "../../src/engine/knockout/ghost.ts";
 import { noopActivity } from "../../src/engine/knockout/activity.ts";
@@ -41,7 +41,7 @@ const avatarOf = (room: Room, id: PlayerId) => room.players().find((x) => x.id =
 const others = (room: Room, ids: PlayerId[]) => ids.filter((id) => id !== current(room));
 
 test("registry lists the modes and activities", () => {
-  assert.deepEqual(MODES, [classicMode, everyoneMode]);
+  assert.deepEqual(MODES, [classicMode, randomMode, everyoneMode]);
   assert.deepEqual(ACTIVITIES, [ghostActivity, noopActivity]);
 });
 
@@ -159,7 +159,7 @@ test("settingsFor includes mode and activity settings with registry options", ()
   const mode = decls.find((d) => d.key === "mode")!;
   const knockout = decls.find((d) => d.key === "knockout")!;
   assert.ok(mode.kind === "choice" && knockout.kind === "choice");
-  assert.deepEqual(mode.options, [{ value: "classic", label: "Classic" }, { value: "everyone", label: "Everyone at once" }]);
+  assert.deepEqual(mode.options, [{ value: "classic", label: "Classic" }, { value: "random", label: "Random" }, { value: "everyone", label: "Everyone at once" }]);
   assert.deepEqual(knockout.options, [{ value: "ghost", label: "Play as a ghost" }, { value: "none", label: "Just watch" }]);
   assert.deepEqual(
     decls.filter((d) => d.key !== "mode" && d.key !== "knockout").slice(0, CORE_SETTINGS.length - 2).map((d) => d.key),
