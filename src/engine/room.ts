@@ -847,6 +847,9 @@ export class Room {
       return;
     }
     g.knockMoment++;
+    // A skip is not an explosion: the last explosion's example words must not come back with it.
+    this.examples = [];
+    this.examplesPrompt = null;
     g.mode.onAway(g.ctx, away.pid);
     this.changed();
   }
