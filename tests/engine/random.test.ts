@@ -192,9 +192,9 @@ test("done holds each student at most once", async () => {
 
 test("the view never carries the queue", () => {
   const hidden = setup(4, { timerStyle: "hidden" });
-  assert.deepEqual(Object.keys(room_view(hidden.room)).sort(), ["current", "lastWord", "seats", "timerStyle"]);
+  assert.deepEqual(Object.keys(room_view(hidden.room)).sort(), ["current", "lastWord", "seats", "skipped", "timerStyle"]);
   const visibleRoom = setup(4, { timerStyle: "visible" });
-  assert.deepEqual(Object.keys(room_view(visibleRoom.room)).sort(), ["bombEndsAt", "current", "lastWord", "seats", "timerStyle"]);
+  assert.deepEqual(Object.keys(room_view(visibleRoom.room)).sort(), ["bombEndsAt", "current", "lastWord", "seats", "skipped", "timerStyle"]);
   for (const k of ["queue", "done", "next"]) assert.equal(k in room_view(hidden.room), false);
 });
 

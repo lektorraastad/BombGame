@@ -11,6 +11,8 @@ type TurnState = {
   lastWord: { pid: PlayerId; word: string } | null;
   queue: PlayerId[];
   done: PlayerId[];
+  /** The last student skipped for being offline, and how many skips this game. */
+  skipped: { pid: PlayerId; n: number } | null;
 };
 
 const num = (ctx: ModeContext, key: string): number => Number(ctx.settings[key]);
@@ -139,6 +141,7 @@ export function makeTurnMode(o: { id: string; name: string; description: string;
       const s = st(ctx);
       s.seats = seats;
       s.lastWord = null;
+      s.skipped = null;
       s.current = seats[Math.floor(ctx.random() * seats.length)];
       s.queue = [];
       s.done = [];
@@ -173,6 +176,14 @@ export function makeTurnMode(o: { id: string; name: string; description: string;
       if (order === "random" && pid !== st(ctx).current && upcoming(ctx) === undefined) newLap(ctx, st(ctx).current);
       if (pid === st(ctx).current) passTo(ctx, pid, order);
     },
+    onAway(ctx, pid) {
+      const s = st(ctx);
+      if (s.current !== pid) return;
+      ctx.loseLife(pid);
+      s.skipped = { pid, n: (s.skipped?.n ?? 0) + 1 };
+      if (endIfDone(ctx)) return;
+      passTo(ctx, pid, order);
+    },
     onSkip(ctx) {
       ctx.newPrompt();
       armFresh(ctx);
@@ -181,7 +192,8 @@ export function makeTurnMode(o: { id: string; name: string; description: string;
     nextUp: (ctx) => (order === "random" ? upcoming(ctx) : nextAlive(ctx, st(ctx).current)),
     view(ctx) {
       const s = st(ctx);
-      const v: Record<string, unknown> = { seats: [...s.seats], current: s.current, timerStyle: ctx.settings.timerStyle, lastWord: s.lastWord ? { ...s.lastWord } : null };
+      const v: Record<string, unknown> = { seats: [...s.seats], current: s.current, timerStyle: ctx.settings.timerStyle, lastWord: s.lastWord ? { ...s.lastWord } : null,
+        skipped: s.skipped ? { ...s.skipped } : null };
       if (visible(ctx)) v.bombEndsAt = ctx.now() + ctx.bombRemaining();
       return v;
     },

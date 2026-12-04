@@ -50,6 +50,8 @@ export type StartResult =
 export type { SubmitResult };
 
 type Bomb = { handle: unknown; endsAt: number; visible: boolean };
+/** The wait before an offline student on turn is skipped. */
+type Away = { g: Game; pid: PlayerId; handle: unknown; endsAt: number };
 /** A player's latest accepted real-turn word and the prompt it answered. */
 export type LastWord = { word: string; prompt: { text: string; type: PromptType } };
 
@@ -90,6 +92,8 @@ export const MAX_PLAYERS = 32;
 export const WORDS_STEP_MS = 11_500;
 /** The same wait when the game has places (the finale): time for the 1 to 3 walk and the cards. */
 export const FINALE_WORDS_STEP_MS = 21_500;
+/** How long the student on turn may be offline before the room skips them (for a heart). */
+export const AWAY_MS = 5000;
 const NAME_MIN = 2;
 const NAME_MAX = 16;
 const MIN_PLAYERS = 2;
@@ -143,6 +147,10 @@ export class Room {
   private readonly rarity: Rarity;
   private game: Game | null = null;
   private stepTimer: unknown = null;
+  /** The running offline wait, if any. */
+  private away: Away | null = null;
+  /** While paused: the student whose wait was running and how much of it was left. */
+  private awayPaused: { pid: PlayerId; remaining: number } | null = null;
 
   constructor(opts: {
     code: string;
@@ -299,6 +307,7 @@ export class Room {
     }
     this.clearBomb();
     this.clearStep();
+    this.clearAway();
     this.resultsStep = "awards";
     this.winners = [];
     this.acceptedWords = [];
@@ -372,6 +381,7 @@ export class Room {
     if (this.phase !== "results") return;
     this.clearBomb();
     this.clearStep();
+    this.clearAway();
     this.resultsStep = "awards";
     // Neutral lobby: nobody shows last game's lives, score or knocked-out state; start() sets the real values.
     for (const p of this.list) {
@@ -712,6 +722,7 @@ export class Room {
   private finish(winners: PlayerId[]): void {
     if (!this.running()) return;
     this.clearBomb();
+    this.clearAway();
     if (this.game) {
       this.game.typing.clear();
       this.revealWords(this.game);
@@ -740,6 +751,7 @@ export class Room {
   close(): void {
     this.clearStep();
     this.clearBomb();
+    this.clearAway();
   }
 
   private clearStep(): void {
@@ -785,7 +797,68 @@ export class Room {
     return { ok: true, nickname: candidate };
   }
 
+  /**
+   * The student the offline wait is for: alive, on turn and offline, while at least one alive
+   * student is still connected (a Wi-Fi cut for everyone skips nobody). Undefined if none.
+   */
+  private awayTarget(g: Game): PlayerId | undefined {
+    const alive = g.ctx.alive();
+    if (!alive.some((p) => p.connected)) return undefined;
+    return alive.find((p) => !p.connected && g.mode.isOn(g.ctx, p.id))?.id;
+  }
+
+  /** Starts, keeps, pauses or stops the offline wait to match the room now. Safe to call at any time. */
+  private checkAway(): void {
+    const g = this.game;
+    if (!g || !this.running() || !g.mode.onAway) {
+      this.clearAway();
+      return;
+    }
+    const target = this.awayTarget(g);
+    if (target === undefined) {
+      this.clearAway();
+      return;
+    }
+    if (this.phase === "paused") {
+      const a = this.away;
+      if (a) {
+        this.deps.clearTimeout(a.handle);
+        this.away = null;
+        if (a.pid === target) this.awayPaused = { pid: target, remaining: Math.max(0, a.endsAt - this.deps.now()) };
+      }
+      if (this.awayPaused && this.awayPaused.pid !== target) this.awayPaused = null;
+      return;
+    }
+    if (this.away && this.away.g === g && this.away.pid === target) return;
+    const ms = this.awayPaused?.pid === target ? this.awayPaused.remaining : AWAY_MS;
+    this.clearAway();
+    const away: Away = { g, pid: target, handle: undefined, endsAt: this.deps.now() + ms };
+    this.away = away;
+    away.handle = this.deps.setTimeout(() => this.awayFired(away), ms);
+  }
+
+  /** The wait ran out: if it is still this game's wait for the same student, skip them for a heart. */
+  private awayFired(away: Away): void {
+    if (this.away !== away) return;
+    this.away = null;
+    const g = away.g;
+    if (this.game !== g || this.phase !== "playing" || !g.mode.onAway || this.awayTarget(g) !== away.pid) {
+      this.checkAway();
+      return;
+    }
+    g.knockMoment++;
+    g.mode.onAway(g.ctx, away.pid);
+    this.changed();
+  }
+
+  private clearAway(): void {
+    if (this.away) this.deps.clearTimeout(this.away.handle);
+    this.away = null;
+    this.awayPaused = null;
+  }
+
   private changed(): void {
+    this.checkAway();
     this.onChange?.();
   }
 }
