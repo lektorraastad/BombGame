@@ -55,9 +55,9 @@ function shuffle(ctx: ModeContext, list: PlayerId[]): PlayerId[] {
 }
 
 /** Starts a lap: everyone alive in a fresh order, and nobody gets the bomb twice in a row across laps. */
-function newLap(ctx: ModeContext, last: PlayerId, done: PlayerId[]): void {
+function newLap(ctx: ModeContext, last: PlayerId): void {
   const s = st(ctx);
-  s.done = done;
+  s.done = [];
   s.queue = shuffle(ctx, ctx.alive().map((p) => p.id));
   if (s.queue.length > 1 && s.queue[0] === last) {
     const j = 1 + Math.floor(ctx.random() * (s.queue.length - 1));
@@ -82,14 +82,16 @@ function advance(ctx: ModeContext, from: PlayerId, order: Order): PlayerId | und
   // Someone back from ghost joins the running lap at a random place.
   for (const p of ctx.alive()) {
     if (p.id === from || s.queue.includes(p.id) || s.done.includes(p.id)) continue;
-    s.queue.splice(Math.floor(ctx.random() * (s.queue.length + 1)), 0, p.id);
+    // Never ahead of the announced next student.
+    const at = s.queue.length === 0 ? 0 : 1 + Math.floor(ctx.random() * s.queue.length);
+    s.queue.splice(at, 0, p.id);
   }
-  if (s.queue.length === 0) newLap(ctx, from, []);
+  if (s.queue.length === 0) newLap(ctx, from);
   const next = s.queue.shift();
   if (next === undefined) return undefined;
   s.current = next;
   s.done.push(next);
-  if (s.queue.length === 0) newLap(ctx, next, [next]);
+  if (s.queue.length === 0) newLap(ctx, next);
   return next;
 }
 
@@ -168,6 +170,7 @@ export function makeTurnMode(o: { id: string; name: string; description: string;
     },
     onPlayerGone(ctx, pid) {
       if (endIfDone(ctx)) return;
+      if (order === "random" && pid !== st(ctx).current && upcoming(ctx) === undefined) newLap(ctx, st(ctx).current);
       if (pid === st(ctx).current) passTo(ctx, pid, order);
     },
     onSkip(ctx) {

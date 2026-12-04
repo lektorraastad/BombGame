@@ -127,23 +127,67 @@ test("a knocked-out student is left out of the rest of the lap", async () => {
   assert.ok(seen.every((id) => ids.includes(id)));
 });
 
-test("a student back from ghost joins the running lap", async () => {
-  const { room, ids } = setup(4, { startLives: 1, knockout: "ghost" }, 7);
-  const out = cur(room);
-  await advance(room);
-  assert.equal(p(room, out).alive, false);
-  room.context().revive(out, 1);
-  // The rest of the running lap (at most 4 turns, with the revived student in it), then one full lap of 4.
-  const turns: PlayerId[] = [];
-  for (let i = 0; i < 8; i++) {
-    turns.push(cur(room));
-    assert.deepEqual(room.submit(cur(room), WORDS[i]), { ok: true, kind: "turn" });
+type Lap = { queue: PlayerId[]; done: PlayerId[] };
+const lap = (room: Room) => room.context().state as unknown as Lap;
+
+test("a student back from ghost joins the running lap, never ahead of the next student", () => {
+  for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    const { room, ids } = setup(5, { startLives: 1, knockout: "ghost", timerStyle: "visible" }, seed);
+    const out = lap(room).queue[0];
+    room.context().loseLife(out); // test-only: knocked out while queued; the next pass drops them from the lap
+    assert.equal(p(room, out).alive, false);
+    let words = 0;
+    assert.deepEqual(room.submit(cur(room), WORDS[words++]), { ok: true, kind: "turn" });
+    assert.equal(lap(room).queue.includes(out), false);
+    assert.equal(lap(room).done.includes(out), false);
+    const holder = cur(room);
+    const nextBefore = lap(room).queue[0];
+    room.context().revive(out, 1);
+    assert.equal(lap(room).queue.length, 2);
+    const k = 3; // the two queued students and the one who is back
+    const seen: PlayerId[] = [];
+    let prev = holder;
+    for (let i = 0; i < k; i++) {
+      assert.deepEqual(room.submit(cur(room), WORDS[words++]), { ok: true, kind: "turn" });
+      seen.push(cur(room));
+      assert.notEqual(cur(room), prev);
+      prev = cur(room);
+    }
+    assert.equal(seen[0], nextBefore, `seed ${seed}: the announced next student keeps the bomb next`);
+    assert.equal(seen.filter((id) => id === out).length, 1, `seed ${seed}: back once in the same lap`);
+    assert.equal(new Set(seen).size, k);
+    assert.ok(seen.every((id) => ids.includes(id)));
   }
-  for (let i = 0; i < turns.length - 1; i++) assert.notEqual(turns[i], turns[i + 1]);
-  assert.ok(turns.slice(0, 4).includes(out), "the revived student comes up before the running lap ends");
-  const fullLap = [0, 1, 2, 3, 4].some((start) => new Set(turns.slice(start, start + 4)).size === 4 && turns.slice(start, start + 4).every((id) => ids.includes(id)));
-  assert.ok(fullLap, "a full lap with everyone follows");
-  assert.equal(turns.filter((id) => id === out).length >= 2, true);
+});
+
+test("upcoming stays known when the last queued student is kicked", () => {
+  for (const seed of [1, 2, 3, 4]) {
+    const { room } = setup(4, { timerStyle: "visible", knockout: "none" }, seed);
+    let words = 0;
+    // Play until exactly one student is left in the queue.
+    while (lap(room).queue.length > 1) assert.ok(room.submit(cur(room), WORDS[words++]).ok);
+    const holder = cur(room);
+    const [last] = lap(room).queue;
+    room.kick(last);
+    const q = lap(room).queue;
+    assert.ok(q.length >= 1, "a new lap was dealt");
+    assert.equal(p(room, q[0])?.alive, true);
+    assert.notEqual(q[0], holder);
+    assert.equal(q.includes(last), false);
+    assert.equal(new Set(lap(room).done).size, lap(room).done.length);
+    assert.deepEqual(room.submit(holder, WORDS[words++]), { ok: true, kind: "turn" });
+    assert.equal(cur(room), q[0]);
+  }
+});
+
+test("done holds each student at most once", async () => {
+  const { room } = setup(4, { knockout: "none" }, 3);
+  for (let i = 0; i < 40; i++) {
+    const holder = cur(room);
+    assert.equal(new Set(lap(room).done).size, lap(room).done.length);
+    await advance(room);
+    room.context().revive(holder, 3);
+  }
 });
 
 test("the view never carries the queue", () => {
