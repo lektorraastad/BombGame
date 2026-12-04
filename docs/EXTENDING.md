@@ -68,7 +68,7 @@ Two optional hooks on `GameMode` (see `mode.ts`):
 - `nextUp?(ctx)` returns the player id who will be on after the current one, or undefined. Random uses it for "You're next!" on that student's own laptop only. Never put it in the projector or control view.
 - `onAway?(ctx, pid)` is called when the player on turn, or the player the bomb reaches, is offline. Classic and Random use it for the 5-second wait (`AWAY_MS`) and then the skip (a heart lost, new letters, no boom).
 
-For a new turn order in the Classic style, you don't need a whole new mode: call `makeTurnMode({ id, name, description, order: "circle" | "random", extraSettings? })` in `src/engine/modes/classic.ts`, as `random.ts` does, and add it to `MODES`.
+For a new turn order in the Classic style, you don't need a whole new mode: call `makeTurnMode({ id, name, description, order: "circle" | "random", extraSettings? })` in `src/engine/modes/classic.ts`, as `randomMode` does in the same file, and add it to `MODES`.
 
 ## 2. Add a knockout activity
 
