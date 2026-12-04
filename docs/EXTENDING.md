@@ -64,6 +64,12 @@ The short version:
 3. Write `tests/engine/<name>.test.ts` (copy the setup from `tests/engine/classic.test.ts`).
 4. Run the tests and the type check.
 
+Two optional hooks on `GameMode` (see `mode.ts`):
+- `nextUp?(ctx)` returns the player id who will be on after the current one, or undefined. Random uses it for "You're next!" on that student's own laptop only. Never put it in the projector or control view.
+- `onAway?(ctx, pid)` is called when the player on turn, or the player the bomb reaches, is offline. Classic and Random use it for the 5-second wait (`AWAY_MS`) and then the skip (a heart lost, new letters, no boom).
+
+For a new turn order in the Classic style, you don't need a whole new mode: call `makeTurnMode({ id, name, description, order: "circle" | "random", extraSettings? })` in `src/engine/modes/classic.ts`, as `random.ts` does, and add it to `MODES`.
+
 ## 2. Add a knockout activity
 
 An activity decides what students do after losing their last life. Full guide and worked example ("Cheerleader", where ghosts send 👏 to a survivor): **`src/engine/knockout/README.md`**.

@@ -674,6 +674,37 @@ async function controlPanel(): Promise<void> {
   await shoot(phone, "workshop-20-control-phone", true);
 }
 
+/**
+ * Room 5 (Workshop only): the lobby with Random pressed in the corner, then a Random game with
+ * "You're next!" on: Thea's laptop in the turn before hers.
+ */
+async function randomRoom(): Promise<void> {
+  console.log("Random order, You're next!");
+  const { host, code, ctl } = await createRoom();
+  const bots: Bot[] = [];
+  for (const n of ["Ingrid", "Emil", "Nora"]) bots.push(await bot(code, n));
+  const thea = await joinStudent(code, "Thea");
+  await host.locator(".seat").nth(3).waitFor({ timeout: WAIT });
+  await sleep(1000);
+  await host.click('#projector [data-mode="random"]');
+  await host.locator('#projector [data-mode="random"][aria-pressed="true"]').waitFor({ timeout: WAIT });
+  await sleep(500);
+  await shoot(host, "workshop-38-projector-lobby-random");
+  await ctl.settings({ mode: "random", headsUp: true, timerStyle: "visible", turnTime: 60, startLives: 3, maxLives: 3, promptTypes: ["contains"], band: "easy", liveTyping: true });
+  await ctl.cmd({ cmd: "start" });
+  const who: Players = { bots, pages: new Map([["Thea", thea]]) };
+  const used = new Set<string>();
+  // Play until it is the turn before Thea's (her laptop says "You're next!").
+  for (let i = 0; i < 40; i++) {
+    if ((await thea.locator(".next-up").count()) > 0) break;
+    await play(ctl, who, used, wordFor((await until("a turn", () => turn(ctl)))!.prompt, used));
+    await sleep(300);
+  }
+  await thea.locator(".next-up").waitFor({ timeout: WAIT });
+  await sleep(500);
+  await shoot(thea, "workshop-39-student-youre-next");
+}
+
 async function main(): Promise<void> {
   mkdirSync(OUT, { recursive: true });
   const pw = await import(PLAYWRIGHT!);
@@ -686,6 +717,7 @@ async function main(): Promise<void> {
     await classOf15();
     await classOf30();
     await controlPanel();
+    await randomRoom();
   } finally {
     for (const ws of sockets) ws.close();
     await Promise.all(contexts.map((c) => c.close().catch(() => {})));
