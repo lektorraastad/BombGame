@@ -450,8 +450,11 @@ test("lobby corner: Mode and Setup as aria-pressed buttons matching view.setup, 
   const corner = part(html, "p-corner left");
   assert.deepEqual(pressable(corner, "data-mode"), [
     { value: "classic", pressed: false, label: "Classic" },
+    { value: "random", pressed: false, label: "Random" },
     { value: "everyone", pressed: true, label: "Everyone at once" },
   ]);
+  const rnd = part(renderProjector(lobbyView(3, { mode: "random" }), ui()), "p-corner left");
+  assert.deepEqual(pressable(rnd, "data-mode").map((b) => [b.value, b.pressed]), [["classic", false], ["random", true], ["everyone", false]]);
   assert.deepEqual(pressable(corner, "data-preset"), [
     { value: "gentle", pressed: false, label: "Gentle" },
     { value: "normal", pressed: false, label: "Normal" },
@@ -464,7 +467,7 @@ test("lobby corner: Mode and Setup as aria-pressed buttons matching view.setup, 
   assert.ok(corner.indexOf("p-setup-line") > corner.indexOf('data-preset="fast"'), "the line under the setups");
   // Classic and Normal pressed by default.
   const plain = part(renderProjector(lobbyView(3), ui()), "p-corner left");
-  assert.deepEqual(pressable(plain, "data-mode").map((b) => b.pressed), [true, false]);
+  assert.deepEqual(pressable(plain, "data-mode").map((b) => b.pressed), [true, false, false]);
   assert.deepEqual(pressable(plain, "data-preset").map((b) => b.pressed), [false, true, false]);
 });
 

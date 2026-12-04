@@ -333,9 +333,11 @@ function waitingScreen(view, ui, paused, letters) {
   const me = view.me;
   const cb = ui.out ? null : comebackMs(ui.comeback);
   const hint = me.canAnswerSilently ? "You can answer silently for points" : "Wait for your turn";
+  // Random with "You're next!" on: only this student's own view says so (never the projector).
+  const nextUp = me.next === true && me.alive !== false && !me.isOn ? `<p class="next-up">You're next!</p>` : "";
   const placeholder = me.canAnswerSilently ? "Answer silently..." : "Wait for your turn";
   return `<main class="waiting${cb === null ? "" : " comeback"}">${comebackLook(cb, ui.comebackNeed)}${paused}${corner(me)}${arena(view, ui)}`
-    + `<div class="status">${turnLine(view)}<p class="hint">${hint}</p></div>`
+    + `<div class="status">${turnLine(view)}${nextUp}<p class="hint">${hint}</p></div>`
     + `${wordBox("calm", placeholder, boxHearts(me.lives, ui.maxLives, ui.heartBreak), cb)}${resultLine(ui.lastResult, view.prompt)}${letters}${comebackMoment(cb)}</main>`;
 }
 

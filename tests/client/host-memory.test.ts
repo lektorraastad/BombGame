@@ -39,6 +39,12 @@ test("readChoices returns null for nothing, junk JSON, an unknown mode, preset o
   assert.doesNotThrow(() => rememberChoices(throwing, setup(), "workshop"));
 });
 
+test("Random is remembered and restored", () => {
+  const s = fakeStore();
+  rememberChoices(s, setup({ mode: "random", preset: "normal" }), "workshop");
+  assert.deepEqual(readChoices(s), { mode: "random", preset: "normal", theme: "workshop" });
+});
+
 test("rememberChoices keeps the last named preset after a Custom game, and stores normal when there never was one", () => {
   const s = fakeStore();
   rememberChoices(s, setup({ preset: "custom" }), "night-fuse");

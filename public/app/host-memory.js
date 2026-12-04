@@ -6,12 +6,12 @@ import { THEME_IDS } from "./theme.js";
 export const HOST_KEY_STORE = "wordfire.hostKey";
 export const CHOICES_STORE = "wordfire.hostChoices";
 
-const MODES = ["classic", "everyone"];
+const MODES = ["classic", "random", "everyone"];
 const PRESETS = ["gentle", "normal", "fast"];
 
 /**
  * @typedef {{ getItem(k: string): string | null, setItem(k: string, v: string): void, removeItem(k: string): void }} Store
- * @typedef {{ mode: "classic" | "everyone", preset: "gentle" | "normal" | "fast", theme: string }} Choices
+ * @typedef {{ mode: "classic" | "random" | "everyone", preset: "gentle" | "normal" | "fast", theme: string }} Choices
  */
 
 /**
