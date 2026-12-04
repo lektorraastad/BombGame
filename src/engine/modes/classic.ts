@@ -67,6 +67,15 @@ function newLap(ctx: ModeContext, last: PlayerId): void {
   }
 }
 
+/** Never lets the current student be first in the queue (a kick can move them there). */
+function keepOffFront(ctx: ModeContext, current: PlayerId): void {
+  const q = st(ctx).queue;
+  if (q.length > 1 && q[0] === current) {
+    const j = 1 + Math.floor(ctx.random() * (q.length - 1));
+    [q[0], q[j]] = [q[j], q[0]];
+  }
+}
+
 /** Random order: the student who gets the bomb after this one. No side effects. */
 function upcoming(ctx: ModeContext): PlayerId | undefined {
   return st(ctx).queue.find((pid) => isAlive(ctx, pid));
@@ -89,6 +98,7 @@ function advance(ctx: ModeContext, from: PlayerId, order: Order): PlayerId | und
     s.queue.splice(at, 0, p.id);
   }
   if (s.queue.length === 0) newLap(ctx, from);
+  keepOffFront(ctx, from);
   const next = s.queue.shift();
   if (next === undefined) return undefined;
   s.current = next;
@@ -174,6 +184,10 @@ export function makeTurnMode(o: { id: string; name: string; description: string;
     onPlayerGone(ctx, pid) {
       if (endIfDone(ctx)) return;
       if (order === "random" && pid !== st(ctx).current && upcoming(ctx) === undefined) newLap(ctx, st(ctx).current);
+      if (order === "random" && pid !== st(ctx).current) {
+        st(ctx).queue = st(ctx).queue.filter((q) => isAlive(ctx, q));
+        keepOffFront(ctx, st(ctx).current);
+      }
       if (pid === st(ctx).current) passTo(ctx, pid, order);
     },
     onAway(ctx, pid) {

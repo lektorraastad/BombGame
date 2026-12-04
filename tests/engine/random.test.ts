@@ -207,3 +207,19 @@ test("presets apply to random", () => {
   assert.equal(room.settings.fuseMin, 6);
   assert.equal(room.settings.mode, "random");
 });
+
+test("kicking the next lap's first student while the current one is second: never twice in a row, and the heads-up goes to the new next student", () => {
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const { room } = setup(3, { timerStyle: "visible", knockout: "none", headsUp: true }, seed);
+    const holder = cur(room);
+    const others = room.players().map((x) => x.id).filter((id) => id !== holder);
+    // The state right after a lap's last turn: the next lap is dealt with the current student second.
+    lap(room).queue = [others[0], holder, others[1]];
+    lap(room).done = [];
+    room.kick(others[0]);
+    assert.notEqual(room.nextUp(), holder, `seed ${seed}: the heads-up never lands on the current student`);
+    assert.equal(room.nextUp(), others[1]);
+    assert.deepEqual(room.submit(holder, WORDS[0]), { ok: true, kind: "turn" });
+    assert.equal(cur(room), others[1], `seed ${seed}: the bomb moves on to someone else`);
+  }
+});
