@@ -508,6 +508,13 @@ export class Room {
     return !!g && this.running() && g.mode.isOn(g.ctx, pid);
   }
 
+  /** Who gets the bomb next, only when "You're next!" is on and the mode knows. Private to that student's laptop. */
+  nextUp(): PlayerId | undefined {
+    const g = this.game;
+    if (!g || !this.running() || this.settings.headsUp !== true || !g.mode.nextUp) return undefined;
+    return g.mode.nextUp(g.ctx);
+  }
+
   /** The prompt this player's accepted word answered in the current (or last) game; the first time wins. */
   promptOfWord(pid: PlayerId, word: string): { text: string; type: string } | undefined {
     const p = this.game?.wordPrompts.get(`${pid}\n${word}`);

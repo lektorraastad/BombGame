@@ -64,6 +64,8 @@ export interface GameMode {
    * laps itself: one lap is as many prompts as players were alive when the lap began.
    */
   lap?(ctx: ModeContext): number;
+  /** Optional: who gets the bomb after the current holder, if the mode knows. Private: never put it in a shared view. */
+  nextUp?(ctx: ModeContext): PlayerId | undefined;
   /** Mode-specific public data for views. */
   view(ctx: ModeContext): Record<string, unknown>;
 }

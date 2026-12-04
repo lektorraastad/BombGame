@@ -178,6 +178,7 @@ export function makeTurnMode(o: { id: string; name: string; description: string;
       armFresh(ctx);
     },
     isOn: (ctx, pid) => st(ctx).current === pid,
+    nextUp: (ctx) => (order === "random" ? upcoming(ctx) : nextAlive(ctx, st(ctx).current)),
     view(ctx) {
       const s = st(ctx);
       const v: Record<string, unknown> = { seats: [...s.seats], current: s.current, timerStyle: ctx.settings.timerStyle, lastWord: s.lastWord ? { ...s.lastWord } : null };
