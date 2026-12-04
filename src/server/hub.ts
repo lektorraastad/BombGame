@@ -79,6 +79,9 @@ type Seen = {
   winners: string[];
   /** The prompt being played, as type:text; "" with none. */
   promptKey: string;
+  /** Who was skipped for being offline, as "pid:n" (n counts skips this game); null with none. */
+  skip: string | null;
+  skipPid: string | null;
 };
 
 export type LastEvent = "explosion" | "word" | null;
@@ -101,6 +104,8 @@ function seenOf(room: Room): Seen {
   const mode = room.phase === "lobby" ? null : room.modeView();
   const lw = mode?.lastWord as { pid: string; word: string } | null | undefined;
   const prompt = room.phase === "lobby" ? null : room.prompt();
+  const sk = mode?.skipped as { pid?: unknown; n?: unknown } | null | undefined;
+  const skipped = sk && typeof sk.pid === "string" ? { pid: sk.pid, n: sk.n } : null;
   return {
     phase: room.phase,
     lives: new Map(room.players().map((p) => [p.id, p.lives])),
@@ -111,7 +116,26 @@ function seenOf(room: Room): Seen {
     alive: new Set(room.players().filter((p) => p.role === "player" && p.alive).map((p) => p.id)),
     winners: [...room.winners],
     promptKey: prompt ? `${prompt.type}:${prompt.text}` : "",
+    skip: skipped ? `${skipped.pid}:${skipped.n}` : null,
+    skipPid: skipped ? skipped.pid : null,
   };
+}
+
+/**
+ * Players whose lives went down since the last broadcast. A skipped turn's heart is shown as a lost
+ * heart; it counts as an explosion only if someone else's lives went down too.
+ */
+function livesLost(prev: Seen, next: Seen): { hearts: string[]; explosion: boolean } {
+  const hearts: string[] = [];
+  let explosion = false;
+  const skippedNow = next.skip !== prev.skip ? next.skipPid : null;
+  for (const [id, lives] of next.lives) {
+    const was = prev.lives.get(id);
+    if (was === undefined || lives >= was) continue;
+    hearts.push(id);
+    if (id !== skippedNow) explosion = true;
+  }
+  return { hearts, explosion };
 }
 
 /** The game ended with a winner since the last broadcast. */
@@ -135,12 +159,9 @@ function momentsBetween(prev: Seen | null, next: Seen, refused: string | null, s
   for (const id of fresh) words.add(id);
   for (const pid of words) out.push({ kind: "word", pid });
 
-  const hearts: string[] = [];
-  for (const [id, lives] of next.lives) {
-    const was = prev.lives.get(id);
-    if (was !== undefined && lives < was) hearts.push(id);
-  }
-  if (hearts.length > 0) out.push({ kind: "hearts", pids: hearts }, { kind: "explosion" });
+  const { hearts, explosion } = livesLost(prev, next);
+  if (hearts.length > 0) out.push({ kind: "hearts", pids: hearts });
+  if (explosion) out.push({ kind: "explosion" });
 
   if (refused !== null && next.phase === "playing") out.push({ kind: "refused", pid: refused });
   if (next.phase === "playing") out.push(...sparks);
@@ -159,10 +180,7 @@ function momentsBetween(prev: Seen | null, next: Seen, refused: string | null, s
  */
 function lastEventBetween(prev: Seen | null, next: Seen): LastEvent {
   if (!prev || prev.phase !== "playing" || next.phase === "lobby") return null;
-  for (const [id, lives] of next.lives) {
-    const before = prev.lives.get(id);
-    if (before !== undefined && lives < before) return "explosion";
-  }
+  if (livesLost(prev, next).explosion) return "explosion";
   if (next.lastWord !== null && next.lastWord !== prev.lastWord) return "word";
   for (const id of next.answered) if (!prev.answered.has(id)) return "word";
   return null;

@@ -82,7 +82,7 @@ Then try the game once yourself: open `/host` in one tab and `/` in two other ta
    - To sign out every remembered computer at once, change the passcode in Netlify (see [Step 3](#step-3-set-the-host-passcode-host_passcode)).
 3. **Put the code on the projector.** The screen shows the site address and a four-letter room code in big letters, and each name appears round the bomb, with its emoji, as a student joins.
 4. **Students go to the site** (the address without `/host`), type the code and their name, and click **Join the game**. Then they see their emoji page: their own emoji, name and the emoji's English word on the left, and all 60 emoji in a circle round the bomb on the right. Each student gets an emoji to start with and can tap another one, or click **Surprise me**, while they wait for the game to start. An emoji someone else has is greyed out.
-5. **Choose the game in the bottom-left corner of the projector screen:** under **Mode**, click **Classic** or **Everyone at once**; under **Setup**, click **Gentle**, **Normal** or **Fast**. The line under Setup says what it means, for example "Mostly easy letters · 3 lives · 15–40 s". The computer remembers your mode, setup and theme, and the next room you create on it starts with them.
+5. **Choose the game in the bottom-left corner of the projector screen:** under **Mode**, click **Classic**, **Random** or **Everyone at once**; under **Setup**, click **Gentle**, **Normal** or **Fast**. The line under Setup says what it means, for example "Mostly easy letters · 3 lives · 15–40 s". The computer remembers your mode, setup and theme, and the next room you create on it starts with them.
 6. **Click the bomb to start.** The bomb in the middle says "CLICK TO START" once two students have joined (before that it says "WAITING FOR 2" and does nothing). You can also press Tab until the bomb is highlighted and press Enter.
    - **A tip to tell the students:** if a word is refused on their turn (a typo, say), it comes back in the box so they can fix it. **Esc** empties the box in one go (the screen says "Esc to clear"). The box also empties by itself when new letters come.
 7. **During the game, move the mouse to show the game bar** at the bottom of the screen: **Pause** (then **Resume**), **Skip letters**, **End game**, **⚙ More settings** and **Sound**. The bar hides 2 seconds after the mouse stops, so the class only sees the game (it stays while the game is paused). **End game** asks "Really end?": click it a second time to end the game. After the game the bar is at the top of the screen, with **Play again** and **Show words**.
@@ -93,7 +93,7 @@ Then try the game once yourself: open `/host` in one tab and `/` in two other ta
 
 **Gentle, Normal or Fast.** You choose these in the projector's corner, or in the control panel under **Settings**:
 
-1. Next to **Mode**, choose **Classic** or **Everyone at once**.
+1. Next to **Mode**, choose **Classic**, **Random** or **Everyone at once**.
 2. Click **Gentle**, **Normal** or **Fast**. The button you clicked stays highlighted, and the line under the buttons says, for example, "Using: Gentle".
    - **Gentle:** easy letters, 3 lives and more time. Good for a new or weaker class.
    - **Normal:** what every new room starts with.
@@ -102,9 +102,13 @@ Then try the game once yourself: open `/host` in one tab and `/` in two other ta
 
 A setup never changes the mode or the theme. Switching mode keeps the setup (Gentle, Normal or Fast). If you changed settings by hand ("Custom"), switching mode goes back to Normal's timing for the new mode. A new room starts with the mode, setup and theme you used last on that computer. Settings you changed by hand are not remembered: after a Custom game, the next room starts with the last Gentle, Normal or Fast (a computer that has never hosted starts on Classic and Normal).
 
+**Random order.** **Random** plays like Classic (same lives, timer and settings), but the bomb doesn't go round the circle. Each lap everyone gets one turn in a shuffled order, and nobody is on twice in a row. A student who comes back from being a ghost joins the rest of the lap. To switch it on, click **⚙ More settings**, then tick **You're next!** (it's off to start with). When it is on, the next student's own laptop says "You're next!" during the turn before theirs, so they can get ready. The projector and the control panel never show who is next.
+
+**If a student goes offline.** In Classic and Random, if the bomb reaches a student who has dropped off (a closed page, a refresh, or lost wifi), or the student on turn drops off, the game waits 5 seconds. If they are back in time they play on. If not, they lose a heart and the bomb moves on with new letters and a fresh fuse; on their last heart they are knocked out. There is no explosion. The wait stops while the game is paused. If every student still in is offline, nobody is skipped. You don't need to **Kick** a student who has just dropped off. Everyone at once works as before.
+
 In the control panel you can:
 
-- **Change the settings** before a game: the mode (**Classic**, where the bomb is passed around, or **Everyone at once**), the setup, and under **More settings** the difficulty, the timer, the number of lives, and what knocked-out players do. Settings are locked while a game is running, except the **Theme** (the colours for every screen), which you can change at any time.
+- **Change the settings** before a game: the mode (**Classic**, where the bomb is passed around the circle, **Random**, where it is passed in a mixed-up order, or **Everyone at once**), the setup, and under **More settings** the difficulty, the timer, the number of lives, and what knocked-out players do. Settings are locked while a game is running, except the **Theme** (the colours for every screen), which you can change at any time.
 - **Difficulty** decides how hard the letters are:
   - **Easy:** only letters that lots of everyday words contain.
   - **Normal** (the default): mostly easy letters, with a slightly harder one about every fifth turn.
@@ -115,7 +119,7 @@ In the control panel you can:
   - **Just watch**: the laptop says "You're out! Watch the rest of the game. You'll be back in the next one." The student can't answer until the next game.
 - **On the laptops**, each student's hearts sit inside their text box. A lost heart breaks there, and on the last heart the box gets a red edge with "Last heart!" above it.
 - **Minimum turn time** (Classic, hidden fuse) is 8 seconds: after a correct word, the next player always has at least this long.
-- **Live typing** is on by default: in Classic, everyone can watch the current player's letters appear on the projector and on the laptops (rude words show as stars). To switch it off, untick **Live typing** in the settings.
+- **Live typing** is on by default: in Classic and Random, everyone can watch the current player's letters appear on the projector and on the laptops (rude words show as stars). To switch it off, untick **Live typing** in the settings.
 - **Sparks:** when a waiting student answers silently, their seat gives a small spark on the projector and on every laptop. A ghost's answer gets a fainter spark. The words are never shown, and there's no sound.
 - **Start**, **Pause** and **Resume**, **Skip** a prompt nobody can answer, and **End** the game early (click **End game**, then **Really end?**).
 - **Play again** after a game. The same players stay in the room.

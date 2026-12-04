@@ -22,6 +22,8 @@ test("setupLine", () => {
   assert.equal(setupLine(setup()), "Mostly easy letters · 3 lives · 15–40 s");
   assert.equal(setupLine(setup({ preset: "normal", band: "normal", startLives: 2, timerStyle: "visible", turnTime: 12 })), "Mixed letters · 2 lives · 12 s turns");
   assert.equal(setupLine(setup({ mode: "everyone", preset: "fast", band: "normal", startLives: 2, timerStyle: "visible", roundTime: 10 })), "Mixed letters · 2 lives · 10 s rounds");
+  assert.equal(setupLine(setup({ mode: "random" })), setupLine(setup()));
+  assert.equal(setupLine(setup({ mode: "random", preset: "normal", band: "normal", startLives: 2, timerStyle: "visible", turnTime: 12 })), "Mixed letters · 2 lives · 12 s turns");
   assert.equal(setupLine(setup({ preset: "custom" })), "Custom settings");
   assert.equal(setupLine(setup({ startLives: 1 })), "Mostly easy letters · 1 life · 15–40 s");
   assert.equal(setupLine(setup({ band: "hard" })).startsWith("Hard letters"), true);

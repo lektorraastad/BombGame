@@ -19,6 +19,7 @@ Roy is a teacher, not a developer. Explain things in plain language, keep messag
   - Batch 9, `2026-11-30-host-screen-design.md`: the host screen, "Remember me" (host key), the Start bomb, the hiding bar, the control window.
   - Batch 10, `2026-11-30-polish-design.md`: the warm boom, names on one line, plain-text past words on the projector, "Could have said", a refused word coming back with "Esc to clear". The parked boom versions in `2026-11-30-boom-lab/` are dropped.
   - Batch 11, `2026-12-02-hearts-ghosts-words-design.md`: hearts in the laptop's text box, "You're out!", the ghost screen and "You're back!", the "Just watch" choice, a snappier Enter, more accepted words (answers only).
+  - Batch 12, part 1, `2026-12-04-random-order-offline-skip-design.md`: the Random mode (a shuffled order each lap), the "You're next!" setting (the next student's own laptop only) and the offline skip (5 s, then a heart).
   - The bot page, `2026-12-02-bot-page-design.md`.
   - `docs/design-principles.md` holds the **visual design principles and the chosen "Workshop" theme**. Read it before any visual work.
   - `docs/superpowers/plans/` also has the early plans: connection test, engine, word lists and playable game.
@@ -68,13 +69,14 @@ Roy is a teacher, not a developer. Explain things in plain language, keep messag
 - **How we've built things so far:** test-first (watch each test fail before writing the code), a written design approved by Roy before any building, then a plan, then implementation with review. Keep that up.
 
 ## Where the game stands
-- **Every design listed above is live** on https://wordfire.netlify.app: the redesign and batches 1 to 11 (batch 11 and the bot page merged on 2 December 2026, PR lektorraastad/BombGame#13). Screenshots of every screen in every theme are in `docs/screenshots/`.
+- **Every design listed above is live** on https://wordfire.netlify.app: the redesign and batches 1 to 11 (batch 11 and the bot page merged on 2 December 2026, PR lektorraastad/BombGame#13), and batch 12 part 1, Random order and the offline skip (merged on 4 December 2026, PR lektorraastad/BombGame#15). Screenshots of every screen in every theme are in `docs/screenshots/`.
+- **Not checked yet:** whether a closed laptop lid shows the student as offline quickly (the server has no ping), so the offline skip may not happen then.
 - **The game has been used in real lessons** with Roy's class (by 2 December 2026).
 - **The bot page** (`/bots/`) works on deploy previews and the dev server only.
 - **Small known issues and parked ideas** are in `docs/improvements.md`: the lag fix ("Fewer full redraws", waiting until a classroom shows a freeze), the points ideas, plain-text past words on the laptops, and other possible future improvements.
 
 ## What's next
-Nothing is being built right now. Roy plans new work with Claude in his claude.ai Project ("Bomb game"), whose doc `future-ideas.md` holds the ideas, and hands each one over when he wants it built. Build only what Roy asks for, with the usual short design, his approval, a plan and review.
+Batch 12 part 2, the counting, is being designed (4 December 2026). Roy plans new work with Claude in his claude.ai Project ("Bomb game"), whose doc `future-ideas.md` holds the ideas, and hands each one over when he wants it built. Build only what Roy asks for, with the usual short design, his approval, a plan and review.
 
 Approved by Roy and waiting for him to say go, in this order:
 1. **The counting:** anonymous counts of refused words and of results per letter group, a stats page behind `HOST_PASSCODE`, and a "practice room" tick box so test games aren't counted. Needs lasting storage (for example Netlify Blobs); deploy previews and the dev server must not write to the real counts. This is when the privacy rule above changes.

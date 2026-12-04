@@ -2,13 +2,13 @@
 import type { SettingDecl } from "./types.ts";
 import type { GameMode } from "./modes/mode.ts";
 import { noopActivity, type KnockoutActivity } from "./knockout/activity.ts";
-import { classicMode } from "./modes/classic.ts";
+import { classicMode, randomMode } from "./modes/classic.ts";
 import { everyoneMode } from "./modes/everyone.ts";
 import { ghostActivity } from "./knockout/ghost.ts";
 import { CORE_SETTINGS, withChoices } from "./settings.ts";
 import { Room } from "./room.ts";
 
-export const MODES: GameMode[] = [classicMode, everyoneMode];
+export const MODES: GameMode[] = [classicMode, randomMode, everyoneMode];
 export const ACTIVITIES: KnockoutActivity[] = [ghostActivity, noopActivity];
 
 /** Settings for the host panel: core, then the mode's, then the activity's, with mode/knockout choices from the registry. */

@@ -486,6 +486,40 @@ test("moments: word, then explosion with hearts", async () => {
   assert.deepEqual(after.moments, [], "moments are not repeated");
 });
 
+test("a skip sends a hearts moment and no explosion", async () => {
+  const { hub, clock } = makeHub();
+  const { host, players, pidOf } = await gameWith(hub, { mode: "classic", timerStyle: "visible", turnTime: 6, exampleAnswers: true });
+  await clock.advance(6_000); // a real explosion first, so the room holds example words
+  await tick();
+  assert.ok(host.views().at(-1).examples?.length > 0, "the explosion brought examples");
+  const now = host.views().at(-1).mode.current;
+  const onConn = players.find((p) => pidOf(p) === now)!;
+  const onPid = pidOf(onConn);
+  onConn.closed();
+  await tick();
+  host.clear();
+  for (const p of players) p.clear();
+  await clock.advance(5_000);
+  await tick();
+  const view = host.views().at(-1);
+  assert.deepEqual(view.moments, [{ kind: "hearts", pids: [onPid] }]);
+  assert.equal(view.lastEvent, null);
+  assert.equal(view.examples, undefined, "the old examples do not come back after a skip");
+  for (const p of players) if (p !== onConn) assert.equal(p.views().at(-1).lastEvent, null);
+});
+
+test("an explosion still sends both, and its examples", async () => {
+  const { hub, clock } = makeHub();
+  const { host, off, on, pidOf } = await gameWith(hub, { mode: "classic", timerStyle: "visible", turnTime: 5, exampleAnswers: true });
+  void off;
+  host.clear();
+  await clock.advance(5_000);
+  await tick();
+  const view = host.views().at(-1);
+  sameSet(view.moments, [{ kind: "hearts", pids: [pidOf(on)] }, { kind: "explosion" }]);
+  assert.equal(view.lastEvent, "explosion");
+});
+
 test("two moments between broadcasts are both listed", async () => {
   const { hub, clock } = makeHub();
   const { host, on, pidOf } = await gameWith(hub, { mode: "classic", timerStyle: "visible", turnTime: 5 });

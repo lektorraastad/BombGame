@@ -64,6 +64,13 @@ export interface GameMode {
    * laps itself: one lap is as many prompts as players were alive when the lap began.
    */
   lap?(ctx: ModeContext): number;
+  /** Optional: who gets the bomb after the current holder, if the mode knows. Private: never put it in a shared view. */
+  nextUp?(ctx: ModeContext): PlayerId | undefined;
+  /**
+   * Optional: the student on turn has been offline for AWAY_MS. They lose a life and the turn moves on.
+   * Without it the room never skips anyone (Everyone at once).
+   */
+  onAway?(ctx: ModeContext, pid: PlayerId): void;
   /** Mode-specific public data for views. */
   view(ctx: ModeContext): Record<string, unknown>;
 }

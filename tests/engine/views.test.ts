@@ -5,7 +5,7 @@ import type { PlayerId } from "../../src/engine/room.ts";
 import { MODES, ACTIVITIES, settingsFor, createRoom } from "../../src/engine/registry.ts";
 import { projectorView, playerView, controlView } from "../../src/engine/views.ts";
 import { CORE_SETTINGS } from "../../src/engine/settings.ts";
-import { classicMode } from "../../src/engine/modes/classic.ts";
+import { classicMode, randomMode } from "../../src/engine/modes/classic.ts";
 import { everyoneMode } from "../../src/engine/modes/everyone.ts";
 import { ghostActivity } from "../../src/engine/knockout/ghost.ts";
 import { noopActivity } from "../../src/engine/knockout/activity.ts";
@@ -41,7 +41,7 @@ const avatarOf = (room: Room, id: PlayerId) => room.players().find((x) => x.id =
 const others = (room: Room, ids: PlayerId[]) => ids.filter((id) => id !== current(room));
 
 test("registry lists the modes and activities", () => {
-  assert.deepEqual(MODES, [classicMode, everyoneMode]);
+  assert.deepEqual(MODES, [classicMode, randomMode, everyoneMode]);
   assert.deepEqual(ACTIVITIES, [ghostActivity, noopActivity]);
 });
 
@@ -159,7 +159,7 @@ test("settingsFor includes mode and activity settings with registry options", ()
   const mode = decls.find((d) => d.key === "mode")!;
   const knockout = decls.find((d) => d.key === "knockout")!;
   assert.ok(mode.kind === "choice" && knockout.kind === "choice");
-  assert.deepEqual(mode.options, [{ value: "classic", label: "Classic" }, { value: "everyone", label: "Everyone at once" }]);
+  assert.deepEqual(mode.options, [{ value: "classic", label: "Classic" }, { value: "random", label: "Random" }, { value: "everyone", label: "Everyone at once" }]);
   assert.deepEqual(knockout.options, [{ value: "ghost", label: "Play as a ghost" }, { value: "none", label: "Just watch" }]);
   assert.deepEqual(
     decls.filter((d) => d.key !== "mode" && d.key !== "knockout").slice(0, CORE_SETTINGS.length - 2).map((d) => d.key),
@@ -556,4 +556,68 @@ test("views: examplesPrompt is the exploded prompt, sent with the examples and n
   assert.equal("examples" in projectorView(off.room), false);
   assert.equal("examplesPrompt" in projectorView(off.room), false);
   assert.equal(off.room.examplesPrompt, null);
+});
+
+// ---- Random: the private "You're next!" ----
+
+const nextViews = (room: Room, ids: PlayerId[]) => ids.filter((id) => playerView(room, id)!.me.next === true);
+async function explodeAndTopUp(room: Room, clock: { advance(ms: number): Promise<void> }) {
+  const holder = current(room);
+  await clock.advance(room.bombRemaining());
+  room.context().revive(holder, 3);
+}
+
+test("heads-up off: no laptop gets me.next", async () => {
+  const { room, ids, clock } = setup(4, { mode: "random", startLives: 3, knockout: "none" });
+  for (let i = 0; i < 4; i++) {
+    assert.deepEqual(nextViews(room, ids), []);
+    for (const id of ids) assert.ok(!("next" in playerView(room, id)!.me));
+    await explodeAndTopUp(room, clock);
+  }
+});
+
+test("heads-up on: exactly the upcoming student gets me.next", async () => {
+  const { room, ids, clock } = setup(4, { mode: "random", headsUp: true, startLives: 3, knockout: "none" });
+  for (let i = 0; i < 10; i++) {
+    const flagged = nextViews(room, ids);
+    assert.equal(flagged.length, 1);
+    assert.notEqual(flagged[0], current(room));
+    await explodeAndTopUp(room, clock);
+    assert.equal(current(room), flagged[0], `turn ${i}`);
+  }
+});
+
+test("the heads-up moves when the next student is kicked", () => {
+  const { room, ids } = setup(5, { mode: "random", headsUp: true, startLives: 3, knockout: "none" });
+  const [first] = nextViews(room, ids);
+  room.kick(first);
+  const rest = ids.filter((id) => id !== first);
+  const [second] = nextViews(room, rest);
+  assert.ok(second && second !== first);
+  assert.ok(room.players().find((x) => x.id === second)!.alive);
+  assert.equal(nextViews(room, rest).length, 1);
+});
+
+test("never on the projector or the control view", () => {
+  const { room, ids } = setup(4, { mode: "random", headsUp: true, startLives: 3, knockout: "none" });
+  const [next] = nextViews(room, ids);
+  for (const json of [JSON.stringify(projectorView(room)), JSON.stringify(controlView(room))]) {
+    assert.ok(!json.includes('"next"'));
+    assert.ok(!json.includes('"nextUp"'));
+    assert.ok(!json.includes('"queue"'));
+  }
+  assert.equal(room.nextUp(), next);
+});
+
+test("Classic never sends me.next, even with headsUp passed in", () => {
+  const { room, ids } = setup(4, { mode: "classic", headsUp: true, startLives: 3, knockout: "none" });
+  assert.deepEqual(nextViews(room, ids), []);
+  assert.equal(room.nextUp(), undefined);
+});
+
+test("nextUp counts while paused and is gone in the lobby", () => {
+  const { room } = setup(3, { mode: "random", headsUp: true });
+  room.pause();
+  assert.notEqual(room.nextUp(), undefined);
+  room.resume();
 });

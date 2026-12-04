@@ -92,6 +92,8 @@ export type PlayerView = ProjectorView & {
     bonusLetters: string[];
     /** Alive, not on, the game is playing and silent answers are on: a typed word scores privately. */
     canAnswerSilently: boolean;
+    /** Random with "You're next!" on: this student gets the bomb after the current one. Only ever in their own view. */
+    next?: true;
     /** The knockout activity's view for this player, while they are knocked out. */
     activity?: Record<string, unknown>;
     /** This player's own game, only in the results phase; the only place their silent and ghost words appear. */
@@ -177,6 +179,7 @@ export function playerView(room: Room, pid: PlayerId): PlayerView | null {
     canAnswerSilently:
       room.phase === "playing" && p.role === "player" && p.alive && !room.isOn(pid) && room.settings.silentAnswers === true,
   };
+  if (p.role === "player" && p.alive && room.nextUp() === pid) me.next = true;
   if (room.phase !== "lobby" && p.role === "player" && !p.alive) {
     const activity = room.activityView(pid);
     // "Just watch" (noopActivity) has an empty view: no activity, so the laptop shows the out screen.

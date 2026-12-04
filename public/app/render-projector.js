@@ -79,7 +79,7 @@ function ring(view, ui, bomb, centre, start) {
 }
 
 /** The lobby's Mode and Setup choices, in the order they show. */
-const MODES = [["classic", "Classic"], ["everyone", "Everyone at once"]];
+const MODES = [["classic", "Classic"], ["random", "Random"], ["everyone", "Everyone at once"]];
 const PRESETS = [["gentle", "Gentle"], ["normal", "Normal"], ["fast", "Fast"]];
 
 /**

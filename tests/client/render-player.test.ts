@@ -55,6 +55,16 @@ test("lobby lists names and credits-free waiting text", () => {
   assert.ok(html.includes("Mia") && html.includes("Jon"));
 });
 
+test("You're next! shows only for the student who is next, not on their turn", () => {
+  const seats = { mode: { seats: ["p1", "p2"], current: "p2", lastWord: null } };
+  const next = renderPlayer(view(seats, { isOn: false, next: true }), ui());
+  assert.ok(next.includes('<p class="next-up">You\'re next!</p>') || next.includes('<p class="next-up">You&#39;re next!</p>'));
+  assert.ok(!renderPlayer(view(seats, { isOn: false }), ui()).includes("next-up"));
+  assert.ok(!renderPlayer(view(seats, { isOn: false, next: false }), ui()).includes("next-up"));
+  assert.ok(!renderPlayer(view(), ui()).includes("next-up"));
+  assert.ok(!renderPlayer(view(seats, { isOn: true, next: true }), ui()).includes("next-up"));
+});
+
 test("my turn vs waiting vs ghost vs spectator states", () => {
   const mine = renderPlayer(view(), ui());
   assert.ok(mine.includes('<div class="p-ask">CONTAINS</div>'));
