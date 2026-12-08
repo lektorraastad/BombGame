@@ -1,6 +1,6 @@
 # Batch 12, part 2, pull request 1: the collecting
 
-Status: **draft, waiting for Roy's approval** (8 December 2026).
+Status: **approved by Roy on 8 December 2026** (with the widened privacy wording, section 9).
 The brief: the Project docs `handover-batch-12.md` (4 Dec) and `handover-8-dec.md` part A (8 Dec, wins where they differ). Pull request 2, the stats page proper, gets its own design once there are real counts to look at.
 
 ## 1. Why
@@ -21,8 +21,8 @@ Roy wants to learn which letter groups are really easy or hard for his students,
 ## 4. The counts
 All rooms count together. No room code, nickname, player id or time of day is stored. Everything is a running total.
 
-**Per letter group** (for example "starts with AB"; 1,686 of them), **kept per setup** (Gentle, Normal, Fast, Custom), as the 4 Dec brief says; the page can add the setups together:
-- turns given, words accepted in time, and turns the host skipped;
+**Per letter group** (for example "starts with AB"; 1,686 of them), **kept per setup** (Gentle, Normal, Fast, Custom), as the 4 Dec brief says; the page adds the setups together, and level suggestions use the combined numbers so they don't take four times as long:
+- turns given, words accepted in time, and turns the host skipped (shown as a small extra column; not used for level suggestions, since the host may skip for other reasons);
 - **answer time** of accepted words: under 3 s, 3–6 s, 6–10 s, over 10 s from when that student got the bomb *(buckets: Claude's call)*;
 - **refused tries before the answer**: how many refused words the student on turn typed during those turns;
 - explosions, split by **the time the student had** with the bomb: under 5 s, 5–10 s, 10–20 s, over 20 s. (The hidden fuse carries over from student to student, so a short one says less.) *The buckets are Claude's call.*
@@ -41,7 +41,7 @@ All rooms count together. No room code, nickname, player id or time of day is st
 - **Limits:** one room can add at most **200 new** words; the store holds at most **20,000**. When it is full, words typed only once are dropped first.
 - Words already blocked (Roy's list, rude words) are refused as "blocked", never as "not a word", so they are never stored.
 
-**Accepted words that are not on the "known" list** (from the 4 Dec brief: "accepted words that students use a lot"): each with how many times and in how many rooms, kept the same way, with the same limits (200 new per room, 20,000 in all). These are real dictionary words, so they carry little risk, but the page treats them like refused words (shown after 3 rooms) to keep one simple rule. *Claude's call.*
+**Accepted words that are not on the "known" list** (from the 4 Dec brief: "accepted words that students use a lot"): each with how many times and in how many rooms, kept the same way, with the same limits (200 new per room, 20,000 in all). The page treats them like refused words (shown after 3 rooms). Roy widened the privacy wording to cover them (section 9).
 
 Size: Claude's estimate is still under about 2 MB, 4 MB with the reset copy.
 
@@ -64,12 +64,12 @@ Size: Claude's estimate is still under about 2 MB, 4 MB with the reset copy.
 ## 8. The plain counts page (`/stats/`)
 - Live site, deploy previews and the dev server. Signing in uses the host passcode or this computer's host key, through the same wrong-attempt limits as the host screen.
 - Lists the raw counts as plain tables: totals per setup, level and type; accepted words by length; game lengths; the letter groups with the most results; the refused words; the accepted words not on the known list.
-- **Refused words are shown only once typed in at least 3 different rooms**, as the new privacy rule says, even here; the page says how many more are waiting. Words since added to the word lists are left out.
+- **Refused words and unknown accepted words are shown only once typed in at least 3 different rooms**, as the new privacy rule says, even here; the page says how many more are waiting. Words since added to the word lists are left out.
 - **Reset counts**: asks for the **typed passcode** even on a remembered computer. It keeps one copy of the old counts (the copy before that is replaced).
 - Plain, in the Workshop look; the proper page with Copy buttons and suggestions is pull request 2.
 
 ## 9. Privacy wording
-- CLAUDE.md's privacy rule changes to the approved wording: "The game keeps anonymous counts of refused words and of results per letter group. It never stores who typed what, in which room, or when. A refused word is only shown once it has been typed in at least 3 different rooms." No accounts, no cookies and no storing of nicknames stay unchanged.
+- CLAUDE.md's privacy rule changes to this wording, **widened by Roy on 8 December** so it also covers accepted words not on the known list: "The game keeps anonymous counts of words students type and of results per letter group. It never stores who typed what, in which room, or when. A typed word is only shown once it has been typed in at least 3 different rooms." No accounts, no cookies and no storing of nicknames stay unchanged.
 - **"What Wordfire counts"**: one line where teachers can see it, on the host's Create a room card (next to the tick box) and in the README: "Wordfire keeps anonymous counts of answers and refused words to improve the letters. Never who typed what."
 - Nothing is logged beyond the existing counts-only log lines.
 
