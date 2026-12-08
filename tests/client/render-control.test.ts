@@ -347,3 +347,14 @@ test("the copy fallback box escapes the words", () => {
   assert.ok(!html.includes("<b>x"));
   assert.ok(html.includes("&lt;b&gt;x&lt;/b&gt;"));
 });
+
+test("the lobby says Practice room: not counted in a practice room, in the control window only", () => {
+  const label = "Practice room: not counted";
+  assert.ok(renderControl({ ...view(), practice: true }, ui()).includes(label));
+  assert.ok(!renderControl({ ...view(), practice: false }, ui()).includes(label));
+  assert.ok(!renderControl(view(), ui()).includes(label));
+  // The overlay sits on the projector, which never shows the practice flag.
+  assert.ok(!renderControl({ ...view(), practice: true }, ui({ overlay: true })).includes(label));
+  // Only the lobby.
+  assert.ok(!renderControl({ ...view({}, "playing"), practice: true }, ui()).includes(label));
+});

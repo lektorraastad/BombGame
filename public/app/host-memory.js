@@ -1,10 +1,12 @@
-// What a host computer remembers between visits: its host key and the last mode, setup and theme.
+// What a host computer remembers between visits: its host key, the last mode, setup and theme, and
+// whether Practice room was ticked.
 // Pure: the storage is passed in (localStorage in the browser), and every call is wrapped in try
 // because storage can be blocked or missing.
 import { THEME_IDS } from "./theme.js";
 
 export const HOST_KEY_STORE = "wordfire.hostKey";
 export const CHOICES_STORE = "wordfire.hostChoices";
+export const PRACTICE_STORE = "wordfire.practice";
 
 const MODES = ["classic", "random", "everyone"];
 const PRESETS = ["gentle", "normal", "fast"];
@@ -107,4 +109,22 @@ export function rememberChoices(store, setup, theme) {
 export function choicesMessage(choices) {
   if (!choices) return null;
   return { t: "cmd", cmd: "settings", settings: { mode: choices.mode, preset: choices.preset, theme: choices.theme } };
+}
+
+/** Whether Practice room (not counted) was ticked last time. Nothing or anything else is off. @param {Store} store */
+export function readPractice(store) {
+  try {
+    return store.getItem(PRACTICE_STORE) === "true";
+  } catch {
+    return false;
+  }
+}
+
+/** @param {Store} store @param {boolean} on */
+export function rememberPractice(store, on) {
+  try {
+    store.setItem(PRACTICE_STORE, on ? "true" : "false");
+  } catch {
+    /* storage blocked: the box starts unticked next time */
+  }
 }

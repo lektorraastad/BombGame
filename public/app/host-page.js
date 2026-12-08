@@ -13,7 +13,7 @@ import { createMotion } from "./motion.js";
 import { finaleCues } from "./finale.js";
 import { renderLogo } from "./logo.js";
 import { cleanCode, codeSlots, joinExample } from "./join-form.js";
-import { safeStore, readHostKey, saveHostKey, forgetHostKey, readChoices, rememberChoices, choicesMessage } from "./host-memory.js";
+import { safeStore, readHostKey, saveHostKey, forgetHostKey, readChoices, rememberChoices, choicesMessage, readPractice, rememberPractice } from "./host-memory.js";
 import { renderHostBar, barShown, END_CONFIRM_MS } from "./host-bar.js";
 
 const HOST_TOKEN = "bomb.hostToken";
@@ -73,6 +73,10 @@ $("joinbomb").innerHTML = joinExample();
 
 const passBox = /** @type {HTMLInputElement} */ ($("passcode"));
 const rememberBox = /** @type {HTMLInputElement} */ ($("remember"));
+/** Practice room (not counted): this computer remembers the tick. */
+const practiceBox = /** @type {HTMLInputElement} */ ($("practice"));
+practiceBox.checked = readPractice(store);
+practiceBox.addEventListener("change", () => rememberPractice(store, practiceBox.checked));
 const rejoinCode = /** @type {HTMLInputElement} */ ($("rejoincode"));
 const rejoinPass = /** @type {HTMLInputElement} */ ($("rejoinpass"));
 /** The reconnect form's own Remember me: Create a room's box is hidden while this form is open. */
@@ -162,7 +166,9 @@ $("createform").addEventListener("submit", (ev) => {
   $("createerror").textContent = "Connecting…";
   /** @type {HTMLButtonElement} */ ($("createbtn")).disabled = true;
   fromCreate = true;
-  connect({ t: "create", token: tabToken("bomb.token"), ...cred });
+  // A practice room's games are never counted (set once, when the room is made).
+  const practice = practiceBox.checked ? { practice: true } : {};
+  connect({ t: "create", token: tabToken("bomb.token"), ...cred, ...practice });
 });
 
 // A projector tab that was closed or crashed: reattach to the running room with its code and the

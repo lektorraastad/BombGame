@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en" data-theme="workshop">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wordfire: counts</title>
+  <link rel="stylesheet" href="/app/themes.css">
+  <link rel="stylesheet" href="/app/style.css">
+</head>
+<body class="statsbody">
+  <div id="start" class="joinpage hostpage">
+    <div class="join-show">
+      <h1 id="joinlogo" class="joinlogo"></h1>
+      <p class="join-line">The anonymous counts: what students answered, what was refused, and how the letters went. Never who typed what.</p>
+    </div>
+    <div class="join-card host-card">
+      <p class="host-tag">For teachers</p>
+      <form id="statsform" autocomplete="off" novalidate>
+        <div id="signin-first">
+          <div class="join-label"><label for="statspass">Host passcode</label></div>
+          <input id="statspass" name="statspass" type="password" autocomplete="current-password">
+        </div>
+        <div id="signin-back" hidden>
+          <h2 class="host-welcome">Welcome back</h2>
+          <p class="host-note">This computer is remembered, so you don't need the passcode.</p>
+        </div>
+        <button id="statsbtn" class="spark-button" type="submit">Show the counts</button>
+        <p id="statserror" class="error" role="alert"></p>
+      </form>
+      <p class="host-links">
+        <a class="quiet" href="/host">Host a game</a>
+      </p>
+    </div>
+  </div>
+  <main id="counts" class="statspage" hidden>
+    <header class="stats-top"><span id="statslogo"></span><h1>Counts</h1></header>
+    <div id="statsbody"></div>
+    <section class="stats-section stats-reset">
+      <h2>Reset counts</h2>
+      <p class="stats-note">Starts all counts from nothing.</p>
+      <button id="resetopen" type="button">Reset counts…</button>
+      <form id="resetform" autocomplete="off" novalidate hidden>
+        <p class="stats-note">One copy of the old counts is kept (the copy before that is replaced). Type the host passcode, even on a remembered computer.</p>
+        <div class="join-label"><label for="resetpass">Host passcode</label></div>
+        <div class="stats-reset-row">
+          <input id="resetpass" name="resetpass" type="password" autocomplete="current-password">
+          <button id="resetbtn" type="submit" class="armed">Reset all counts</button>
+        </div>
+        <p id="reseterror" class="error" role="alert"></p>
+      </form>
+      <p id="resetdone" class="stats-done" role="status"></p>
+    </section>
+  </main>
+  <script type="module" src="/app/stats-page.js"></script>
+</body>
+</html>

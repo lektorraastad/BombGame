@@ -69,7 +69,7 @@ const cmdButton = (cmd, label, cls = "") => `<button type="button"${cls ? ` clas
 export function renderControl(view, ui) {
   const msg = ui.message ? `<p class="ctl-msg" role="alert">${esc(ui.message)}</p>` : "";
   return `<div class="ctl${ui.overlay ? " ctl-overlay" : ""}">
-${top(view, ui)}${msg}${copyBox(view, ui)}
+${top(view, ui)}${msg}${practiceLine(view, ui)}${copyBox(view, ui)}
 <div class="ctl-cols"><div class="ctl-left">${settings(view, ui)}</div><div class="ctl-right">${status(view)}${players(view, ui)}</div></div>
 </div>`;
 }
@@ -98,6 +98,16 @@ function top(view, ui) {
   // The overlay sits on the projector, which shows its own logo, under its own "Control" header.
   const logo = ui.overlay ? "" : renderLogo("small");
   return `<header class="ctl-top">${logo}<span class="ctl-room">Room <strong>${esc(view.code)}</strong></span>${tag}<div class="ctl-buttons">${btns.join("")}</div></header>`;
+}
+
+/**
+ * In the lobby of a practice room: "Practice room: not counted". Never in the overlay, which sits on
+ * the projector, and the projector never shows the practice flag.
+ * @param {any} view @param {ControlUi} ui
+ */
+function practiceLine(view, ui) {
+  if (ui.overlay || view.phase !== "lobby" || view.practice !== true) return "";
+  return `<p class="ctl-practice">Practice room: not counted</p>`;
 }
 
 /** The wall's words: only strings. @param {any} view @returns {string[]} */

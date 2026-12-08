@@ -350,6 +350,10 @@ async function hostSignIn(): Promise<void> {
   console.log("Host sign-in");
   const first = await newPage("/host", PROJECTOR);
   await shoot(first, "workshop-28-host-signin");
+  // The Create card with Practice room ticked (and the counts line under it), on a teacher's laptop.
+  const laptop = await newPage("/host", LAPTOP);
+  await laptop.check("#practice");
+  await shoot(laptop, "workshop-40-host-signin-practice");
   await first.fill("#passcode", PASSCODE);
   await first.check("#remember");
   await first.click("#createbtn");
@@ -705,6 +709,20 @@ async function randomRoom(): Promise<void> {
   await shoot(thea, "workshop-39-student-youre-next");
 }
 
+/**
+ * The plain counts page (/stats/) on a teacher's laptop, after the rooms above: the dev server
+ * counts into its test store, so the class of 15 and the class of 30 are in it.
+ */
+async function statsPage(): Promise<void> {
+  console.log("Stats page");
+  const page = await newPage("/stats/", LAPTOP);
+  await shoot(page, "workshop-41-stats-signin");
+  await page.fill("#statspass", PASSCODE);
+  await page.click("#statsbtn");
+  await page.locator(".stats-counting").waitFor({ timeout: WAIT });
+  await shoot(page, "workshop-42-stats", true);
+}
+
 async function main(): Promise<void> {
   mkdirSync(OUT, { recursive: true });
   const pw = await import(PLAYWRIGHT!);
@@ -718,6 +736,7 @@ async function main(): Promise<void> {
     await classOf30();
     await controlPanel();
     await randomRoom();
+    await statsPage();
   } finally {
     for (const ws of sockets) ws.close();
     await Promise.all(contexts.map((c) => c.close().catch(() => {})));
