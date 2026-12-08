@@ -16,13 +16,15 @@ Roy wants to learn which letter groups are really easy or hard for his students,
 - **Never counted:** Everyone at once (decided by Roy, 8 Dec); practice rooms; games that start with fewer than 4 players; deploy previews and the dev server (they count into a test store, never the real one, see section 6).
 - **A turn can be marked "don't count".** Nothing uses it yet; the final round (part C) and hints will.
 - **A game ended with End game:** the turns played so far count; its length does not (it had no winner). *Claude's call.*
-- **The offline skip and the host's Skip** are not explosions and are not counted as turns. *Unchanged from the brief.*
+- **The offline skip** is not an explosion and is not counted as a turn. *Unchanged from the brief.* **The host's Skip** is counted on its own (a strong "too hard" signal), never as an explosion.
 
 ## 4. The counts
 All rooms count together. No room code, nickname, player id or time of day is stored. Everything is a running total.
 
-**Per letter group** (for example "starts with AB"; about 1,686 of them), all setups together:
-- turns given, and words accepted in time;
+**Per letter group** (for example "starts with AB"; 1,686 of them), **kept per setup** (Gentle, Normal, Fast, Custom), as the 4 Dec brief says; the page can add the setups together:
+- turns given, words accepted in time, and turns the host skipped;
+- **answer time** of accepted words: under 3 s, 3–6 s, 6–10 s, over 10 s from when that student got the bomb *(buckets: Claude's call)*;
+- **refused tries before the answer**: how many refused words the student on turn typed during those turns;
 - explosions, split by **the time the student had** with the bomb: under 5 s, 5–10 s, 10–20 s, over 20 s. (The hidden fuse carries over from student to student, so a short one says less.) *The buckets are Claude's call.*
 - waiting students: how many **could** have answered (connected, silent answers on) and how many **did**;
 - ghosts: how many could (connected) and how many did;
@@ -32,14 +34,16 @@ All rooms count together. No room code, nickname, player id or time of day is st
 
 **Accepted words by number of letters:** how many accepted turn words had 2, 3, … 14, 15+ letters.
 
-**Game length by group size:** for games that reached a winner, by players at the start (4–7, 8–12, 13–17, 18–24, 25+): how many games, and how many lasted under 3, 3–6, 6–10, 10–15, over 15 minutes (paused time left out).
+**Game length by group size:** for games that reached a winner, per mode (Classic, Random) and setup, by players at the start (4–7, 8–12, 13–17, 18–24, 25+): how many games, and how many lasted under 3, 3–6, 6–10, 10–15, over 15 minutes (paused time left out).
 
-**Refused words:** words refused as "not a word" (on the bomb, silent or ghost), each with how many times it was typed and **in how many different rooms**.
+**Refused words:** words refused as "not a word" (on the bomb, silent or ghost), letters only and at least 3 long, each with how many times it was typed, how many of those **fitted the letters**, and **in how many different rooms**.
 - A room reports each word once to the "rooms" count; the room remembers which words it reported only while it is open.
 - **Limits:** one room can add at most **200 new** words; the store holds at most **20,000**. When it is full, words typed only once are dropped first.
 - Words already blocked (Roy's list, rude words) are refused as "blocked", never as "not a word", so they are never stored.
 
-Size: Claude's estimate is under about 2 MB, 4 MB with the reset copy.
+**Accepted words that are not on the "known" list** (from the 4 Dec brief: "accepted words that students use a lot"): each with how many times and in how many rooms, kept the same way, with the same limits (200 new per room, 20,000 in all). These are real dictionary words, so they carry little risk, but the page treats them like refused words (shown after 3 rooms) to keep one simple rule. *Claude's call.*
+
+Size: Claude's estimate is still under about 2 MB, 4 MB with the reset copy.
 
 ## 5. When counts are saved
 - Each room keeps the current game's counts in memory. They join the server's unsaved total **when the game ends** (a practice room, a small game or Everyone at once throws them away).
@@ -59,19 +63,19 @@ Size: Claude's estimate is under about 2 MB, 4 MB with the reset copy.
 
 ## 8. The plain counts page (`/stats/`)
 - Live site, deploy previews and the dev server. Signing in uses the host passcode or this computer's host key, through the same wrong-attempt limits as the host screen.
-- Lists the raw counts as plain tables: totals per setup, level and type; accepted words by length; game lengths; the letter groups with the most results; the refused words.
+- Lists the raw counts as plain tables: totals per setup, level and type; accepted words by length; game lengths; the letter groups with the most results; the refused words; the accepted words not on the known list.
 - **Refused words are shown only once typed in at least 3 different rooms**, as the new privacy rule says, even here; the page says how many more are waiting. Words since added to the word lists are left out.
 - **Reset counts**: asks for the **typed passcode** even on a remembered computer. It keeps one copy of the old counts (the copy before that is replaced).
 - Plain, in the Workshop look; the proper page with Copy buttons and suggestions is pull request 2.
 
 ## 9. Privacy wording
 - CLAUDE.md's privacy rule changes to the approved wording: "The game keeps anonymous counts of refused words and of results per letter group. It never stores who typed what, in which room, or when. A refused word is only shown once it has been typed in at least 3 different rooms." No accounts, no cookies and no storing of nicknames stay unchanged.
-- **"What Wordfire counts"**: one line on the host's Create a room card (next to the tick box) and in the README: "Wordfire keeps anonymous counts of answers and refused words to improve the letters. Never who typed what."
+- **"What Wordfire counts"**: one line where teachers can see it, on the host's Create a room card (next to the tick box) and in the README: "Wordfire keeps anonymous counts of answers and refused words to improve the letters. Never who typed what."
 - Nothing is logged beyond the existing counts-only log lines.
 
 ## 10. Goals, non-goals
 - Goals: sections 3 to 9, with tests; README and CLAUDE.md updated (also "Everyone at once is never counted").
-- Not now: the misspelling and missing-word lists, level suggestions, Copy buttons (pull request 2); the final round.
+- Not now (pull request 2): the misspelling and missing-word lists, level suggestions (they need about 30 results per letter group, and give Roy text to copy into a file on GitHub; nothing changes by itself), Copy buttons. Not in this batch: the final round.
 - Must not: store anything that ties a word to a room, a student or a time; let a storage failure touch a game (saving runs on its own and only logs "counts-save-failed"); write to the real counts from a preview or the dev server.
 
 ## 11. Left to the plan
