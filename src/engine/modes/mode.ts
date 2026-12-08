@@ -33,6 +33,8 @@ export interface ModeContext {
   /** Records example answers for views. */
   explodedPrompt(p: Prompt): void;
   endGame(winners: PlayerId[]): void;
+  /** Marks the current prompt as not counted: the room reports no `prompt` event for it. */
+  dontCount(): void;
   /** The mode's private state, reset each game. */
   state: Record<string, unknown>;
   /** The knockout activity's private state, reset each game, separate from `state`. */
@@ -59,6 +61,8 @@ export interface GameMode {
   isOn(ctx: ModeContext, pid: PlayerId): boolean;
   /** No-reuse rule. */
   usedScope: "room" | "player";
+  /** True when the room reports this mode's turns, words and games for the anonymous counting. Left out by Everyone at once. */
+  counts?: boolean;
   /**
    * Optional: the lap (1, 2, 3, ...) that Rising difficulty follows. Without it the room counts
    * laps itself: one lap is as many prompts as players were alive when the lap began.

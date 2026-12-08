@@ -11,6 +11,7 @@ import { noopActivity } from "./knockout/activity.ts";
 import { AVATAR_COUNT } from "./avatars.ts";
 import type { Rarity } from "./rarity.ts";
 import { placesOf } from "./endgame.ts";
+import type { CountEvent, PromptOutcome } from "./counting.ts";
 
 export type PlayerId = string;
 
@@ -84,6 +85,24 @@ type Game = {
   /** `dealt` when this lap began, and how many prompts it lasts. */
   lapStart: number;
   lapSize: number;
+  // Counting (see counting.ts). Times are the room's clock; pauses are left out of every length.
+  startedAt: number;
+  /** When the current pause began; null while playing. */
+  pausedAt: number | null;
+  /** Total time paused so far, not counting a pause still going. */
+  pausedMs: number;
+  /** When the current prompt was dealt, and `pausedMs` at that moment. */
+  promptAt: number;
+  promptPausedMs: number;
+  /** The prompt is dealt and not yet closed. */
+  promptOpen: boolean;
+  /** The prompt will be reported (the mode counts and did not call dontCount). */
+  promptCounted: boolean;
+  /** Refused words from the student on turn during this prompt. */
+  promptRefused: number;
+  /** Students who answered this prompt silently, and ghosts who answered it. */
+  promptSilent: Set<PlayerId>;
+  promptGhost: Set<PlayerId>;
 };
 
 export const ROOM_CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ";
@@ -140,6 +159,7 @@ export class Room {
 
   private readonly blockedNames: string[];
   private readonly onChange?: () => void;
+  private readonly onCount?: (e: CountEvent) => void;
   private readonly list: Player[] = [];
   private readonly bannedTokens = new Set<string>();
   private readonly modes: GameMode[];
@@ -163,6 +183,8 @@ export class Room {
     activities?: KnockoutActivity[];
     /** How rare a word is, for the Rarest awards; without word data every word is equally rare. */
     rarity?: Rarity;
+    /** Told what happens in games of modes that count; see counting.ts. A bug in it never affects a game. */
+    onCount?: (e: CountEvent) => void;
   }) {
     this.code = opts.code;
     this.deps = opts.deps;
@@ -170,6 +192,7 @@ export class Room {
     this.bank = opts.bank;
     this.blockedNames = [...opts.blockedNames];
     this.onChange = opts.onChange;
+    this.onCount = opts.onCount;
     this.modes = opts.modes ?? [];
     this.activities = opts.activities ?? [];
     this.rarity = opts.rarity ?? (() => 400000);
@@ -333,10 +356,21 @@ export class Room {
       lap: 1,
       lapStart: 0,
       lapSize: this.list.filter((p) => p.role === "player" && p.alive).length,
+      startedAt: this.deps.now(),
+      pausedAt: null,
+      pausedMs: 0,
+      promptAt: this.deps.now(),
+      promptPausedMs: 0,
+      promptOpen: false,
+      promptCounted: false,
+      promptRefused: 0,
+      promptSilent: new Set(),
+      promptGhost: new Set(),
     };
     g.ctx = this.makeContext(g);
     this.game = g;
     this.phase = "playing";
+    this.emit(g, { kind: "game-start", mode: mode.id, setup: String(this.settings.preset), players: this.list.filter((p) => p.role === "player").length });
     mode.start(g.ctx);
     this.changed();
     return { ok: true };
@@ -346,6 +380,7 @@ export class Room {
     const g = this.game;
     if (!g || this.phase !== "playing") return;
     g.pausedRemaining = this.bombRemaining();
+    g.pausedAt = this.deps.now();
     if (g.bomb) this.deps.clearTimeout(g.bomb.handle);
     this.phase = "paused";
     this.changed();
@@ -358,6 +393,8 @@ export class Room {
     const visible = g.bomb?.visible ?? false;
     const hadBomb = g.bomb !== null;
     g.pausedRemaining = null;
+    if (g.pausedAt !== null) g.pausedMs += this.deps.now() - g.pausedAt;
+    g.pausedAt = null;
     g.bomb = null;
     this.phase = "playing";
     if (hadBomb && remaining !== null) this.armBomb(g, remaining, visible);
@@ -366,6 +403,7 @@ export class Room {
 
   skipPrompt(): void {
     if (!this.game || this.phase !== "playing") return;
+    this.closePrompt(this.game, "skipped");
     this.game.mode.onSkip(this.game.ctx);
     this.changed();
   }
@@ -419,15 +457,16 @@ export class Room {
     else if (this.settings.silentAnswers === true) kind = "silent";
     else return { ok: false, reason: "not-your-turn" };
 
-    if (this.checker.isBlocked(word)) return { ok: false, reason: "blocked" };
-    if (!this.checker.isWord(word)) return { ok: false, reason: "not-a-word" };
-    if (!g.prompt || !this.checker.matches(g.prompt, word)) return { ok: false, reason: "doesnt-match" };
+    if (this.checker.isBlocked(word)) return this.refuse(g, kind, "blocked", word);
+    if (!this.checker.isWord(word)) return this.refuse(g, kind, "not-a-word", word);
+    if (!g.prompt || !this.checker.matches(g.prompt, word)) return this.refuse(g, kind, "doesnt-match", word);
     // The prompt this word answers: a turn word deals the next prompt before it is recorded below.
     const answered = g.prompt;
 
     let result: SubmitResult;
     if (kind === "turn") {
-      if (this.usedSet(g, pid).has(word)) return { ok: false, reason: "used" };
+      if (this.usedSet(g, pid).has(word)) return this.refuse(g, kind, "used", word);
+      this.closePrompt(g, "accepted");
       g.mode.onWord(g.ctx, pid, word);
       result = { ok: true, kind };
     } else if (kind === "silent") {
@@ -440,6 +479,9 @@ export class Room {
       result = g.activity.onWord(g.ctx, pid, word);
     }
     if (result.ok) {
+      if (kind === "silent") g.promptSilent.add(pid);
+      if (kind === "ghost") g.promptGhost.add(pid);
+      this.emit(g, { kind: "word", word, turn: kind === "turn", known: this.checker.isKnown(word) });
       const key = `${pid}\n${word}`;
       if (!g.wordPrompts.has(key)) g.wordPrompts.set(key, answered);
     }
@@ -604,6 +646,7 @@ export class Room {
         this.examplesPrompt = this.examples.length > 0 ? { text: p.text, type: p.type } : null;
       },
       endGame: (winners) => { if (this.live(g)) this.finish(winners); },
+      dontCount: () => { if (this.live(g)) g.promptCounted = false; },
       state: {},
       activityState: {},
     };
@@ -615,6 +658,8 @@ export class Room {
       if (!g.prompt) throw new Error("newPrompt outside a running game");
       return g.prompt;
     }
+    // A prompt still open here ended some other way (a kick, say): it is not counted.
+    this.closePrompt(g, null);
     this.revealWords(g);
     this.countLap(g);
     const p = this.bank.next({
@@ -630,6 +675,13 @@ export class Room {
     g.typing.clear();
     g.recent.push(promptKey(p));
     if (g.recent.length > AVOID_RECENT) g.recent.shift();
+    g.promptAt = this.deps.now();
+    g.promptPausedMs = g.pausedMs;
+    g.promptOpen = true;
+    g.promptCounted = g.mode.counts === true;
+    g.promptRefused = 0;
+    g.promptSilent.clear();
+    g.promptGhost.clear();
     g.activity.onPrompt(g.ctx);
     return p;
   }
@@ -672,6 +724,7 @@ export class Room {
     if (this.game !== g || g.bomb !== bomb || this.phase !== "playing") return;
     g.bomb = null;
     g.knockMoment++;
+    this.closePrompt(g, "exploded");
     g.mode.onExplode(g.ctx);
     this.changed();
   }
@@ -724,6 +777,8 @@ export class Room {
     this.clearBomb();
     this.clearAway();
     if (this.game) {
+      this.closePrompt(this.game, null);
+      this.emit(this.game, { kind: "game-end", winner: winners.length > 0, lengthMs: this.playedMs(this.game, this.game.startedAt, 0) });
       this.game.typing.clear();
       this.revealWords(this.game);
     }
@@ -850,6 +905,7 @@ export class Room {
     // A skip is not an explosion: the last explosion's example words must not come back with it.
     this.examples = [];
     this.examplesPrompt = null;
+    this.closePrompt(g, null);
     g.mode.onAway(g.ctx, away.pid);
     this.changed();
   }
@@ -858,6 +914,57 @@ export class Room {
     if (this.away) this.deps.clearTimeout(this.away.handle);
     this.away = null;
     this.awayPaused = null;
+  }
+
+  /** Reports one counting event, only for modes that count. A bug in the counting never reaches the game. */
+  private emit(g: Game, e: CountEvent): void {
+    if (g.mode.counts !== true || !this.onCount) return;
+    try {
+      this.onCount(e);
+    } catch {
+      // Counting must never break a game.
+    }
+  }
+
+  /** Milliseconds since `since`, with the time spent paused (`pausedBefore` of it was already paused then) left out. */
+  private playedMs(g: Game, since: number, pausedBefore: number): number {
+    const now = this.deps.now();
+    const paused = g.pausedMs - pausedBefore + (g.pausedAt !== null ? now - g.pausedAt : 0);
+    return Math.max(0, now - since - paused);
+  }
+
+  /** Counts a refused word (for the student on turn and for the refused-words counts), then returns the refusal. */
+  private refuse(g: Game, kind: "turn" | "silent" | "ghost", reason: "blocked" | "not-a-word" | "doesnt-match" | "used", word: string): SubmitResult {
+    if (kind === "turn") g.promptRefused++;
+    if (reason === "not-a-word" && /^[a-z]+$/.test(word) && word.length >= 3) {
+      this.emit(g, { kind: "refused", word, fits: !!g.prompt && this.checker.matches(g.prompt, word) });
+    }
+    return { ok: false, reason };
+  }
+
+  /**
+   * Ends the current prompt. With an outcome it reports it, if the prompt is open and counted; with null it
+   * closes it without a report. Closing an already closed prompt does nothing.
+   */
+  private closePrompt(g: Game, outcome: PromptOutcome | null): void {
+    if (!g.promptOpen) return;
+    g.promptOpen = false;
+    if (outcome === null || !g.promptCounted || !g.prompt) return;
+    const alive = g.ctx.alive();
+    const silentOn = this.settings.silentAnswers === true;
+    const ghostsOn = g.activity.id !== "none";
+    this.emit(g, {
+      kind: "prompt",
+      prompt: g.prompt,
+      outcome,
+      upMs: this.playedMs(g, g.promptAt, g.promptPausedMs),
+      refusedTries: g.promptRefused,
+      silent: { able: silentOn ? alive.filter((p) => p.connected && !g.mode.isOn(g.ctx, p.id)).length : 0, did: g.promptSilent.size },
+      ghost: {
+        able: ghostsOn ? this.list.filter((p) => p.role === "player" && !p.alive && p.connected).length : 0,
+        did: g.promptGhost.size,
+      },
+    });
   }
 
   private changed(): void {

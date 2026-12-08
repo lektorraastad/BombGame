@@ -145,6 +145,7 @@ export function makeTurnMode(o: { id: string; name: string; description: string;
     name: o.name,
     description: o.description,
     usedScope: "room",
+    counts: true,
     settings: [...TURN_SETTINGS, ...(o.extraSettings ?? [])],
     start(ctx) {
       const seats = ctx.alive().map((p) => p.id);
