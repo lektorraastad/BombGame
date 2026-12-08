@@ -20,6 +20,7 @@ Roy is a teacher, not a developer. Explain things in plain language, keep messag
   - Batch 10, `2026-11-30-polish-design.md`: the warm boom, names on one line, plain-text past words on the projector, "Could have said", a refused word coming back with "Esc to clear". The parked boom versions in `2026-11-30-boom-lab/` are dropped.
   - Batch 11, `2026-12-02-hearts-ghosts-words-design.md`: hearts in the laptop's text box, "You're out!", the ghost screen and "You're back!", the "Just watch" choice, a snappier Enter, more accepted words (answers only).
   - Batch 12, part 1, `2026-12-04-random-order-offline-skip-design.md`: the Random mode (a shuffled order each lap), the "You're next!" setting (the next student's own laptop only) and the offline skip (5 s, then a heart).
+  - Batch 12, part 2, pull request 1, the counting (collecting only), `2026-12-08-counting-collecting-design.md`: anonymous counts per letter group, refused and unknown accepted words, game lengths, the Practice room tick box and a plain `/stats/` page.
   - The bot page, `2026-12-02-bot-page-design.md`.
   - `docs/design-principles.md` holds the **visual design principles and the chosen "Workshop" theme**. Read it before any visual work.
   - `docs/superpowers/plans/` also has the early plans: connection test, engine, word lists and playable game.
@@ -32,6 +33,7 @@ Roy is a teacher, not a developer. Explain things in plain language, keep messag
   - `data/raw/` also holds the CEFR-J list (`cefrj-vocabulary-profile-1.5.csv`) and Claude's name lists: `names-places.txt` (sections `# countries`, `# nationalities and languages`, `# cities`), `names-holidays.txt` and `names-brands.txt`. Roy may add two optional files: `known-extra.txt` (accepted, counts as known, makes letters easier and can be an example answer) and `names-extra.txt` (accepted as answers only).
   - `data/generated/beginner.txt` holds the beginner words (CEFR-J A1–A2, known names, `known-extra.txt`). Prompt levels come from them (`LEVEL_MIN` in `src/engine/prompts.ts`), and example answers are picked from them first.
   - `src/server/` holds the transport-independent hub, protocol and passcode handling.
+  - **The counting:** `src/engine/counting.ts` (the `CountEvent` the room reports), `counts: true` on Classic and Random and `ctx.dontCount()` (`src/engine/modes/`), `src/server/counting/` (`counts.ts` the totals, `keeper.ts` the saving, `memory-store.ts`, `stats-view.ts`, `choose-store.ts` which picks the store), `netlify/server/blobs-store.ts` (the Netlify Blobs store), the marker file `data/generated/counting-live.txt`, the stores `wordfire-counts` (live) and `wordfire-counts-test` (previews), and the `/stats/` page (passcode or remembered computer; Reset needs the typed passcode and keeps one copy).
   - `netlify/server/index.ts` is the thin Netlify Server adapter. It can't run locally.
   - `public/bots/` is the **bot page** (`/bots/`, a test tool on deploy previews and the dev server only: the production build deletes it, see `netlify.toml`). With the room code and the host passcode it fills a room with bots that play like students; `bot-brain.js` is the pure part, and `words.txt` is a copy of `known.txt` written by `npm run build:words`. Design: `docs/superpowers/specs/2026-12-02-bot-page-design.md`.
   - `scripts/dev-server.ts` is the local server with a minimal WebSocket implementation (`npm run dev`, passcode `test`).
@@ -52,13 +54,14 @@ Roy is a teacher, not a developer. Explain things in plain language, keep messag
 - **Passcode:** `HOST_PASSCODE` is a Netlify environment variable. It's never logged, never sent to clients and never stored in the browser.
 - **Host key (batch 9):** when "Remember me" is ticked, the server answers a correct passcode with a host key (signed with a secret derived from `HOST_PASSCODE`, valid for a year), and that computer keeps it in `localStorage` (`wordfire.hostKey`) in place of the passcode. Like the passcode it's never logged, never shown and never sent to students. Changing `HOST_PASSCODE` signs every remembered computer out.
 - **Health check:** `/api/health` shows word counts. The connection test is at `/check/`.
+- **Counts (batch 12 part 2):** the anonymous counts are kept in Netlify Blobs (`@netlify/blobs`, pinned to 11.1.12). Only the live build writes the marker file `data/generated/counting-live.txt` (see `netlify.toml`; the file is git-ignored). With the marker the server uses the store `wordfire-counts`. Without it, a deploy preview uses the store `wordfire-counts-test` (one per deploy, so it can be tried safely) and the dev server keeps counts in memory. Check `/api/health`: `"counting"` says `"live"`, `"test"` or `"off"`. No counts are in it.
 - **Fallback:** if Netlify Server stops working, the fallback host is Cloudflare. Only the adapter would change.
 - **`@netlify/server`** is pinned to 0.1.6, the version every live build since 6 November 2026 used (it was `"latest"` until batch 3). Update it on a branch and test it on a deploy preview first.
 
 ## Rules that must not be broken
 - **No deploys on lesson days.** A deploy restarts the server and ends every game, so use a branch and a Netlify deploy preview for anything Roy wants to try first.
-- **Privacy:** no accounts, no analytics, no cookies, and no logging of nicknames or words. Rooms live in memory only.
-  - Roy has approved changing this rule **when the counting is built** (see "What's next"), and not before. The new wording will be: "The game keeps anonymous counts of refused words and of results per letter group. It never stores who typed what, in which room, or when. A refused word is only shown once it has been typed in at least 3 different rooms." No accounts, no cookies and no storing of nicknames stay unchanged.
+- **Privacy:** no accounts, no analytics, no cookies, and no logging of nicknames or words. Rooms live in memory only. The game keeps anonymous counts of words students type and of results per letter group. It never stores who typed what, in which room, or when. A typed word is only shown once it has been typed in at least 3 different rooms. Only the live site writes the real counts (deploy previews and the dev server never do). Roy approved this wording on 8 December 2026.
+  - Everyone at once is never counted. Games that start with fewer than 4 players and practice rooms are never counted.
 - **The projector and the ⚙ overlay never show** scores, ghost points, tokens or the passcode. Ghosts on the results screen are ranked without points. The overlay may be on a mirrored screen the class can see.
 - **Student input is untrusted.** Validate every message, escape all rendered text, and never let one room or one client crash the server.
 - **Design work never changes game logic.** Use themes (named colour lists chosen in settings) and the single swappable bomb file, as described in `docs/design-principles.md`.
@@ -69,17 +72,19 @@ Roy is a teacher, not a developer. Explain things in plain language, keep messag
 - **How we've built things so far:** test-first (watch each test fail before writing the code), a written design approved by Roy before any building, then a plan, then implementation with review. Keep that up.
 
 ## Where the game stands
-- **Every design listed above is live** on https://wordfire.netlify.app: the redesign and batches 1 to 11 (batch 11 and the bot page merged on 2 December 2026, PR lektorraastad/BombGame#13), and batch 12 part 1, Random order and the offline skip (merged on 4 December 2026, PR lektorraastad/BombGame#15). Screenshots of every screen in every theme are in `docs/screenshots/`.
+- **Every design listed above is live, except the counting (batch 12 part 2, below)** on https://wordfire.netlify.app: the redesign and batches 1 to 11 (batch 11 and the bot page merged on 2 December 2026, PR lektorraastad/BombGame#13), and batch 12 part 1, Random order and the offline skip (merged on 4 December 2026, PR lektorraastad/BombGame#15). Screenshots of every screen in every theme are in `docs/screenshots/`.
+- **The collecting is built on branch `claude/charming-einstein-e2za17` but is not live:** it waits for Roy's deploy-preview test and merge.
 - **Not checked yet:** whether a closed laptop lid shows the student as offline quickly (the server has no ping), so the offline skip may not happen then.
 - **The game has been used in real lessons** with Roy's class (by 2 December 2026).
 - **The bot page** (`/bots/`) works on deploy previews and the dev server only.
 - **Small known issues and parked ideas** are in `docs/improvements.md`: the lag fix ("Fewer full redraws", waiting until a classroom shows a freeze), the points ideas, plain-text past words on the laptops, and other possible future improvements.
 
 ## What's next
-Batch 12 part 2, the counting, is being designed (4 December 2026). Roy plans new work with Claude in his claude.ai Project ("Bomb game"), whose doc `future-ideas.md` holds the ideas, and hands each one over when he wants it built. Build only what Roy asks for, with the usual short design, his approval, a plan and review.
+Batch 12 part 2, the counting, is built in pieces. The collecting (pull request 1) is built and waits for Roy's deploy-preview test and merge. Roy plans new work with Claude in his claude.ai Project ("Bomb game"), whose doc `future-ideas.md` holds the ideas, and hands each one over when he wants it built. Build only what Roy asks for, with the usual short design, his approval, a plan and review.
 
-Approved by Roy and waiting for him to say go, in this order:
-1. **The counting:** anonymous counts of refused words and of results per letter group, a stats page behind `HOST_PASSCODE`, and a "practice room" tick box so test games aren't counted. Needs lasting storage (for example Netlify Blobs); deploy previews and the dev server must not write to the real counts. This is when the privacy rule above changes.
-2. **Teachers create and share rooms:** one shared host link for other teachers, a Copy link button next to the room code, mode and setup on the Create screen, a "For teachers" page and a demo with computer players.
+In this order:
+1. **The small fixes (part B)**, then **the Final round button (part C)**.
+2. **The stats page proper (pull request 2):** misspelling and missing-word lists, level suggestions, Copy buttons. It gets its own design once there are real counts.
+3. **Teachers create and share rooms:** one shared host link for other teachers, a Copy link button next to the room code, mode and setup on the Create screen, a "For teachers" page and a demo with computer players.
 
 Later: the "Slate and violet" theme, the Teams and Class vs the bomb modes, and open games with a public lobby (on a second site).

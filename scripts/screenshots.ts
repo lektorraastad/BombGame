@@ -198,6 +198,8 @@ async function lobbyFits(page: any, students: number): Promise<void> {
 /** One screenshot of the page as it is now (or the whole page), once fonts and redraws settle. */
 async function shoot(page: any, name: string, fullPage = false): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
+  // A full-page shot of a long page would show banding from the fixed body background.
+  if (fullPage) await page.addStyleTag({ content: "body { background-attachment: scroll !important; }" });
   await page.waitForTimeout(300);
   const path = new URL(`${name}.png`, OUT).pathname;
   await page.screenshot({ path, fullPage });
