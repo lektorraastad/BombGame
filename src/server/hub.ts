@@ -12,6 +12,10 @@ import { controlView, playerView, projectorView } from "../engine/views.ts";
 import { validate } from "./protocol.ts";
 import type { ClientMsg, Role, ServerMsg } from "./protocol.ts";
 import { AttemptLimiter, passcodeMatches, makeHostKey, hostKeyValid } from "./passcode.ts";
+import type { CountEvent } from "../engine/counting.ts";
+import { GameTally, RoomWords, type Counts } from "./counting/counts.ts";
+import type { CountKeeper } from "./counting/keeper.ts";
+import { statsView, type StatsView } from "./counting/stats-view.ts";
 
 export type Conn = { send(text: string): void; close(code: number, reason: string): void };
 export type ConnHandle = { message(text: string): void; closed(): void };
@@ -63,6 +67,12 @@ type HubRoom = {
   sparks: Moment[];
   /** The current turn (who has the bomb, and which prompt), timed from when the hub first saw it. */
   turn: { key: string; startedAt: number; pausedAt: number | null; pausedMs: number } | null;
+  /** A practice room: set when the room is made, and its games are never counted. */
+  practice: boolean;
+  /** The words this room has reported to the counts, for as long as the room is open. */
+  words: RoomWords;
+  /** The running game's counts until it ends; null between games. */
+  tally: GameTally | null;
 };
 
 /** The parts of a room that lastEvent and the moments compare between broadcasts. */
@@ -194,6 +204,9 @@ export class Hub {
   private readonly rooms = new Map<string, HubRoom>();
   private readonly limiter = new AttemptLimiter();
   private readonly promptCounts: PromptCounts;
+  /** Where counted games go; without it nothing is counted. */
+  private readonly counting: CountKeeper | undefined;
+  private readonly blockedNames: Set<string>;
   private nextClient = 1;
 
   constructor(opts: {
@@ -201,12 +214,15 @@ export class Hub {
     words: { checker: WordChecker; bank: PromptBank; blockedNames: string[]; rarity: Rarity };
     passcode: string | undefined;
     log?: (event: string, n?: number) => void;
+    counting?: CountKeeper;
   }) {
     this.deps = opts.deps;
     this.words = opts.words;
     this.passcode = opts.passcode === "" ? undefined : opts.passcode;
     this.log = opts.log ?? (() => {});
     this.promptCounts = countPrompts(opts.words.bank);
+    this.counting = opts.counting;
+    this.blockedNames = new Set(opts.words.blockedNames.map((w) => w.toLowerCase()));
   }
 
   roomCount(): number {
@@ -261,7 +277,8 @@ export class Hub {
       return;
     }
     if (msg.t === "typing" && ++c.typingCount > MAX_TYPING_PER_WINDOW) return;
-    if (c.room) this.touch(c.room);
+    // The stats page is not part of any room, so asking for it keeps no room open.
+    if (c.room && msg.t !== "stats" && msg.t !== "statsReset") this.touch(c.room);
 
     switch (msg.t) {
       case "create": return this.create(c, msg);
@@ -273,6 +290,8 @@ export class Hub {
       case "avatar": return this.avatar(c, msg.avatar);
       case "cmd": return this.command(c, msg);
       case "leave": return this.unbind(c);
+      case "stats": return this.stats(c, msg);
+      case "statsReset": return this.statsReset(c, msg);
     }
   }
 
@@ -283,7 +302,10 @@ export class Hub {
     if (this.rooms.size >= MAX_ROOMS) return this.send(c, { t: "error", reason: "server-full" });
 
     const code = makeRoomCode(this.deps.random, new Set(this.rooms.keys()));
-    const hr: HubRoom = { room: undefined as unknown as Room, hostToken: randomUUID(), clients: new Set(), idle: null, broadcastQueued: false, seen: null, refused: null, sparks: [], turn: null };
+    const hr: HubRoom = {
+      room: undefined as unknown as Room, hostToken: randomUUID(), clients: new Set(), idle: null, broadcastQueued: false,
+      seen: null, refused: null, sparks: [], turn: null, practice: msg.practice === true, words: new RoomWords(), tally: null,
+    };
     hr.room = createRoom({
       code,
       deps: this.deps,
@@ -292,6 +314,7 @@ export class Hub {
       blockedNames: this.words.blockedNames,
       rarity: this.words.rarity,
       onChange: () => this.queueBroadcast(hr),
+      onCount: (e) => this.count(hr, e),
     });
     this.rooms.set(code, hr);
     this.log("room-created", this.rooms.size);
@@ -417,6 +440,91 @@ export class Hub {
     return { ok: true };
   }
 
+  // ---- counting ----
+
+  /**
+   * One counting event from a room. A game is tallied from its start; when it ends, an eligible game's
+   * counts go to the keeper and are saved. A word on either block list is never counted. Nothing here
+   * may break a game, and the log never names a word.
+   */
+  private count(hr: HubRoom, e: CountEvent): void {
+    const keeper = this.counting;
+    if (!keeper) return;
+    try {
+      // A room that has closed (or is closing) counts nothing more: its unfinished game is dropped.
+      if (this.rooms.get(hr.room.code) !== hr) {
+        hr.tally = null;
+        return;
+      }
+      if (e.kind === "game-start") hr.tally = new GameTally(hr.practice);
+      const tally = hr.tally;
+      if (!tally) return;
+      if (e.kind === "refused") {
+        const w = e.word.toLowerCase();
+        if (this.blockedNames.has(w) || this.words.checker.isBlocked(w)) return;
+      }
+      tally.take(e);
+      if (e.kind !== "game-end") return;
+      hr.tally = null;
+      if (!tally.eligible()) return;
+      keeper.addGame(tally.toCounts(hr.words));
+      keeper.save().catch(() => this.log("counts-error"));
+    } catch {
+      this.log("counts-error");
+    }
+  }
+
+  // ---- the stats page ----
+
+  /** The stats page: the passcode or a host key, through the host screen's wrong-attempt limits. Binds to no room. */
+  private stats(c: Client, msg: Extract<ClientMsg, { t: "stats" }>): void {
+    const ok = "hostKey" in msg ? this.keyOk(c, msg.hostKey) : this.passcodeOk(c, msg.passcode);
+    if (!ok) return;
+    const keeper = this.counting;
+    if (!keeper) return this.send(c, { t: "error", reason: "no-counting" });
+    this.answerStats(c, keeper, keeper.current());
+  }
+
+  /** Resetting needs the typed passcode (the protocol refuses a host key). Answers with the fresh view. */
+  private statsReset(c: Client, msg: Extract<ClientMsg, { t: "statsReset" }>): void {
+    if (!this.passcodeOk(c, msg.passcode)) return;
+    const keeper = this.counting;
+    if (!keeper) return this.send(c, { t: "error", reason: "no-counting" });
+    this.answerStats(c, keeper, keeper.reset().then(() => {
+      this.log("counts-reset");
+      return keeper.current();
+    }));
+  }
+
+  /** Sends the view once the counts are read; any failure is logged and answered, never thrown. */
+  private answerStats(c: Client, keeper: CountKeeper, counts: Promise<Counts>): void {
+    counts
+      .then((cs) => this.sendLater(c, { t: "stats", view: this.statsViewOf(cs, keeper) }))
+      .catch(() => {
+        this.log("stats-error");
+        this.sendLater(c, { t: "error", reason: "stats-unavailable" });
+      });
+  }
+
+  private statsViewOf(cs: Counts, keeper: CountKeeper): StatsView {
+    const { checker, bank } = this.words;
+    return statsView(cs, keeper.target, {
+      isWord: (w) => checker.isWord(w),
+      isKnown: (w) => checker.isKnown(w),
+      isBlocked: (w) => checker.isBlocked(w) || this.blockedNames.has(w),
+      levelOf: (key) => bank.levelOfKey(key),
+    });
+  }
+
+  /** A send from a promise: the connection may have closed meanwhile, so a failure is only logged. */
+  private sendLater(c: Client, msg: ServerMsg): void {
+    try {
+      this.send(c, msg);
+    } catch {
+      this.log("send-error");
+    }
+  }
+
   // ---- helpers ----
 
   /** Checks the passcode, sending the error itself. Only wrong attempts count towards the limits. */
@@ -536,7 +644,7 @@ export class Hub {
       let text: string | null = null;
       if (c.role === "host" || c.role === "control") {
         const role = c.role;
-        if (!shared.has(role)) shared.set(role, viewText(() => (role === "host" ? withMoments(projectorView(room)) : { ...controlView(room), promptCounts: this.promptCounts })));
+        if (!shared.has(role)) shared.set(role, viewText(() => (role === "host" ? withMoments(projectorView(room)) : { ...controlView(room), promptCounts: this.promptCounts, practice: hr.practice })));
         text = shared.get(role)!;
       } else if (c.role === "player" && c.pid) {
         const pid = c.pid;
@@ -593,6 +701,7 @@ export class Hub {
     if (this.rooms.get(hr.room.code) !== hr) return;
     this.rooms.delete(hr.room.code);
     hr.idle = null;
+    hr.tally = null; // a game still running when the room closes is not counted
     for (const c of [...hr.clients]) {
       this.detach(c);
       this.safeClose(c, CLOSE_ROOM_CLOSED, "Room closed");

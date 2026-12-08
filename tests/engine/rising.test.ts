@@ -35,6 +35,7 @@ function setup(mode: "classic" | "everyone", n = 4, seed = 3, settings: Record<s
   const dealt: Prompt[] = [];
   const bank: PromptBank = {
     size: (band, types) => real.size(band, types),
+    levelOfKey: (key) => real.levelOfKey(key),
     next(opts) {
       stages.push(opts.stage);
       const p = real.next(opts);

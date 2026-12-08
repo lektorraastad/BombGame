@@ -109,3 +109,28 @@ test("hostKey is treated alike in create, host and control", () => {
     assert.deepEqual(validate(JSON.stringify({ t, code: "ABCD", token: "t", passcode: "p", remember: "yes" })), { t, code: "ABCD", token: "t", passcode: "p" });
   }
 });
+
+test("create keeps practice: true and drops any other practice value", () => {
+  assert.deepEqual(validate(JSON.stringify({ t: "create", token: "t", passcode: "p", practice: true })), { t: "create", token: "t", passcode: "p", practice: true });
+  assert.deepEqual(validate(JSON.stringify({ t: "create", token: "t", passcode: "p", remember: true, practice: true })), { t: "create", token: "t", passcode: "p", remember: true, practice: true });
+  assert.deepEqual(validate(JSON.stringify({ t: "create", token: "t", hostKey: "k", practice: true })), { t: "create", token: "t", hostKey: "k", practice: true });
+  assert.deepEqual(validate(JSON.stringify({ t: "create", token: "t", passcode: "p", practice: "yes" })), { t: "create", token: "t", passcode: "p" });
+  assert.deepEqual(validate(JSON.stringify({ t: "create", token: "t", hostKey: "k", practice: 1 })), { t: "create", token: "t", hostKey: "k" });
+});
+
+test("stats takes a passcode or a host key; statsReset takes the typed passcode only", () => {
+  ok({ t: "stats", passcode: "secret" });
+  ok({ t: "stats", hostKey: "k" });
+  ok({ t: "statsReset", passcode: "secret" });
+  assert.deepEqual(validate(JSON.stringify({ t: "stats", passcode: "p", hostKey: "k" })), { t: "stats", hostKey: "k" });
+  assert.deepEqual(validate(JSON.stringify({ t: "stats", passcode: "p", extra: 1 })), { t: "stats", passcode: "p" });
+  bad(JSON.stringify({ t: "stats" }));
+  bad(JSON.stringify({ t: "stats", passcode: 5 }));
+  bad(JSON.stringify({ t: "stats", passcode: "p".repeat(201) }));
+  bad(JSON.stringify({ t: "stats", hostKey: "" }));
+  bad(JSON.stringify({ t: "stats", hostKey: "k".repeat(201) }));
+  bad(JSON.stringify({ t: "statsReset", hostKey: "k" }));
+  bad(JSON.stringify({ t: "statsReset", passcode: "p", hostKey: "k" }));
+  bad(JSON.stringify({ t: "statsReset" }));
+  bad(JSON.stringify({ t: "statsReset", passcode: ["p"] }));
+});

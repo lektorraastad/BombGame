@@ -1,18 +1,22 @@
 // The /api/health answer, shared by the Netlify adapter and the dev server.
-// Word counts, room count and start time only: nothing private.
+// Word counts, room count, start time and where counts go: nothing private, and never a count.
 import type { Summary } from "../words/build.ts";
+import type { CountingTarget } from "./counting/keeper.ts";
 
 export type Health = {
   status: number;
   body:
-    | { ok: true; words: Summary["counts"]; rooms: number; startedAt: number }
+    | { ok: true; words: Summary["counts"]; rooms: number; startedAt: number; counting: CountingTarget }
     | { ok: false; error: "words-not-loaded"; kind: string };
 };
 
-/** `words` is null when the word files failed to load; `kind` then says why (see wordsErrorKind). */
-export function health(words: Summary["counts"] | null, rooms: number, startedAt: number, kind = "unknown"): Health {
+/**
+ * `words` is null when the word files failed to load; `kind` then says why (see wordsErrorKind).
+ * `counting` says where this server's counts go: the live store, a test store, or nowhere.
+ */
+export function health(words: Summary["counts"] | null, rooms: number, startedAt: number, kind = "unknown", counting: CountingTarget = "off"): Health {
   if (!words) return { status: 500, body: { ok: false, error: "words-not-loaded", kind } };
-  return { status: 200, body: { ok: true, words, rooms, startedAt } };
+  return { status: 200, body: { ok: true, words, rooms, startedAt, counting } };
 }
 
 /**

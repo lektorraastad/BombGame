@@ -51,6 +51,8 @@ export interface PromptBank {
   next(opts: { band: Band; types: PromptType[]; random: () => number; avoid: string[]; stage?: number }): Prompt;
   /** How many distinct prompts the band can deal at stage 1. */
   size(band: Band, types: PromptType[]): number;
+  /** The level of the prompt with this key (`promptKey` format, "type:text"); null when the bank has no such prompt. */
+  levelOfKey(key: string): Level | null;
 }
 
 /** Identifies a prompt in `avoid` lists. */
@@ -60,6 +62,7 @@ export function createPromptBank(prompts: Prompt[]): PromptBank {
   const kept = prompts.filter((p) => p.count >= MIN_ANSWERS);
   const ofTypes = (types: PromptType[]) => kept.filter((p) => types.includes(p.type));
   const inLevels = (pool: Prompt[], levels: Level[]) => pool.filter((p) => levels.includes(levelOf(p)));
+  const levelByKey = new Map(prompts.map((p) => [promptKey(p), levelOf(p)]));
 
   /**
    * The groups to deal from. If none of the band's levels has a prompt of these types, it widens
@@ -90,6 +93,7 @@ export function createPromptBank(prompts: Prompt[]): PromptBank {
   }
 
   return {
+    levelOfKey: (key) => levelByKey.get(key) ?? null,
     size: (band, types) => new Set(dealable(band, 1, ofTypes(types)).pools.flat()).size,
     next({ band, types, random, avoid, stage }) {
       const { groups, pools } = dealable(band, cleanStage(stage), ofTypes(types));

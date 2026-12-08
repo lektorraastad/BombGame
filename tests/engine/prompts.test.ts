@@ -212,3 +212,15 @@ test("throws only when the bank has no prompt of these types", () => {
   assert.equal(bank.size("hard", ["ends"]), 0);
   assert.equal(bank.size("easy", []), 0);
 });
+
+test("levelOfKey gives a prompt key's level, or null for a key the bank doesn't know", () => {
+  const bank = createPromptBank(fixturePrompts);
+  assert.equal(bank.levelOfKey("starts:st"), "veryEasy");
+  assert.equal(bank.levelOfKey("ends:ast"), "easy");
+  assert.equal(bank.levelOfKey("contains:oun"), "medium");
+  assert.equal(bank.levelOfKey("ends:ky"), "hard");
+  assert.equal(bank.levelOfKey("contains:st"), null, "same letters, other type");
+  assert.equal(bank.levelOfKey("contains:qq"), null);
+  assert.equal(bank.levelOfKey("constructor"), null);
+  assert.equal(bank.levelOfKey(""), null);
+});
