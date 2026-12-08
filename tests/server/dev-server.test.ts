@@ -114,6 +114,7 @@ test("health reports word counts", async () => {
   assert.equal(body.ok, true);
   assert.deepEqual(body.words, summary.counts);
   assert.equal(typeof body.rooms, "number");
+  assert.equal(body.counting, "test");
   assert.equal(typeof body.startedAt, "number");
   assert.ok(body.startedAt <= Date.now());
 });
