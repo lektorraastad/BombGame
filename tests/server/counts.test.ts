@@ -69,6 +69,28 @@ test("eligible", () => {
   assert.equal(run(false, [start(4)]), true);
 });
 
+test("eligible only for classic and random", () => {
+  const run = (mode: string) => { const t = new GameTally(false); t.take(start(4, mode)); return t.eligible(); };
+  assert.equal(run("classic"), true);
+  assert.equal(run("random"), true);
+  assert.equal(run("everyone"), false);
+  assert.equal(run("teams"), false);
+});
+
+test("in-game word maps are bounded", () => {
+  const t = new GameTally(false);
+  t.take(start());
+  for (let i = 0; i < 1001; i++) {
+    const w = "w" + String.fromCharCode(97 + Math.floor(i / 676), 97 + Math.floor(i / 26) % 26, 97 + (i % 26)) + "xyz";
+    t.take({ kind: "refused", word: w, fits: false } as CountEvent);
+    t.take({ kind: "word", word: w, known: false, turn: false } as CountEvent);
+  }
+  const allowAll = { report: () => ({ allowed: true, firstTime: true }) } as unknown as RoomWords;
+  const c = t.toCounts(allowAll);
+  assert.equal(Object.keys(c.refused).length, 1000);
+  assert.equal(Object.keys(c.unknown).length, 1000);
+});
+
 test("a game without a winner adds nothing to games", () => {
   const t = new GameTally(false);
   t.take(start()); t.take(prompt(P("st"), "accepted", 1000)); t.take(end(false, 600_000));

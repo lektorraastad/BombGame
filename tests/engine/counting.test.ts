@@ -266,3 +266,23 @@ test("a counting bug never breaks the game", () => {
   room.endGame();
   assert.equal(room.phase, "results");
 });
+
+test("game-start counts only players connected at the start", () => {
+  const { deps } = makeDeps(7);
+  const events: CountEvent[] = [];
+  const room = new Room({
+    code: "ABCD", deps, checker: makeTestChecker(), bank: createPromptBank(fixturePrompts), blockedNames: fixtureBlocked,
+    modes: [classicMode], activities: [ghostActivity, noopActivity], onCount: (e) => { events.push(e); },
+  });
+  const ids: PlayerId[] = [];
+  for (let i = 0; i < 5; i++) {
+    const j = room.join("tok" + i, "Player" + i);
+    assert.ok(j.ok);
+    if (j.ok) ids.push(j.playerId);
+  }
+  room.disconnect(ids[4]);
+  room.updateSettings({ mode: "classic", ...TEST_BASE });
+  assert.deepEqual(room.start(), { ok: true });
+  const start = events.find((e) => e.kind === "game-start") as Extract<CountEvent, { kind: "game-start" }>;
+  assert.equal(start.players, 4);
+});

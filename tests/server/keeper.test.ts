@@ -167,6 +167,16 @@ test("reset keeps a copy in counts-previous and empties everything", async () =>
   assert.equal(stored(s, "counts-previous").lengths[5], 3);
 });
 
+test("a second reset keeps the first backup", async () => {
+  const s = memoryStore();
+  const { keeper } = make(s);
+  keeper.addGame(game(2));
+  await keeper.save();
+  await keeper.reset();
+  await keeper.reset();
+  assert.equal(stored(s, "counts-previous").lengths[5], 2);
+});
+
 test("reset on empty storage writes no previous copy", async () => {
   const s = memoryStore();
   const { keeper } = make(s);

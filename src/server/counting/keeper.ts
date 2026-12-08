@@ -51,7 +51,11 @@ export class CountKeeper {
     return this.queue(async () => {
       if (this.store) {
         const { data } = await this.store.read("counts");
-        if (data !== null && data !== undefined) await this.store.write("counts-previous", data as Counts);
+        // Keep the backup: copy raw data we can't read (to recover it) or real counts, never an empty total.
+        if (data !== null && data !== undefined) {
+          const valid = cleanCounts(data);
+          if (!valid || !isEmpty(valid)) await this.store.write("counts-previous", data as Counts);
+        }
         await this.store.write("counts", emptyCounts());
       }
       this.unsaved = emptyCounts();

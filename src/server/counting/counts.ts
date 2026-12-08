@@ -11,6 +11,8 @@ export const COUNTS_VERSION = 1;
 export const MIN_COUNTED_PLAYERS = 4;
 export const MAX_NEW_WORDS_PER_ROOM = 200;
 export const MAX_WORDS = 20_000;
+/** Most distinct refused words (and, separately, unknown words) one game keeps. */
+export const MAX_WORDS_PER_GAME = 1000;
 
 export type Setup = "gentle" | "normal" | "fast" | "custom";
 export type CountMode = "classic" | "random";
@@ -186,6 +188,7 @@ export class RoomWords {
 /** One game's reports, kept as plain tallies until the game ends. */
 export class GameTally {
   private started = false;
+  private modeOk = false;
   private players = 0;
   private mode: CountMode = "classic";
   private setup: Setup = "custom";
@@ -196,7 +199,7 @@ export class GameTally {
   constructor(private practice: boolean) {}
 
   eligible(): boolean {
-    return !this.practice && this.started && this.players >= MIN_COUNTED_PLAYERS;
+    return !this.practice && this.started && this.modeOk && this.players >= MIN_COUNTED_PLAYERS;
   }
 
   take(e: CountEvent): void {
@@ -204,6 +207,7 @@ export class GameTally {
       case "game-start":
         this.started = true;
         this.players = e.players;
+        this.modeOk = e.mode === "classic" || e.mode === "random";
         this.mode = e.mode === "random" ? "random" : "classic";
         this.setup = (SETUPS as string[]).includes(e.setup) ? (e.setup as Setup) : "custom";
         break;
@@ -226,12 +230,13 @@ export class GameTally {
       case "word": {
         if (e.turn) this.c.lengths[Math.min(Math.max(e.word.length, 2), MAX_WORD_LENGTH)]++;
         const w = e.word.toLowerCase();
-        if (!e.known && WORD.test(w)) this.unknown.set(w, (this.unknown.get(w) ?? 0) + 1);
+        if (!e.known && WORD.test(w) && (this.unknown.has(w) || this.unknown.size < MAX_WORDS_PER_GAME)) this.unknown.set(w, (this.unknown.get(w) ?? 0) + 1);
         break;
       }
       case "refused": {
         const w = e.word.toLowerCase();
         if (w.length < 3 || !WORD.test(w)) break;
+        if (!this.refused.has(w) && this.refused.size >= MAX_WORDS_PER_GAME) break;
         const r = this.refused.get(w) ?? [0, 0];
         r[0]++; if (e.fits) r[1]++;
         this.refused.set(w, r);

@@ -169,14 +169,14 @@ The game was tested with 32 computer players answering at the same time on one t
 Wordfire keeps anonymous counts of answers and refused words to improve the letters. Never who typed what. It doesn't store nicknames, room codes or times, and a typed word only shows up on the stats page once it has been typed in at least 3 different rooms.
 
 - **Not counted:** games with fewer than 4 players, **Everyone at once**, and practice rooms (see the **Practice room** box under "Running a lesson"). Test copies (deploy previews) and your own computer never write to the real counts.
-- **Only counted when the game is played:** games ended with **End game** count the turns played so far.
+- A game ended early with **End game** still counts its turns, but not its length.
 
 **The counts page.**
-1. Open `https://wordfire.netlify.app/stats/`.
+1. Open `https://wordfire.netlify.app/stats/` (this works once the counting is merged; until then, use the same path on the deploy preview).
 2. Type the host passcode and click **Show the counts**. On a computer where you ticked **Remember me**, the page says "Welcome back": just click **Show the counts**.
 3. You see plain tables: totals, accepted words by length, game lengths, the letter groups with the most results, the refused words and the accepted words that aren't on the word list. A word is only listed once it has been typed in at least 3 different rooms, and the page says how many more are waiting.
 
-**Reset counts.** At the bottom of the counts page, click **Reset counts** and type the host passcode (even on a remembered computer). The counts start again from zero. One copy of the old counts is kept; the copy before that is replaced.
+**Reset counts.** At the bottom of the counts page, click **Reset counts…**, type the host passcode (even on a remembered computer), then click **Reset all counts**. The counts start again from zero. One copy of the old counts is kept; the copy before that is replaced.
 
 ## Testing with bots (test copies only)
 

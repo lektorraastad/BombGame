@@ -370,7 +370,7 @@ export class Room {
     g.ctx = this.makeContext(g);
     this.game = g;
     this.phase = "playing";
-    this.emit(g, { kind: "game-start", mode: mode.id, setup: String(this.settings.preset), players: this.list.filter((p) => p.role === "player").length });
+    this.emit(g, { kind: "game-start", mode: mode.id, setup: String(this.settings.preset), players: this.list.filter((p) => p.role === "player" && p.connected).length });
     mode.start(g.ctx);
     this.changed();
     return { ok: true };
