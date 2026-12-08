@@ -1,6 +1,6 @@
 # Batch 12, part 2, pull request 1: the collecting
 
-Status: **approved by Roy on 8 December 2026** (with the widened privacy wording, section 9).
+Status: **draft, waiting for Roy's final OK** (8 December 2026). Roy chose the widened privacy wording (section 9).
 The brief: the Project docs `handover-batch-12.md` (4 Dec) and `handover-8-dec.md` part A (8 Dec, wins where they differ). Pull request 2, the stats page proper, gets its own design once there are real counts to look at.
 
 ## 1. Why
