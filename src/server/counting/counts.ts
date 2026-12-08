@@ -135,6 +135,9 @@ export function cleanCounts(raw: unknown): Counts | null {
   }
 }
 
+/** A safe count: non-finite or negative becomes 0, fractions are floored. */
+const num = (n: unknown): number => (typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
+
 const sumInto = (a: number[], b: number[]) => { for (let i = 0; i < a.length; i++) a[i] += b[i]; };
 
 /** Adds a word list into another: sums known words; when full, drops a once-typed word, else skips the new one. */
@@ -206,17 +209,18 @@ export class GameTally {
         break;
       case "prompt": {
         const key = promptKey(e.prompt);
+        if (!GROUP.test(key) || !(TYPES as string[]).includes(e.prompt.type)) break;
         const g = this.c.groups[this.setup];
         const row = has(g, key) ? g[key] : (g[key] = zeros(ROW));
         const tot = this.c.totals[this.setup][levelOf(e.prompt)][e.prompt.type];
         row[0]++; tot[0]++;
-        if (e.outcome === "accepted") { row[1]++; tot[1]++; row[4 + bucket(e.upMs, ANSWER_BOUNDS)]++; }
-        else if (e.outcome === "exploded") { tot[2]++; row[8 + bucket(e.upMs, EXPLODED_BOUNDS)]++; }
+        if (e.outcome === "accepted") { row[1]++; tot[1]++; row[4 + bucket(num(e.upMs), ANSWER_BOUNDS)]++; }
+        else if (e.outcome === "exploded") { tot[2]++; row[8 + bucket(num(e.upMs), EXPLODED_BOUNDS)]++; }
         else { row[2]++; tot[3]++; }
-        row[3] += e.refusedTries;
-        const up = bucket(e.upMs, UP_BOUNDS);
-        row[12 + up] += e.silent.able; row[15 + up] += e.silent.did;
-        row[18 + up] += e.ghost.able; row[21 + up] += e.ghost.did;
+        row[3] += num(e.refusedTries);
+        const up = bucket(num(e.upMs), UP_BOUNDS);
+        row[12 + up] += num(e.silent?.able); row[15 + up] += num(e.silent?.did);
+        row[18 + up] += num(e.ghost?.able); row[21 + up] += num(e.ghost?.did);
         break;
       }
       case "word": {
@@ -236,7 +240,7 @@ export class GameTally {
       case "game-end":
         if (e.winner) {
           const size = bucket(this.players, SIZE_BOUNDS);
-          const len = bucket(e.lengthMs / 60_000, LENGTH_MINUTES_BOUNDS);
+          const len = bucket(num(e.lengthMs) / 60_000, LENGTH_MINUTES_BOUNDS);
           this.c.games[this.mode][this.setup][size][len]++;
         }
         break;
@@ -245,7 +249,13 @@ export class GameTally {
 
   /** The game as counts. The room decides each word's rooms count and applies its new-words limit. */
   toCounts(room: RoomWords): Counts {
-    const out = cleanCounts(JSON.parse(JSON.stringify(this.c))) ?? emptyCounts();
+    const out = emptyCounts();
+    sumInto(out.lengths, this.c.lengths);
+    for (const s of SETUPS) {
+      for (const k of Object.keys(this.c.groups[s])) out.groups[s][k] = [...this.c.groups[s][k]];
+      for (const l of LEVELS) for (const t of TYPES) sumInto(out.totals[s][l][t], this.c.totals[s][l][t]);
+      for (const m of MODES) for (let i = 0; i < 5; i++) sumInto(out.games[m][s][i], this.c.games[m][s][i]);
+    }
     for (const [w, [times, fits]] of this.refused) {
       const r = room.report("refused", w);
       if (r.allowed) out.refused[w] = [times, fits, r.firstTime ? 1 : 0];

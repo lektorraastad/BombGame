@@ -171,3 +171,18 @@ test("cleanCounts", () => {
   bad((r) => { r.games.classic.normal[0] = [1]; });
   bad((r) => { delete r.games.random; });
 });
+
+test("bad data is skipped at the door, the rest of the game still counts", () => {
+  const t = new GameTally(false);
+  t.take(start());
+  t.take(prompt(P("a-b"), "accepted", 1000));
+  t.take(prompt(P("st"), "accepted", NaN, { refusedTries: NaN, silent: { able: -3, did: 1.7 }, ghost: { able: Infinity, did: 2 } }));
+  t.take(end(true, 60_000));
+  const c = t.toCounts(new RoomWords());
+  assert.deepEqual(Object.keys(c.groups.normal), ["starts:st"]);
+  const g = c.groups.normal["starts:st"];
+  assert.equal(g[0], 1); assert.equal(g[3], 0);
+  assert.equal(g[15], 1); assert.equal(g[12], 0); assert.equal(g[18], 0); assert.equal(g[21], 2);
+  assert.equal(c.games.classic.normal[0][0], 1);
+  assert.ok(cleanCounts(c));
+});
