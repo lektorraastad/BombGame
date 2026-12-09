@@ -1009,6 +1009,91 @@ test("idle room is cleaned up and connections closed with 4004", async () => {
   assert.deepEqual(late.msgs.at(-1), { t: "error", reason: "no-room" });
 });
 
+test("two host tabs that only reconnect let the room close after 30 minutes", async () => {
+  // Netlify closes each connection after 30 minutes and the page reconnects 1 s later.
+  const CYCLE = IDLE_MS + 1000;
+  const END = 8 * 3600_000;
+  for (const delay of [2000, 60_000, 600_000]) {
+    const { hub, clock } = makeHub();
+    const { host, code, hostToken } = await hostRoom(hub);
+    await clock.advance(delay);
+    let control = connect(hub);
+    control.send({ t: "control", code, token: "ctl", hostToken });
+    assert.equal(control.last("welcome")?.t, "welcome");
+    let projector = host;
+    const events: { at: number; tab: "host" | "control" }[] = [];
+    for (let k = 1; k * CYCLE < END; k++) {
+      events.push({ at: k * CYCLE, tab: "host" }, { at: delay + k * CYCLE, tab: "control" });
+    }
+    events.sort((a, b) => a.at - b.at);
+    let now = delay;
+    let closedAt: number | null = null;
+    for (const e of events) {
+      await clock.advance(e.at - now);
+      now = e.at;
+      if (closedAt === null && hub.roomCount() === 0) closedAt = now;
+      if (e.tab === "host") {
+        projector.closed();
+        projector = connect(hub);
+        projector.send({ t: "host", code, token: "host-tab", hostToken });
+      } else {
+        control.closed();
+        control = connect(hub);
+        control.send({ t: "control", code, token: "ctl", hostToken });
+      }
+    }
+    assert.ok(closedAt !== null && closedAt <= IDLE_MS + delay + 1000, `delay ${delay}: closed at ${closedAt}`);
+    assert.equal(hub.roomCount(), 0, `delay ${delay}: still closed after 8 hours`);
+  }
+});
+
+test("a student's laptop that only reconnects doesn't keep a room open", async () => {
+  const { hub, clock } = makeHub();
+  const { code } = await hostRoom(hub);
+  const ola = await joinPlayer(hub, code, "Ola");
+  const pid = ola.last("welcome").pid;
+  await clock.advance(IDLE_MS - 1000);
+  ola.closed();
+  const again = await joinPlayer(hub, code, "Ola");
+  assert.equal(again.last("welcome").pid, pid, "the same student is back");
+  assert.ok(again.views().length > 0, "and gets views");
+  await clock.advance(1000);
+  assert.equal(hub.roomCount(), 0);
+});
+
+test("a new student joining keeps a room open", async () => {
+  const { hub, clock } = makeHub();
+  const { code } = await hostRoom(hub);
+  await clock.advance(IDLE_MS - 1000);
+  await joinPlayer(hub, code, "Kari");
+  await clock.advance(1000);
+  assert.equal(hub.roomCount(), 1);
+  await clock.advance(IDLE_MS - 1000);
+  assert.equal(hub.roomCount(), 0);
+});
+
+test("a refused join doesn't keep a room open", async () => {
+  const { hub, clock } = makeHub();
+  const { host, code } = await hostRoom(hub);
+  host.send({ t: "cmd", cmd: "lock" });
+  await clock.advance(IDLE_MS - 1000);
+  const late = await joinPlayer(hub, code, "Kari");
+  assert.deepEqual(late.last("error"), { t: "error", reason: "locked" });
+  await clock.advance(1000);
+  assert.equal(hub.roomCount(), 0);
+});
+
+test("a passcode reattach keeps a room open", async () => {
+  const { hub, clock } = makeHub();
+  const { code } = await hostRoom(hub);
+  await clock.advance(IDLE_MS - 1000);
+  const projector = connect(hub);
+  projector.send({ t: "host", code, token: "t", passcode: PASS });
+  assert.equal(projector.last("welcome")?.t, "welcome");
+  await clock.advance(1000);
+  assert.equal(hub.roomCount(), 1);
+});
+
 // ---- exceptions never escape the hub ----
 
 function catchUncaught() {

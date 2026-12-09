@@ -337,7 +337,7 @@ export class Hub {
     const hr = this.rooms.get(msg.code);
     if (!hr) return this.send(c, { t: "error", reason: "no-room" });
     if (!("hostToken" in msg) || !passcodeMatches(msg.hostToken, hr.hostToken)) return this.send(c, { t: "error", reason: "not-host" });
-    this.touch(hr);
+    // A tab coming back with its host token is a reconnect, not activity: it doesn't keep the room open.
     this.bind(c, hr, "host", null, {});
   }
 
@@ -355,7 +355,7 @@ export class Hub {
     const hr = this.rooms.get(msg.code);
     if (!hr) return this.send(c, { t: "error", reason: "no-room" });
     if (!passcodeMatches(msg.hostToken, hr.hostToken)) return this.send(c, { t: "error", reason: "not-host" });
-    this.touch(hr);
+    // A reconnect, not activity (see host()).
     this.bind(c, hr, "control", null, {});
   }
 
@@ -363,9 +363,12 @@ export class Hub {
     if (c.room) return this.send(c, { t: "error", reason: "already-joined" });
     const hr = this.rooms.get(msg.code);
     if (!hr) return this.send(c, { t: "error", reason: "no-room" });
-    this.touch(hr);
+    // Only a new student joining is activity. A laptop the room knows is reconnecting, and a refused
+    // join (locked, full, removed, a name not allowed) is nothing: neither keeps the room open.
+    const known = hr.room.players().some((p) => p.token === msg.token);
     const r = hr.room.join(msg.token, msg.nickname);
     if (!r.ok) return this.send(c, { t: "error", reason: r.reason });
+    if (!known) this.touch(hr);
     this.bind(c, hr, "player", r.playerId, { pid: r.playerId });
   }
 
