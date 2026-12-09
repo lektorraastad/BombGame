@@ -162,7 +162,7 @@ Things that are fine during a lesson:
 
 A room closes by itself after 30 minutes with no activity: nobody joining, typing, answering or clicking a button. A page that only reconnects doesn't count, so this happens even if the projector and the control window are both still open. Create a new room if that happens.
 
-**The bonus letters.** Each student sees the bonus letters under their text box. A student who uses every letter in their words on their turns gets an extra heart. A student who already has all their hearts keeps the extra heart saved: the letters stay lit and the laptop says "Extra ❤ saved. You get it after you lose one." After they lose a heart, their next accepted word on their turn gives it back. When a bonus heart arrives, it pops in with "+1" next to the student's hearts on the projector and in their text box, with a soft rising note on the projector.
+**The bonus letters.** Each student sees the bonus letters under their text box. A student who uses every letter in their words on their turns gets an extra heart. A student who already has all their hearts keeps the extra heart saved: the letters stay lit and the laptop says "Extra ❤ saved. You get it after you lose one." After they lose a heart, the laptop says "Extra ❤ coming with your next word on your turn.", and their next accepted word on their turn gives it back. When a bonus heart arrives, it pops in with "+1" next to the student's hearts on the projector and in their text box, with a soft rising note on the projector.
 
 **Don't change or redeploy the site during a lesson.** A deploy restarts the server and ends every game. That includes editing a word list on GitHub, because Netlify then redeploys by itself. Make changes after school.
 

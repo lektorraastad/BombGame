@@ -347,6 +347,10 @@ export function buildWordData(raw: RawWords): WordData {
   const letters = (w: string) => w.replace(/[^\p{L}]/gu, "");
   for (const w of blockedWords) maskWords.add(letters(w));
   for (const text of raw.namesOnly) parseBlocked(text).names.forEach((w) => maskWords.add(letters(w)));
+  // A phrase ("fy faen") is starred with its letters joined ("fyfaen"); each word is on the list by itself.
+  for (const text of raw.namesOnly) {
+    for (const line of text.split("\n").map(cleanLine)) if (line !== "" && !line.startsWith("#") && /\s/.test(line)) maskWords.add(letters(line));
+  }
   for (const w of NORWEGIAN_ALLOWED) maskWords.delete(w);
   maskWords.delete("");
 

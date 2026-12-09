@@ -326,3 +326,12 @@ test("no known word is on the star list, and fan is not starred", () => {
   assert.equal(maskTyping("fan", checker), "fan");
   assert.equal(maskTyping("FAEN", checker), "★★★★");
 });
+
+test("every line of the Norwegian list, letters joined, is starred except fan", () => {
+  const { checker } = loadWordData(gen);
+  const lines = readFileSync(join(root, "data", "raw", "blocked-no.txt"), "utf8").split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
+  for (const l of lines) {
+    if (l === "fan") continue;
+    assert.equal(maskTyping(l.replace(/\s+/g, ""), checker), "★★★★", l);
+  }
+});

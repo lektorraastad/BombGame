@@ -375,3 +375,10 @@ test("maskWords: blocked answers and the Norwegian list, letters only, without f
   assert.ok(!d.maskWords.includes("fan"));
   assert.ok(d.maskWords.every((w) => /^\p{L}+$/u.test(w)), "letters only, no spaces");
 });
+
+test("maskWords: a Norwegian phrase is starred with its letters joined", () => {
+  const d = buildWordData(raw({ namesOnly: ["fy faen\nfaen i helvete\n# a note\n"] }));
+  assert.ok(d.maskWords.includes("fyfaen"));
+  assert.ok(d.maskWords.includes("faenihelvete"));
+  assert.ok(!d.maskWords.some((w) => w.includes("note")));
+});

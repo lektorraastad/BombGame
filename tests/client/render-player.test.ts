@@ -894,3 +894,10 @@ test("part B: a bonus heart pops into the text box with +1", () => {
   const html = renderPlayer(onTurn(), ui({ maxLives: 3, heartUp: 100 }));
   assert.ok(html.includes('class="plus-one"'), html);
 });
+
+test("bonusTiles: a saved heart waiting for the next turn word says so", () => {
+  const html = bonusTiles(["a", "b"], [], true, true);
+  assert.ok(html.includes('Extra <span class="heart">❤</span> coming with your next word on your turn.'), html);
+  assert.ok(!html.includes("after you lose one"));
+  assert.equal(html.split('class="lt got"').length - 1, 2);
+});
