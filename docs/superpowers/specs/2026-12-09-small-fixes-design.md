@@ -1,6 +1,6 @@
 # Small fixes (part B): design
 
-9 December 2026. Waiting for Roy's approval.
+9 December 2026. Approved by Roy on 9 December 2026, with every word in the item 5 table blocked and the wording and moment as written.
 
 This is part B of the handover of 8 December, with the items from the handover of 6 December ("small fixes from the 6 December review"). It is one small pull request. A draft pull request gives Roy a deploy preview to try before anything goes live.
 
