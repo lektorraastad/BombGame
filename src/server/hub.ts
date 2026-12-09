@@ -546,23 +546,25 @@ export class Hub {
     return true;
   }
 
-  /** Checks a host key, sending the error itself. A wrong key counts towards the same limits as a wrong passcode. */
+  /**
+   * Checks a host key, sending the error itself. A valid key always passes, even while wrong passcodes
+   * are blocking: it can't be guessed, so the limits add nothing for it. A wrong key counts towards the
+   * same limits as a wrong passcode, and is refused while they block.
+   */
   private keyOk(c: Client, key: string): boolean {
     if (this.passcode === undefined) {
       this.send(c, { t: "error", reason: "no-passcode-set" });
       return false;
     }
+    if (hostKeyValid(key, this.passcode, this.deps.now())) return true;
     if (this.limiter.blocked(c.id, this.deps.now())) {
       this.send(c, { t: "error", reason: "too-many-attempts" });
       return false;
     }
-    if (!hostKeyValid(key, this.passcode, this.deps.now())) {
-      this.limiter.fail(c.id, this.deps.now());
-      this.log("wrong-host-key");
-      this.send(c, { t: "error", reason: "bad-host-key" });
-      return false;
-    }
-    return true;
+    this.limiter.fail(c.id, this.deps.now());
+    this.log("wrong-host-key");
+    this.send(c, { t: "error", reason: "bad-host-key" });
+    return false;
   }
 
   /** Checks the passcode or host key in a message. Returns the extra welcome fields (a new host key when asked to remember), or null after sending the error. */

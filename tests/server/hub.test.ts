@@ -123,6 +123,52 @@ test("31 wrong attempts over 7 connections block an 8th connection until 60 s pa
   assert.equal(fresh.msgs.at(-1).t, "welcome");
 });
 
+/** 30 wrong passcodes over 6 connections: the server-wide limit is reached. */
+function floodWrongPasscodes(hub: Hub) {
+  for (let i = 0; i < 6; i++) {
+    const c = connect(hub);
+    for (let j = 0; j < 5; j++) c.send({ t: "create", passcode: "wrong", token: "t" });
+  }
+}
+
+test("a valid host key gets in while wrong passcodes block everyone", async () => {
+  const { hub, clock } = makeHub();
+  const { code } = await hostRoom(hub);
+  floodWrongPasscodes(hub);
+  const hostKey = makeHostKey(PASS, clock.now(), Buffer.alloc(16));
+  const creator = connect(hub);
+  creator.send({ t: "create", hostKey, token: "t" });
+  assert.equal(creator.msgs.at(-1).t, "welcome");
+  const projector = connect(hub);
+  projector.send({ t: "host", code, hostKey, token: "t2" });
+  assert.equal(projector.msgs.at(-1).t, "welcome");
+  const stats = connect(hub);
+  stats.send({ t: "stats", hostKey });
+  assert.deepEqual(stats.msgs.at(-1), { t: "error", reason: "no-counting" });
+});
+
+test("during a block a typed passcode and a wrong key are still refused", async () => {
+  const { hub, clock } = makeHub();
+  floodWrongPasscodes(hub);
+  const c = connect(hub);
+  c.send({ t: "create", passcode: PASS, token: "t" });
+  assert.deepEqual(c.msgs.at(-1), { t: "error", reason: "too-many-attempts" });
+  c.send({ t: "create", hostKey: "v1.x.y.z", token: "t" });
+  assert.deepEqual(c.msgs.at(-1), { t: "error", reason: "too-many-attempts" });
+  await clock.advance(60_000);
+  c.send({ t: "create", passcode: PASS, token: "t" });
+  assert.equal(c.msgs.at(-1).t, "welcome");
+});
+
+test("a wrong host key still counts towards the limit", () => {
+  const { hub } = makeHub();
+  const c = connect(hub);
+  for (let i = 0; i < 5; i++) c.send({ t: "create", hostKey: "v1.x.y.z", token: "t" });
+  assert.deepEqual(c.msgs.at(-1), { t: "error", reason: "bad-host-key" });
+  c.send({ t: "create", passcode: PASS, token: "t" });
+  assert.deepEqual(c.msgs.at(-1), { t: "error", reason: "too-many-attempts" });
+});
+
 test("a closed connection's limiter entry is deleted", () => {
   const { hub } = makeHub();
   const limiter = (hub as any).limiter as AttemptLimiter;
