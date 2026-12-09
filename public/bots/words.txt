@@ -4902,7 +4902,6 @@ good-looking
 goodness
 goods
 goodwill
-gook
 gorge
 gorgeous
 gorilla
@@ -9331,7 +9330,6 @@ retain
 retained
 retaining
 retains
-retard
 retell
 retina
 retire

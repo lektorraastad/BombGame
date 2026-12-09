@@ -1,9 +1,9 @@
 {
   "counts": {
-    "dictionary": 266250,
-    "known": 12610,
+    "dictionary": 266198,
+    "known": 12608,
     "beginner": 2653,
-    "blockedWords": 810,
+    "blockedWords": 862,
     "blockedNames": 484
   },
   "prompts": {

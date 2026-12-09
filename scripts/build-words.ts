@@ -37,7 +37,9 @@ export function readRaw(rawDir: string): {
     extraAnswers: [req("scowl-80-extra.txt"), req("enable-extra.txt"), req("modern-words.txt")],
     // English + Roy's own list block answers and nicknames.
     blocked: [req("blocked-en.txt"), ...opt("blocked-extra.txt")],
-    // The Norwegian list blocks nicknames only ("fan" is an everyday English answer).
+    // Answers only, never nicknames ("hore" is inside the name Thore): approved by Roy on 9 December 2026.
+    answersOnly: [req("blocked-answers.txt")],
+    // The Norwegian list blocks nicknames, and answers that are also English entries, except "fan".
     namesOnly: opt("blocked-no.txt"),
   };
   // keep `skipped` in a stable order

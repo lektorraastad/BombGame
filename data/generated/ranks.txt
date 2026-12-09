@@ -4902,7 +4902,6 @@ good-looking	100000	2
 goodness	100000	3	
 goods	100000	3	
 goodwill	100000	4	
-gook	100000	4	
 gorge	100000	4	
 gorgeous	100000	3	
 gorilla	100000	3	
@@ -9331,7 +9330,6 @@ retain	1959	3
 retained	1959		retain
 retaining	1959		retain
 retains	1959		retain
-retard	100000	4	
 retell	100000	3	
 retina	100000	4	
 retire	1635	2	

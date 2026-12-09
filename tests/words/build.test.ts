@@ -12,7 +12,7 @@ const sorted = (s: Set<string>) => [...s].sort();
 /** Raw input for buildWordData, empty except for the fields a test sets. */
 const raw = (over: Partial<Parameters<typeof buildWordData>[0]> = {}): Parameters<typeof buildWordData>[0] => ({
   scowl: "", ngsl: [], cefrj: "", places: "", holidays: "", brands: "",
-  knownExtra: [], namesExtra: [], extraAnswers: [], blocked: [], namesOnly: [], ...over,
+  knownExtra: [], namesExtra: [], extraAnswers: [], blocked: [], namesOnly: [], answersOnly: [], ...over,
 });
 
 test("parseScowl keeps only lower-case entries (drops proper names and acronyms)", () => {
@@ -341,4 +341,28 @@ test("extra answer lists are accepted as answers only, and blocked words still w
   assert.ok(!d.dictionary.includes("fakebads"), "a blocked word's variants are blocked too");
   assert.ok(!d.known.includes("zorbing"));
   assert.ok(!d.beginner.includes("zorbing"));
+});
+
+test("answersOnly blocks answers, never nicknames", () => {
+  const d = buildWordData(raw({ scowl: "thora\nhore\nstation\n", answersOnly: ["# a note\nhore\n"] }));
+  assert.ok(d.blockedWords.includes("hore"));
+  assert.ok(!d.dictionary.includes("hore"));
+  assert.ok(!d.blockedNames.includes("hore"));
+  assert.ok(d.dictionary.includes("station"));
+});
+
+test("a Norwegian word in the dictionary is blocked as an answer, except fan", () => {
+  const d = buildWordData(raw({ scowl: "fitte\nfittes\nfan\n", namesOnly: ["fitte\nfan\n"] }));
+  assert.ok(d.blockedWords.includes("fitte"));
+  assert.ok(d.blockedWords.includes("fittes"), "its other forms follow it");
+  assert.ok(!d.dictionary.includes("fitte"));
+  assert.ok(!d.dictionary.includes("fittes"));
+  assert.ok(d.dictionary.includes("fan"));
+  assert.ok(!d.blockedWords.includes("fan"));
+});
+
+test("a Norwegian word not in the dictionary isn't added to the answer block list", () => {
+  const d = buildWordData(raw({ namesOnly: ["dritt\n"] }));
+  assert.ok(!d.blockedWords.includes("dritt"));
+  assert.ok(d.blockedNames.includes("dritt"));
 });

@@ -254,12 +254,18 @@ export type RawWords = {
   ngslStats?: string;
   blocked: string[];
   namesOnly: string[];
+  /** Block files that apply to answers only, never nicknames (blocked-answers.txt: "hore" is inside Thore). */
+  answersOnly: string[];
 };
+
+/** Norwegian-list words that stay accepted English answers ("fan" is an everyday English word). */
+export const NORWEGIAN_ALLOWED: ReadonlySet<string> = new Set(["fan"]);
 
 /**
  * raw.blocked: block files that apply to answers AND nicknames (English, Roy's extra list).
- * raw.namesOnly: block files that apply to nicknames only (Norwegian: it contains "fan",
- * which is an everyday English answer).
+ * raw.answersOnly: block files that apply to answers only (blocked-answers.txt).
+ * raw.namesOnly: block files that apply to nicknames (Norwegian). A word on them that is also in the
+ * English word lists is blocked as an answer too, except NORWEGIAN_ALLOWED ("fan").
  */
 export function buildWordData(raw: RawWords): WordData {
   const scowl = parseScowl(raw.scowl);
@@ -278,6 +284,7 @@ export function buildWordData(raw: RawWords): WordData {
     b.words.forEach((w) => blockedWords.add(w));
     b.names.forEach((w) => blockedNames.add(w));
   }
+  for (const text of raw.answersOnly) parseBlocked(text).words.forEach((w) => blockedWords.add(w));
   for (const text of raw.namesOnly) parseBlocked(text).names.forEach((w) => blockedNames.add(w));
 
   const known = new Set<string>();
@@ -289,6 +296,13 @@ export function buildWordData(raw: RawWords): WordData {
 
   const extraAnswers = raw.extraAnswers.flatMap((t) => [...parseScowl(t)]);
   const answerOnly = [...places.answerOnly, ...brands, ...namesExtra, ...extraAnswers];
+  // A Norwegian swear that is also an English entry ("fitte") is blocked as an answer, except "fan".
+  const english = new Set([...scowl, ...known, ...answerOnly]);
+  for (const text of raw.namesOnly) {
+    for (const w of parseBlocked(text).words) {
+      if (english.has(w) && !NORWEGIAN_ALLOWED.has(w)) { blockedWords.add(w); known.delete(w); }
+    }
+  }
   for (const w of blockedVariants([...scowl, ...known, ...answerOnly], known, new Set(blockedWords))) {
     blockedWords.add(w);
     known.delete(w);
