@@ -213,7 +213,7 @@ test("bonus alphabet gives a life and resets", () => {
   assert.equal(p.bonusUsed.size, 0);
   assert.equal(p.score, 2);
   assert.deepEqual(room.acceptedWords, [{ pid: a, word: "ab" }, { pid: a, word: "cab" }]);
-  // At max lives the set still resets but lives stay at 3.
+  // At max lives (part B) the finished alphabet is saved: the letters stay lit and lives stay at 3.
   room.endGame();
   room.playAgain();
   room.updateSettings({ startLives: 3 });
@@ -221,7 +221,55 @@ test("bonus alphabet gives a life and resets", () => {
   room.submit(a, "ab");
   room.submit(a, "cab");
   assert.equal(p.lives, 3);
-  assert.equal(p.bonusUsed.size, 0);
+  assert.equal(p.bonusUsed.size, 3);
+});
+
+/** Ann and Ben, letters a, b and c, the prompt "ab"; Ann's first two words finish the alphabet. */
+function bonusSetup(startLives: number, more: Record<string, unknown> = {}) {
+  const made = setup({ prompts: [{ text: "ab", type: "contains", count: 300, common: 0 }], words: ["ab", "cab", "tab", "dab"] });
+  const [a, b] = joinAll(made.room, "Ann", "Ben");
+  made.room.updateSettings({ bonusLetters: ["a", "b", "c"], startLives, maxLives: 3, testFuseMs: 10_000, ...more });
+  made.room.start();
+  return { ...made, a, b };
+}
+
+test("a saved bonus heart pays out with the next turn word after a lost heart", async () => {
+  const { room, clock, a } = bonusSetup(3);
+  const p = byId(room, a);
+  room.submit(a, "ab");
+  room.submit(a, "cab");
+  assert.equal(p.lives, 3);
+  assert.equal(p.bonusUsed.size, 3, "saved");
+  await clock.advance(10_000);
+  assert.equal(p.lives, 2, "the bomb took a heart");
+  assert.equal(p.bonusUsed.size, 3, "still saved");
+  assert.deepEqual(room.submit(a, "tab"), { ok: true, kind: "turn" });
+  assert.equal(p.lives, 3, "the saved heart came back");
+  assert.equal(p.bonusUsed.size, 0, "and the letters cleared");
+});
+
+test("a silent answer never pays a saved heart", async () => {
+  const { room, clock, a } = bonusSetup(3, { silentAnswers: true });
+  const p = byId(room, a);
+  room.submit(a, "ab");
+  room.submit(a, "cab");
+  await clock.advance(10_000);
+  assert.equal(p.lives, 2);
+  room.state().offPlayer = a;
+  assert.deepEqual(room.submit(a, "tab"), { ok: true, kind: "silent" });
+  assert.equal(p.lives, 2);
+  assert.equal(p.bonusUsed.size, 3);
+});
+
+test("Play again clears a saved alphabet", () => {
+  const { room, a } = bonusSetup(3);
+  room.submit(a, "ab");
+  room.submit(a, "cab");
+  assert.equal(byId(room, a).bonusUsed.size, 3);
+  room.endGame();
+  room.playAgain();
+  room.start();
+  assert.equal(byId(room, a).bonusUsed.size, 0);
 });
 
 test("loseLife to zero knocks out and calls activity", async () => {

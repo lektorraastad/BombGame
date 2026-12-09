@@ -872,3 +872,12 @@ test("batch 11: endless animations keep their place through redraws (the page se
   const out = renderPlayer(view({ players: withIds }, { id: "p1", alive: false, lives: 0, isOn: false }), ui({ out: { lead: false } }));
   assert.ok(out.includes('<button type="button" class="out-button watch" data-clock="1600">'));
 });
+
+test("bonusTiles: a saved heart lights every tile and says so", () => {
+  const html = bonusTiles(["a", "b"], [], true);
+  assert.ok(html.includes('Extra <span class="heart">❤</span> saved. You get it after you lose one.'), html);
+  assert.equal(html.split('class="lt got"').length - 1, 2);
+  assert.equal(bonusTiles(["a", "b"], [], false), "");
+  assert.equal(bonusTiles(["a", "b"], ["b"], false), bonusTiles(["a", "b"], ["b"]));
+  assert.ok(bonusTiles(["a", "b"], ["b"]).includes("Use every letter for an extra"));
+});

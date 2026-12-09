@@ -90,6 +90,8 @@ export type PlayerView = ProjectorView & {
     bonusLeft: string[];
     /** Every bonus letter in the setting's order, used or not; [] when the bonus alphabet is off. */
     bonusLetters: string[];
+    /** Every bonus letter is used: at full hearts the extra heart is saved until one is lost. */
+    bonusSaved: boolean;
     /** Alive, not on, the game is playing and silent answers are on: a typed word scores privately. */
     canAnswerSilently: boolean;
     /** Random with "You're next!" on: this student gets the bomb after the current one. Only ever in their own view. */
@@ -176,6 +178,7 @@ export function playerView(room: Room, pid: PlayerId): PlayerView | null {
     isOn: room.isOn(pid),
     bonusLeft: letters.filter((l) => !p.bonusUsed.has(l)),
     bonusLetters: [...letters],
+    bonusSaved: letters.length > 0 && letters.every((l) => p.bonusUsed.has(l)),
     canAnswerSilently:
       room.phase === "playing" && p.role === "player" && p.alive && !room.isOn(pid) && room.settings.silentAnswers === true,
   };

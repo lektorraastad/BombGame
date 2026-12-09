@@ -267,12 +267,16 @@ export function boxHearts(lives, max, breakMs) {
 
 /**
  * The bonus letters as small tiles: a used letter lit, a letter still needed outlined, in the setting's
- * order. Nothing when none are left. Without the full list it draws the letters left, all outlined.
- * @param {string[]} all @param {string[]} left
+ * order. Nothing when none are left, unless the extra heart is saved (full hearts, part B): then every
+ * tile is lit and the line says so. Without the full list it draws the letters left, all outlined.
+ * @param {string[]} all @param {string[]} left @param {boolean} [saved]
  */
-export function bonusTiles(all, left) {
-  if (!Array.isArray(left) || !left.length) return "";
+export function bonusTiles(all, left, saved = false) {
   const tile = (/** @type {string} */ l, /** @type {boolean} */ got) => `<span class="lt${got ? " got" : ""}">${esc(String(l).toUpperCase())}</span>`;
+  if (saved === true && Array.isArray(all) && all.length) {
+    return `<div class="letters"><span class="letters-k">Extra <span class="heart">❤</span> saved. You get it after you lose one.</span><span class="letters-v">${all.map((l) => tile(l, true)).join("")}</span></div>`;
+  }
+  if (!Array.isArray(left) || !left.length) return "";
   const row = Array.isArray(all) ? all.map((l) => tile(l, !left.includes(l))) : left.map((l) => tile(l, false));
   return `<div class="letters"><span class="letters-k">Use every letter for an extra <span class="heart">❤</span></span><span class="letters-v">${row.join("")}</span></div>`;
 }
@@ -291,7 +295,7 @@ function screen(view, ui) {
 
   if (mine?.spectator) return renderLobby(view, ui, "spectator");
 
-  const letters = bonusTiles(me.bonusLetters, me.bonusLeft);
+  const letters = bonusTiles(me.bonusLetters, me.bonusLeft, me.bonusSaved === true);
 
   // Batch 11: just knocked out. The last heart breaks in the box first, then "You're out!" (an alive
   // student never gets it, whatever the page holds).

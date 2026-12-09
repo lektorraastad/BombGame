@@ -237,6 +237,16 @@ test("player view shows remaining bonus letters", () => {
   assert.deepEqual(playerView(off.room, current(off.room))!.me.bonusLeft, []);
 });
 
+test("bonusSaved is true once every bonus letter is used", () => {
+  const { room } = setup(3, { bonusLetters: ["s", "t"], startLives: 3, maxLives: 3 });
+  const on = current(room);
+  assert.equal(playerView(room, on)!.me.bonusSaved, false);
+  assert.deepEqual(room.submit(on, "station"), { ok: true, kind: "turn" });
+  assert.equal(playerView(room, on)!.me.bonusSaved, true, "full hearts: the heart is saved");
+  const off = setup(3, { bonusAlphabet: false });
+  assert.equal(playerView(off.room, current(off.room))!.me.bonusSaved, false);
+});
+
 test("the player's view lists every bonus letter, used or not", () => {
   const { room } = setup(3);
   const on = current(room);
