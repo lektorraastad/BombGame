@@ -100,6 +100,7 @@ export type LastEvent = "explosion" | "word" | null;
 export type Moment =
   | { kind: "word"; pid: string } // Classic: lastWord changed; Everyone: a new id in answered
   | { kind: "hearts"; pids: string[] } // players whose lives went down
+  | { kind: "heart-up"; pids: string[] } // players alive before and after whose lives went up: a bonus heart, never a comeback
   | { kind: "explosion" }
   | { kind: "refused"; pid: string } // only the current Classic player
   | { kind: "silent"; pid: string } // a student off the bomb gave an accepted silent answer; who, never what
@@ -171,6 +172,8 @@ function momentsBetween(prev: Seen | null, next: Seen, refused: string | null, s
 
   const { hearts, explosion } = livesLost(prev, next);
   if (hearts.length > 0) out.push({ kind: "hearts", pids: hearts });
+  const ups = [...next.lives].filter(([id, lives]) => prev.alive.has(id) && next.alive.has(id) && lives > (prev.lives.get(id) ?? lives)).map(([id]) => id);
+  if (ups.length > 0) out.push({ kind: "heart-up", pids: ups });
   if (explosion) out.push({ kind: "explosion" });
 
   if (refused !== null && next.phase === "playing") out.push({ kind: "refused", pid: refused });

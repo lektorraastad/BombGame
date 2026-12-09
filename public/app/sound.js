@@ -40,7 +40,7 @@ export function readLevel(get) {
 /**
  * @typedef {{ hz: number, sec: number }} TuneNote a note of the winner's tune, `sec` s from now
  * @typedef {{ unlock(): void, tick(urgent: boolean): void, explode(): void, chime(delaySec?: number): void,
- *   fall(): void, patter(): void, fizz(delaySec: number, lapSec: number, slowSec: number): void,
+ *   fall(): void, rise(): void, patter(): void, fizz(delaySec: number, lapSec: number, slowSec: number): void,
  *   winTune(notes: TuneNote[], chord: number[], chordDelaySec: number): void, stopFinale(): void,
  *   setLevel(l: SoundLevel): void }} Sound
  */
@@ -208,6 +208,12 @@ export function createSound(audioContextFactory, tickStyle = TICK_TOCK) {
       note(c, out, { type: "triangle", from: 784, gain: PEAK, delay: d, dur: 0.16 });
       note(c, out, { type: "triangle", from: 1047, gain: PEAK, delay: d + 0.09, dur: 0.3 });
     },
+    /** A bonus heart came (part B): one rising note, the falling note turned round. */
+    rise() {
+      const c = ready();
+      if (!c) return;
+      note(c, master, { type: "sine", from: 330, to: 660, gain: PEAK, dur: 0.45 });
+    },
     /** A heart was lost: one falling note. */
     fall() {
       const c = ready();
@@ -359,10 +365,12 @@ export function createSoundDriver(sound, now) {
       const everyone = view.mode && view.mode.round !== undefined && !Array.isArray(view.mode.seats);
       let word = false;
       let hearts = false;
+      let rise = false;
       let all = false;
       for (const m of moments) {
         if (m?.kind === "word") word = true;
         else if (m?.kind === "hearts") hearts = true;
+        else if (m?.kind === "heart-up") rise = true;
         else if (m?.kind === "all-answered") all = true;
         // "silent" and "ghost" moments are deliberately silent: their sparks have no sound.
       }
@@ -374,6 +382,7 @@ export function createSoundDriver(sound, now) {
         }
       }
       if (all) sound.chime();
+      if (rise) sound.rise();
       if (hearts) {
         if (explosion) fallAt = now() + FALL_DELAY_MS;
         else sound.fall();

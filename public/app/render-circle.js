@@ -18,6 +18,7 @@ import { tiles, matchedTiles, matchedText, promptLabel, shortestFirst } from "./
  *   word?: WordMoment,                             // motion.word(): the correct Classic word flying to its seat
  *   refused?: RefusedMoment,                       // motion.refused(): the current player's word was refused
  *   hearts?: Map<string, number>,                  // motion.hearts(): player id to ms since they lost a heart
+ *   heartUps?: Map<string, number>,                // motion.heartUps(): player id to ms since a bonus heart came (part B)
  *   sparks?: Map<string, Spark>,                   // motion.sparks(): player id to a silent or ghost answer's spark
  *   examples?: string[] | null,                    // the example words to show under the bomb, or null
  *   examplesPrompt?: PromptInfo | null,            // the prompt the examples answer (the label names it), or null
@@ -34,12 +35,12 @@ import { tiles, matchedTiles, matchedText, promptLabel, shortestFirst } from "./
 /**
  * The moments for the circle, from a page's UI options (the projector's or the laptop's). The
  * examples are only the ones the page says to show now (motion.examplesShown): left out, none.
- * @param {{ word?: WordMoment, refused?: RefusedMoment, hearts?: Map<string, number>, sparks?: Map<string, Spark>, examples?: string[] | null, examplesPrompt?: PromptInfo | null }} ui
- * @returns {Pick<CircleOptions, "word" | "refused" | "hearts" | "sparks" | "examples" | "examplesPrompt">}
+ * @param {{ word?: WordMoment, refused?: RefusedMoment, hearts?: Map<string, number>, heartUps?: Map<string, number>, sparks?: Map<string, Spark>, examples?: string[] | null, examplesPrompt?: PromptInfo | null }} ui
+ * @returns {Pick<CircleOptions, "word" | "refused" | "hearts" | "heartUps" | "sparks" | "examples" | "examplesPrompt">}
  */
 export function circleMoments(ui) {
   return {
-    word: ui.word ?? null, refused: ui.refused ?? null, hearts: ui.hearts, sparks: ui.sparks,
+    word: ui.word ?? null, refused: ui.refused ?? null, hearts: ui.hearts, heartUps: ui.heartUps, sparks: ui.sparks,
     examples: ui.examples ?? null, examplesPrompt: ui.examplesPrompt ?? null,
   };
 }
@@ -101,6 +102,9 @@ const late = (ms) => `animation-delay:-${ms}ms`;
 /** The heart cracking in two: two halves of one heart, drawn only while motion is allowed. @param {number} ms */
 const crack = (ms) =>
   `<span class="crack" style="${late(ms)}" aria-hidden="true"><span class="crack-l">❤</span><span class="crack-r">❤</span></span>`;
+
+/** A bonus heart's "+1", drawn only while motion is allowed (part B). @param {number} ms */
+const gain = (ms) => `<span class="gain" style="${late(ms)}" aria-hidden="true">+1</span>`;
 
 /** The spark's six star points, at these angles round the emoji. */
 const SPARK_POINTS = [0, 60, 120, 180, 240, 300].map((a) => `<i style="--a:${a}deg"></i>`).join("");
@@ -222,7 +226,8 @@ export function renderCircle(view, opts) {
       const delay = pop !== null ? `;${late(pop)}` : landing && land ? `;${late(land.ms)}` : "";
       const style = `left:${pos.left.toFixed(1)}%;top:${pos.top.toFixed(1)}%${roomStyle(rooms[i])}${delay}`;
       const cracking = opts.hearts instanceof Map ? msOf(opts.hearts.get(p.id)) : null;
-      const lives = `<span class="lives">${p.alive ? hearts(p.lives) : "out"}${cracking === null ? "" : crack(cracking)}</span>`;
+      const gaining = p.alive && opts.heartUps instanceof Map ? msOf(opts.heartUps.get(p.id)) : null;
+      const lives = `<span class="lives">${p.alive ? hearts(p.lives) : "out"}${cracking === null ? "" : crack(cracking)}${gaining === null ? "" : gain(gaining)}</span>`;
       const away = p.connected ? "" : `<span class="away">offline</span>`;
       const answered = p.answered ? `<span class="answered" aria-label="answered">✓</span>` : "";
       const nameShakes = refused && !typingShown;

@@ -1225,6 +1225,79 @@ test("a pending step timer is cleared when the room closes", async () => {
   assert.equal(clock.timers.size, 0);
 });
 
+// ---- the +1 heart moment (part B) ----
+
+const heartUps = (v: any) => (v.moments as any[]).filter((m) => m.kind === "heart-up");
+
+test("a bonus heart sends a heart-up moment to the projector and the student", async () => {
+  const { hub } = makeHub();
+  const settings = { mode: "classic", timerStyle: "visible", turnTime: 5, startLives: 2, maxLives: 3, bonusLetters: ["t"] };
+  const { host, started, on, pidOf } = await gameWith(hub, settings);
+  on.send({ t: "submit", word: fitting(started.prompt, FIXTURE_FITS.filter((w) => !w.includes("t"))) });
+  assert.equal(on.last("result").ok, true);
+  await tick();
+  assert.deepEqual(heartUps(host.views().at(-1)), [{ kind: "heart-up", pids: [pidOf(on)] }]);
+  assert.deepEqual(heartUps(on.views().at(-1)), [{ kind: "heart-up", pids: [pidOf(on)] }]);
+  assert.deepEqual(heartUps(await poke(host)), [], "not repeated");
+});
+
+test("a saved bonus heart at full hearts sends no heart-up until it pays", async () => {
+  const { hub } = makeHub();
+  const settings = { mode: "classic", timerStyle: "visible", turnTime: 5, startLives: 3, maxLives: 3, bonusLetters: ["t"] };
+  const { host, started, on } = await gameWith(hub, settings);
+  on.send({ t: "submit", word: fitting(started.prompt, FIXTURE_FITS.filter((w) => !w.includes("t"))) });
+  await tick();
+  assert.deepEqual(heartUps(host.views().at(-1)), []);
+});
+
+test("a ghost's comeback sends no heart-up moment", async () => {
+  const { hub, clock } = makeHub();
+  const { host, code } = await hostRoom(hub);
+  const players = [];
+  for (const name of ["Ola", "Kari", "Per", "Liv"]) players.push(await joinPlayer(hub, code, name));
+  host.send({ t: "cmd", cmd: "settings", settings: { mode: "classic", timerStyle: "visible", turnTime: 5, startLives: 1, maxLives: 3, comebackStreak: 2 } });
+  host.send({ t: "cmd", cmd: "start" });
+  await tick();
+  const pidOf = (c: FakeConn) => c.last("welcome").pid as string;
+  await clock.advance(5_000);
+  await tick();
+  const dead = host.views().at(-1).players.find((p: any) => !p.alive);
+  const ghost = players.find((p) => pidOf(p) === dead.id)!;
+  const used: string[] = [];
+  host.clear();
+  for (let round = 0; round < 2; round++) {
+    const v = await poke(host);
+    const w = fitting(v.prompt, used);
+    used.push(w);
+    ghost.send({ t: "submit", word: w });
+    assert.equal(ghost.last("result").kind, "ghost");
+    await tick();
+    if (round === 0) {
+      const onNow: FakeConn = players.find((p) => pidOf(p) === v.mode.current)!;
+      const turnWord = fitting(v.prompt, used);
+      used.push(turnWord);
+      onNow.send({ t: "submit", word: turnWord });
+      assert.equal(onNow.last("result").ok, true);
+      await tick();
+    }
+  }
+  const back = host.views().at(-1).players.find((p: any) => p.id === dead.id);
+  assert.equal(back.alive, true, "the ghost came back");
+  for (const v of host.views()) assert.deepEqual(heartUps(v), []);
+});
+
+test("starting a game again sends no heart-up moment", async () => {
+  const { hub } = makeHub();
+  const { host } = await gameWith(hub, { mode: "classic", timerStyle: "visible", turnTime: 5, startLives: 2 });
+  host.send({ t: "cmd", cmd: "end" });
+  host.send({ t: "cmd", cmd: "playAgain" });
+  await tick();
+  host.clear();
+  host.send({ t: "cmd", cmd: "start" });
+  await tick();
+  assert.deepEqual(host.views().at(-1).moments, []);
+});
+
 // ---- silent and ghost sparks: who, never what ----
 
 /** Three players with silent answers on. The host's window and a control window watch. */

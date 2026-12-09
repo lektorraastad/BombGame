@@ -689,3 +689,12 @@ test("a seat with a tight long name carries its room as --room in % of the circl
   assert.match(CSS, /\.circle \.seat \.name \{[^}]*max-width: min\(9em, calc\(var\(--room, 100cqw\) - var\(--seat-rest\) \* var\(--seat-em\) - 0\.9em\)\)/);
   assert.match(CSS, /@property --seat-em \{ syntax: "<length>"; inherits: true; initial-value: 0px; \}/);
 });
+
+test("part B: a bonus heart pops in with +1 after the hearts", () => {
+  const view = classic([player("a", { lives: 3 }), player("b")], "b");
+  const [a, b] = seats(draw(view, { heartUps: new Map([["a", 100]]) }));
+  const gain = `<span class="gain" style="animation-delay:-100ms" aria-hidden="true">+1</span>`;
+  assert.ok(a.inner.includes(`<span class="lives">❤❤❤${gain}</span>`), a.inner);
+  assert.ok(!b.inner.includes("gain"));
+  assert.ok(!draw(view).includes('class="gain"'));
+});

@@ -14,6 +14,8 @@ export const WORD_MS = 650;
 export const REFUSED_MS = 450;
 /** How long a lost heart takes to swell, crack and fall away. */
 export const HEART_MS = 900;
+/** How long a bonus heart takes to pop in, with its "+1" (part B). */
+export const HEART_UP_MS = 800;
 /** How long the laptop's own lost heart takes to break in its text box (batch 11). */
 export const HEART_BOX_MS = 1500;
 /** How long the winner's moment lasts on the results screen. */
@@ -71,6 +73,10 @@ export function createMotion(now) {
   let refusedAt = -Infinity;
   /** @type {Map<string, number>} */
   const heartAt = new Map();
+  /** Each seat's last bonus heart (part B): player id to when it arrived. @type {Map<string, number>} */
+  const heartUpAt = new Map();
+  /** When this laptop's own bonus heart arrived, or -Infinity. */
+  let ownHeartUpAt = -Infinity;
   /** When this laptop's own heart was lost (its text box breaks it), or -Infinity. */
   let ownHeartAt = -Infinity;
   /** @type {string[]} */
@@ -193,6 +199,9 @@ export function createMotion(now) {
         } else if (m.kind === "hearts") {
           for (const pid of pidList(m.pids)) heartAt.set(pid, t);
           if (typeof v?.me?.id === "string" && pidList(m.pids).includes(v.me.id)) ownHeartAt = t;
+        } else if (m.kind === "heart-up") {
+          for (const pid of pidList(m.pids)) heartUpAt.set(pid, t);
+          if (typeof v?.me?.id === "string" && pidList(m.pids).includes(v.me.id)) ownHeartUpAt = t;
         } else if ((m.kind === "silent" || m.kind === "ghost") && typeof m.pid === "string" && m.pid !== "" && v?.phase === "playing") {
           // One spark per answer, but a seat sparks at most once per SPARK_GAP_MS. The moment never carries the word.
           const last = sparkAt.get(m.pid);
@@ -245,6 +254,21 @@ export function createMotion(now) {
       const out = new Map();
       for (const [pid, at] of heartAt) if (t - at < HEART_MS) out.set(pid, t - at);
       return out;
+    },
+
+    /** Each bonus heart still popping in: player id to elapsed ms, each for HEART_UP_MS. */
+    heartUps() {
+      const t = now();
+      /** @type {Map<string, number>} */
+      const out = new Map();
+      for (const [pid, at] of heartUpAt) if (t - at < HEART_UP_MS) out.set(pid, t - at);
+      return out;
+    },
+
+    /** This laptop's own bonus heart popping into its text box: ms since it came, for HEART_UP_MS; null otherwise. */
+    ownHeartUp() {
+      const e = now() - ownHeartUpAt;
+      return e >= 0 && e < HEART_UP_MS ? e : null;
     },
 
     /** This laptop's own heart breaking in its text box: ms since it was lost, for HEART_BOX_MS; null otherwise. */
@@ -342,7 +366,11 @@ export function createMotion(now) {
       }
       // Sparks never keep the page busy: one starts on the redraw that follows its view and CSS ends it
       // (forwards, invisible). sparks() forgets a finished one.
-      const ownBreaking = now() - ownHeartAt < HEART_BOX_MS;
+      for (const [pid, at] of heartUpAt) {
+        if (t - at < HEART_UP_MS) cracking = true;
+        else heartUpAt.delete(pid);
+      }
+      const ownBreaking = now() - ownHeartAt < HEART_BOX_MS || now() - ownHeartUpAt < HEART_UP_MS;
       return popping || cracking || ownBreaking || swinging() || exploding() || holding() || showingWord() || showingRefused()
         || (hasExamples && showingExamples());
     },

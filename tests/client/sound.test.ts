@@ -169,7 +169,7 @@ function countingSound() {
       unlock() {}, setLevel() {},
       tick: (u: boolean) => calls.tick.push(u),
       explode: () => { calls.explode++; calls.order.push("explode"); },
-      chime: rec("chime"), fall: rec("fall"), patter: rec("patter"),
+      chime: rec("chime"), fall: rec("fall"), rise: rec("rise"), patter: rec("patter"),
       fizz: rec("fizz"), winTune: rec("winTune"), stopFinale: rec("stopFinale"),
     },
   };
@@ -625,4 +625,22 @@ test("explode: three layers, a snap, a triangle body and a crackle blast, peakin
   const peaks = a.gains.slice(gainsBefore).map((g) => g.gain.peak).sort((x, y) => x - y);
   assert.deepEqual(peaks, [0.16, 0.22, 0.26]);
   assert.ok(peaks.every((p) => p <= 0.26), "nothing above 0.26");
+});
+
+test("part B: a heart-up moment plays one rising note", () => {
+  const { calls, sound } = countingSound();
+  const d = createSoundDriver(sound, () => 0);
+  d.view(classic([]));
+  d.view(classic([{ kind: "heart-up", pids: ["a"] }]));
+  assert.deepEqual(calls.order, ["rise"]);
+  d.view(classic([]));
+  assert.deepEqual(calls.order, ["rise"]);
+});
+
+test("part B: rise builds one rising sine note", () => {
+  const a = fakeAudio();
+  const s = createSound(a.factory);
+  s.unlock();
+  s.rise();
+  assert.deepEqual(a.oscTypes, ["sine"]);
 });

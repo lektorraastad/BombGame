@@ -34,6 +34,8 @@ import { renderFinale } from "./render-finale.js";
  *   escHint?: boolean,  // the refused word is back in the box on the student's turn: "Esc to clear" beside the message
  *   maxLives?: number,  // the most hearts this student has had this game (the page keeps it): the box's empty outlines
  *   heartBreak?: number | null,  // ms since this laptop's own heart broke (motion.hearts()), while it breaks
+ *   heartUp?: number | null,     // ms since this laptop's own bonus heart came (motion.ownHeartUp()), while it pops in
+ *   heartUps?: Map<string, number>, // motion.heartUps(): the circle's bonus hearts
  *   out?: { lead: boolean } | null,
  *   comeback?: number | null,
  *   comebackNeed?: number,  // knockout-moments.js: the prompts the ghost needed, for the comeback's full meter  // knockout-moments.js: ms since this student came back from being a ghost, while it plays  // knockout-moments.js: "You're out!" is up (lead: the last heart still breaking first)
@@ -235,6 +237,8 @@ const count = (n) => (typeof n === "number" && Number.isFinite(n) ? Math.max(0, 
 
 /** How long the own heart breaks in the box (motion.js HEART_BOX_MS). */
 const HEART_BOX_MS = 1500;
+/** How long a bonus heart pops into the box (motion.js HEART_UP_MS, part B). */
+const HEART_UP_MS = 800;
 /** How long the comeback plays (knockout-moments.js COMEBACK_MS). */
 const COMEBACK_MS = 3100;
 
@@ -253,16 +257,20 @@ const breakingHeart = (ms) => `<span class="breaking" style="--t:-${ms}ms">`
 /**
  * The student's hearts for the text box: `lives` filled, then empty outlines up to `max`. While the
  * own heart breaks (`breakMs`, from motion.ownHeart()), the heart just after the filled ones breaks.
- * @param {unknown} lives @param {unknown} max @param {unknown} [breakMs]
+ * While a bonus heart comes (`upMs`, from motion.ownHeartUp(), part B), the newest filled heart pops in with "+1".
+ * @param {unknown} lives @param {unknown} max @param {unknown} [breakMs] @param {unknown} [upMs]
  * @returns {{ html: string, n: number, lives: number, breakMs: number | null }}
  */
-export function boxHearts(lives, max, breakMs) {
+export function boxHearts(lives, max, breakMs, upMs) {
   const have = count(lives);
   const b = typeof breakMs === "number" && Number.isFinite(breakMs) && breakMs >= 0 && breakMs < HEART_BOX_MS && have < 10 ? Math.floor(breakMs) : null;
+  const u = b === null && have > 0 && typeof upMs === "number" && Number.isFinite(upMs) && upMs >= 0 && upMs < HEART_UP_MS ? Math.floor(upMs) : null;
   const n = Math.max(have + (b === null ? 0 : 1), count(max));
-  const icons = Array.from({ length: n }, (_, i) => (i < have ? heartSvg("hrt") : i === have && b !== null ? breakingHeart(b) : heartSvg("hrt empty"))).join("");
+  const filled = (/** @type {number} */ i) => (u !== null && i === have - 1 ? `<span class="gaining" style="--t:-${u}ms">${heartSvg("hrt")}</span>` : heartSvg("hrt"));
+  const icons = Array.from({ length: n }, (_, i) => (i < have ? filled(i) : i === have && b !== null ? breakingHeart(b) : heartSvg("hrt empty"))).join("");
   const minus = b === null ? "" : `<span class="minus-one" style="--t:-${b}ms;--at:${have}">−1</span>`;
-  return { html: `<span class="box-hearts" data-swap aria-label="${have} of ${n} lives">${icons}${minus}</span>`, n, lives: have, breakMs: b };
+  const plus = u === null ? "" : `<span class="plus-one" style="--t:-${u}ms;--at:${have - 1}">+1</span>`;
+  return { html: `<span class="box-hearts" data-swap aria-label="${have} of ${n} lives">${icons}${minus}${plus}</span>`, n, lives: have, breakMs: b };
 }
 
 /**
@@ -324,7 +332,7 @@ function screen(view, ui) {
     // data-turn-start marks the start of a turn; the pulse itself runs in CSS as main.turn-on appears.
     return `<main class="turn-on${cb === null ? "" : " comeback"}" data-turn-start>${comebackLook(cb, ui.comebackNeed)}${paused}${corner(me)}${arena(view, ui)}`
       + `<div class="status"><div class="yourturn">YOUR TURN!</div></div>`
-      + `${wordBox("my-turn", "type a word...", boxHearts(me.lives, ui.maxLives, ui.heartBreak), cb)}${resultLine(ui.lastResult, prompt, ui.escHint === true)}${letters}${comebackMoment(cb)}</main>`;
+      + `${wordBox("my-turn", "type a word...", boxHearts(me.lives, ui.maxLives, ui.heartBreak, ui.heartUp), cb)}${resultLine(ui.lastResult, prompt, ui.escHint === true)}${letters}${comebackMoment(cb)}</main>`;
   }
   return waitingScreen(view, ui, paused, letters);
 }
@@ -342,7 +350,7 @@ function waitingScreen(view, ui, paused, letters) {
   const placeholder = me.canAnswerSilently ? "Answer silently..." : "Wait for your turn";
   return `<main class="waiting${cb === null ? "" : " comeback"}">${comebackLook(cb, ui.comebackNeed)}${paused}${corner(me)}${arena(view, ui)}`
     + `<div class="status">${turnLine(view)}${nextUp}<p class="hint">${hint}</p></div>`
-    + `${wordBox("calm", placeholder, boxHearts(me.lives, ui.maxLives, ui.heartBreak), cb)}${resultLine(ui.lastResult, view.prompt)}${letters}${comebackMoment(cb)}</main>`;
+    + `${wordBox("calm", placeholder, boxHearts(me.lives, ui.maxLives, ui.heartBreak, ui.heartUp), cb)}${resultLine(ui.lastResult, view.prompt)}${letters}${comebackMoment(cb)}</main>`;
 }
 
 /** The ghost's wavy hem, along the bottom of the screen (viewBox 0 0 100 4). */
