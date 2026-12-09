@@ -108,6 +108,14 @@ Extra ❤ saved. You get it after you lose one.
 
 Today the row disappears when no letters are left, so this state needs its own line. Roy may change the wording.
 
+Added after the review: once a student with a saved heart has lost a heart, the line says what happens next. Roy approved it on 9 December 2026:
+
+```
+Extra ❤ coming with your next word on your turn.
+```
+
+**The projector's "+1":** the seat shows a "+1" that rises and fades, and the heart itself doesn't pop in. Roy saw the frames on 9 December 2026 and chose to keep it that way.
+
 **The "+1 heart" moment.** Every bonus heart gets it, saved or not:
 
 - On the projector, the new heart pops in at the student's seat and a small "+1" rises from it. It is the lost heart's moment turned round, and as short (under a second). One soft rising note plays, the opposite of the falling note for a lost heart.
