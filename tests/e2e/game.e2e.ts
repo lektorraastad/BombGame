@@ -2673,4 +2673,94 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const matched = await row.locator(".tile.matched").allTextContents();
     assert.equal(matched.join("").toLowerCase(), prompt.text.toLowerCase());
   });
+
+  test("Practice room: ticked on the Create card, remembered, and the control window says so; the projector doesn't", async () => {
+    const host = await newPage("/host");
+    assert.equal(await host.locator("#practice").isChecked(), false, "off by default");
+    assert.equal(await host.locator("#rejoinform #practice").count(), 0, "not on the reconnect form");
+    await host.locator(".counts-note", { hasText: "Wordfire keeps anonymous counts of answers and refused words to improve the letters. Never who typed what." }).waitFor({ timeout: WAIT });
+    await host.check("#practice");
+    await host.fill("#passcode", PASSCODE);
+    await host.click("#createbtn");
+    const code = (await host.locator(".p-code").textContent({ timeout: WAIT })).trim();
+    assert.equal(await host.evaluate(() => localStorage.getItem("wordfire.practice")), "true");
+    // The same computer next time: still ticked.
+    const again = await newTab(host, "/host");
+    assert.equal(await again.locator("#practice").isChecked(), true, "remembered");
+
+    const ctl = await newPage("/control");
+    await ctl.fill("#code", code);
+    await ctl.fill("#passcode", PASSCODE);
+    await ctl.click("#controlbtn");
+    await ctl.locator(".ctl-practice", { hasText: "Practice room: not counted" }).waitFor({ timeout: WAIT });
+    assert.ok(!(await host.locator("#projector").textContent()).includes("Practice"), "the projector never shows it");
+    await host.click("#projector [data-more]");
+    await host.locator("#overlay .ctl").waitFor({ timeout: WAIT });
+    assert.equal(await host.locator("#overlay .ctl-practice").count(), 0, "nor the overlay on the projector");
+
+    // An ordinary room has no label.
+    await again.uncheck("#practice");
+    await again.fill("#passcode", PASSCODE);
+    await again.click("#createbtn");
+    const plain = (await again.locator(".p-code").textContent({ timeout: WAIT })).trim();
+    const ctl2 = await newPage("/control");
+    await ctl2.fill("#code", plain);
+    await ctl2.fill("#passcode", PASSCODE);
+    await ctl2.click("#controlbtn");
+    await ctl2.locator("#panel .ctl").waitFor({ timeout: WAIT });
+    assert.equal(await ctl2.locator(".ctl-practice").count(), 0);
+  });
+
+  test("the stats page: the passcode shows the counts; Reset asks for the typed passcode and shows the empty counts; a remembered computer is welcomed back", async () => {
+    const page = await newPage("/stats");
+    assert.ok(page.url().endsWith("/stats/"), page.url());
+    await page.fill("#statspass", "wrong");
+    await page.click("#statsbtn");
+    await page.locator("#statserror", { hasText: "Wrong passcode" }).waitFor({ timeout: WAIT });
+    await page.fill("#statspass", PASSCODE);
+    await page.click("#statsbtn");
+    await page.locator(".stats-counting", { hasText: "Counting: test (not the real counts)" }).waitFor({ timeout: WAIT });
+    assert.equal(await page.locator("#statspass").inputValue(), "", "the passcode box is emptied");
+    assert.ok(!page.url().includes(PASSCODE), "never in the URL");
+    for (const h of ["Turns", "Word lengths", "Game lengths", "Letter groups", "Refused words"]) {
+      await page.locator(".stats-section h2", { hasText: h }).first().waitFor({ timeout: WAIT });
+    }
+
+    assert.equal(await page.locator("#resetform").isHidden(), true);
+    await page.click("#resetopen");
+    await page.locator("#resetform", { hasText: "One copy of the old counts is kept" }).waitFor({ timeout: WAIT });
+    await page.click("#resetbtn");
+    await page.locator("#reseterror", { hasText: "Type the host passcode" }).waitFor({ timeout: WAIT });
+    await page.fill("#resetpass", PASSCODE);
+    await page.click("#resetbtn");
+    await page.locator("#resetdone", { hasText: "reset" }).waitFor({ timeout: WAIT });
+    assert.ok((await page.locator(".stats-empty").count()) >= 4, "the empty counts");
+    assert.equal(await page.locator("#resetpass").inputValue(), "");
+    const stored: Record<string, string> = await page.evaluate(() => ({ ...localStorage }));
+    assert.ok(!Object.values(stored).some((v) => v.includes(PASSCODE)), "the passcode is never stored");
+
+    // A remembered computer: Welcome back, no passcode to see the counts, but Reset still asks for it.
+    const host = await newPage("/host");
+    await host.fill("#passcode", PASSCODE);
+    await host.check("#remember");
+    await host.click("#createbtn");
+    await host.locator(".p-code").waitFor({ timeout: WAIT });
+    const back = await newTab(host, "/stats/");
+    await back.locator("#signin-back", { hasText: "Welcome back" }).waitFor({ timeout: WAIT });
+    assert.equal(await back.locator("#statspass").isHidden(), true);
+    await back.click("#statsbtn");
+    await back.locator(".stats-counting").waitFor({ timeout: WAIT });
+    await back.click("#resetopen");
+    assert.equal(await back.locator("#resetpass").isVisible(), true, "Reset needs the typed passcode");
+    const key = await back.evaluate(() => localStorage.getItem("wordfire.hostKey"));
+    assert.ok(key && !(await back.content()).includes(key), "the key is never on the page");
+
+    // A refused key: back to the passcode box.
+    const stale = await newTab(host, "/stats/");
+    await stale.evaluate(() => localStorage.setItem("wordfire.hostKey", "not-a-real-key"));
+    await stale.reload();
+    await stale.click("#statsbtn");
+    await stale.locator("#statserror", { hasText: "isn't remembered any more" }).waitFor({ timeout: WAIT });
+    assert.equal(await stale.locator("#statspass").isVisible(), true);
+  });
 });

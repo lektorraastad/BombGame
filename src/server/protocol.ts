@@ -1,6 +1,7 @@
 // The game socket's messages, and the one function that checks what a client sent.
 // Nothing here throws: anything that isn't exactly a known message becomes null.
 import { AVATAR_COUNT } from "../engine/avatars.ts";
+import type { StatsView } from "./counting/stats-view.ts";
 
 export const MAX_MESSAGE_BYTES = 2000;
 
@@ -8,8 +9,9 @@ export const COMMANDS = ["start", "pause", "resume", "skip", "end", "playAgain",
 export type SimpleCommand = (typeof COMMANDS)[number];
 
 export type ClientMsg =
-  | { t: "create"; token: string; passcode: string; remember?: true }
-  | { t: "create"; token: string; hostKey: string }
+  /** `practice: true` makes a practice room: its games are never counted. */
+  | { t: "create"; token: string; passcode: string; remember?: true; practice?: true }
+  | { t: "create"; token: string; hostKey: string; practice?: true }
   /** A projector that refreshed has the host token; one in a new tab reattaches with the passcode or a remembered host key. */
   | { t: "host"; code: string; token: string; hostToken: string }
   | { t: "host"; code: string; token: string; passcode: string; remember?: true }
@@ -29,7 +31,12 @@ export type ClientMsg =
   | { t: "cmd"; cmd: "kick"; pid: string }
   | { t: "cmd"; cmd: "rename"; pid: string; nickname: string }
   | { t: "cmd"; cmd: "settings"; settings: Record<string, unknown> }
-  | { t: "leave" };
+  | { t: "leave" }
+  /** The stats page signs in with the passcode or a remembered host key. */
+  | { t: "stats"; passcode: string }
+  | { t: "stats"; hostKey: string }
+  /** Resetting the counts always needs the typed passcode, never a host key. */
+  | { t: "statsReset"; passcode: string };
 
 export type Role = "player" | "host" | "control";
 
@@ -38,7 +45,8 @@ export type ServerMsg =
   | { t: "view"; view: unknown }
   | { t: "result"; ok: boolean; reason?: string; kind?: string }
   | { t: "error"; reason: string }
-  | { t: "kicked" };
+  | { t: "kicked" }
+  | { t: "stats"; view: StatsView };
 
 const NICKNAME_MAX = 40;
 const WORD_MAX = 60;
@@ -75,11 +83,15 @@ export function validate(raw: string): ClientMsg | null {
 
 function check(m: Obj): ClientMsg | null {
   switch (m.t) {
-    case "create":
+    case "create": {
       if (!token(m.token)) return null;
-      if (m.hostKey !== undefined) return str(m.hostKey, HOST_KEY_MAX, 1) ? { t: "create", token: m.token, hostKey: m.hostKey } : null;
+      const practice = m.practice === true ? { practice: true as const } : {};
+      if (m.hostKey !== undefined) return str(m.hostKey, HOST_KEY_MAX, 1) ? { t: "create", token: m.token, hostKey: m.hostKey, ...practice } : null;
       if (!str(m.passcode, PASSCODE_MAX)) return null;
-      return m.remember === true ? { t: "create", token: m.token, passcode: m.passcode, remember: true } : { t: "create", token: m.token, passcode: m.passcode };
+      return m.remember === true
+        ? { t: "create", token: m.token, passcode: m.passcode, remember: true, ...practice }
+        : { t: "create", token: m.token, passcode: m.passcode, ...practice };
+    }
     case "host": {
       const c = code(m.code);
       if (!c || !token(m.token)) return null;
@@ -117,6 +129,12 @@ function check(m: Obj): ClientMsg | null {
     }
     case "leave":
       return { t: "leave" };
+    case "stats":
+      if (m.hostKey !== undefined) return str(m.hostKey, HOST_KEY_MAX, 1) ? { t: "stats", hostKey: m.hostKey } : null;
+      return str(m.passcode, PASSCODE_MAX) ? { t: "stats", passcode: m.passcode } : null;
+    case "statsReset":
+      if (m.hostKey !== undefined) return null;
+      return str(m.passcode, PASSCODE_MAX) ? { t: "statsReset", passcode: m.passcode } : null;
     case "cmd":
       return checkCmd(m);
     default:

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 
 const toml = readFileSync(new URL("../../netlify.toml", import.meta.url), "utf8");
 /** The `command = "..."` line in a [section], or null. */
@@ -22,4 +23,18 @@ test("the live site never has the bot page: the production build removes public/
 test("deploy previews keep the bot page", () => {
   const build = commandIn("build");
   assert.equal(build, "npm run build:words");
+});
+
+test("only the production build writes the live marker, after build:words", () => {
+  const prod = commandIn("context.production")!;
+  assert.ok(prod.indexOf("npm run build:words") < prod.indexOf("echo live > data/generated/counting-live.txt"));
+  assert.ok(prod.endsWith("echo live > data/generated/counting-live.txt"));
+  assert.doesNotMatch(commandIn("build")!, /counting-live/);
+});
+
+test("the marker is git-ignored and never committed", () => {
+  const ignore = readFileSync(new URL("../../.gitignore", import.meta.url), "utf8").split("\n");
+  assert.ok(ignore.includes("data/generated/counting-live.txt"));
+  const tracked = execFileSync("git", ["ls-files", "data/generated"], { cwd: new URL("../..", import.meta.url) }).toString();
+  assert.doesNotMatch(tracked, /counting-live/);
 });

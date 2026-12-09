@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { safeStore, readHostKey, saveHostKey, forgetHostKey, readChoices, rememberChoices, choicesMessage, HOST_KEY_STORE, CHOICES_STORE } from "../../public/app/host-memory.js";
+import { safeStore, readHostKey, saveHostKey, forgetHostKey, readChoices, rememberChoices, choicesMessage, readPractice, rememberPractice, HOST_KEY_STORE, CHOICES_STORE, PRACTICE_STORE } from "../../public/app/host-memory.js";
 
 function fakeStore(initial: Record<string, string> = {}) {
   const data = new Map(Object.entries(initial));
@@ -80,4 +80,18 @@ test("safeStore passes calls through to a working store", () => {
   assert.equal(s.getItem("k"), "v");
   s.removeItem("k");
   assert.equal(s.getItem("k"), null);
+});
+
+test("the Practice room tick is remembered under wordfire.practice; nothing or junk reads as off", () => {
+  assert.equal(PRACTICE_STORE, "wordfire.practice");
+  const s = fakeStore();
+  assert.equal(readPractice(s), false);
+  rememberPractice(s, true);
+  assert.equal(readPractice(s), true);
+  rememberPractice(s, false);
+  assert.equal(readPractice(s), false);
+  for (const junk of ["yes", "1", "{", "TRUE", ""]) assert.equal(readPractice(fakeStore({ [PRACTICE_STORE]: junk })), false, junk);
+  const throwing = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); }, removeItem: () => { throw new Error("blocked"); } };
+  assert.equal(readPractice(throwing), false);
+  assert.doesNotThrow(() => rememberPractice(throwing, true));
 });

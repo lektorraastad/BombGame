@@ -20,6 +20,8 @@ export function normalise(raw: string): NormaliseResult {
 export interface WordChecker {
   isWord(w: string): boolean;
   isBlocked(w: string): boolean;
+  /** On the known list (the words students are expected to know). */
+  isKnown(w: string): boolean;
   matches(p: Prompt, w: string): boolean;
   examples(p: Prompt, n: number, random: () => number): string[];
 }
@@ -47,6 +49,7 @@ export function createWordChecker(opts: {
   return {
     isWord: (w) => dictionary.has(w) && !blocked.has(w),
     isBlocked: (w) => blocked.has(w),
+    isKnown: (w) => knownSet.has(w),
     matches,
     examples(p, n, random) {
       const fits = (w: string) => !blocked.has(w) && matches(p, w);

@@ -15,6 +15,7 @@
     "screenshots": "tsx scripts/screenshots.ts"
   },
   "dependencies": {
+    "@netlify/blobs": "11.1.12",
     "@netlify/server": "0.1.6"
   },
   "devDependencies": {

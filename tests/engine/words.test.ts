@@ -96,3 +96,10 @@ test("maskBlocked masks a whole blocked word only", () => {
   assert.equal(maskBlocked("class", isBlocked), "class");
   assert.equal(maskBlocked("  ", isBlocked), "  ");
 });
+
+test("isKnown is true for a known word and false for a dictionary-only word", () => {
+  const c = createWordChecker({ dictionary: ["station", "zebrafish"], known: ["station"], blocked: [] });
+  assert.equal(c.isKnown("station"), true);
+  assert.equal(c.isKnown("zebrafish"), false);
+  assert.equal(c.isWord("zebrafish"), true);
+});

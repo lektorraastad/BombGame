@@ -4,8 +4,9 @@
 
 # The live site never has the /bots/ test page (docs/superpowers/specs/2026-12-02-bot-page-design.md);
 # deploy previews and the local dev server keep it.
+# The same build writes the marker that makes the server count into the real store (spec 2026-12-08, section 6).
 [context.production]
-  command = "npm run build:words && rm -rf public/bots"
+  command = "npm run build:words && rm -rf public/bots && echo live > data/generated/counting-live.txt"
 
 [build.environment]
   NODE_VERSION = "24"

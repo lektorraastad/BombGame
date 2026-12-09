@@ -1786,3 +1786,38 @@ main.ghost .result.good:not(:empty) { border-color: var(--ghost); color: var(--g
   .word-tiles .sending { animation: sending-pulse 0.7s ease-in-out infinite alternate; }
   @keyframes sending-pulse { from { opacity: 0.85; } to { opacity: 0.5; } }
 }
+
+/* ---- The counting: the control window's practice label, the host card's tick box, the /stats/ page ---- */
+.ctl-practice {
+  display: inline-block; margin: 12px 0 0; padding: 4px 14px 5px; border-radius: 999px;
+  border: 2px dashed var(--muted); color: var(--names); font-size: 16px; font-weight: 600;
+}
+/* The host card: Practice room under Remember me (or Welcome back), and the counts line under it. */
+.hostpage .remember.practice { margin-bottom: 6px; }
+.counts-note { margin: 0 0 clamp(14px, 3.4vh, 24px); color: var(--muted); font-size: clamp(14px, 2.3vh, 16px); line-height: 1.4; }
+/* The plain counts page (/stats/): the host page's sign-in card, then plain tables on panels. */
+.statspage { max-width: 1240px; margin: 0 auto; padding: 16px 20px 48px; font-size: 16px; }
+.stats-top { display: flex; align-items: center; gap: 16px; padding: 6px 0 14px; border-bottom: 2px solid var(--muted); }
+.stats-top .logo-small { height: 30px; }
+.stats-top h1 { margin: 0; font-size: 26px; }
+.stats-counting { margin: 16px 0 0; font-size: 18px; color: var(--muted); }
+.stats-counting strong { color: var(--names); }
+.stats-section { margin: 18px 0 0; padding: 14px 18px 16px; border-radius: 14px; background: var(--panel); }
+.stats-section h2 { margin: 0 0 4px; font-size: 22px; }
+.stats-note { margin: 0 0 10px; color: var(--muted); }
+.stats-empty { margin: 6px 0 0; color: var(--muted); font-style: italic; }
+.stats-waiting { margin: 10px 0 0; font-weight: 600; }
+.stats-scroll { overflow-x: auto; }
+.stats-table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.stats-table th, .stats-table td { padding: 5px 12px 5px 0; border-bottom: 1px solid color-mix(in srgb, var(--muted) 45%, transparent); text-align: right; white-space: nowrap; }
+.stats-table thead th { font-size: 13px; color: var(--muted); font-weight: 600; vertical-align: bottom; white-space: normal; max-width: 9em; }
+.stats-table .txt { text-align: left; }
+.stats-table tbody th { font-weight: 600; }
+.stats-reset button { width: auto; margin: 0; font-size: 18px; padding: 8px 18px; border-width: 3px; box-shadow: inset 0 -4px 0 var(--tile-edge); }
+.stats-reset button.armed { background: var(--refusal); border-color: var(--tile-ink); box-shadow: inset 0 -4px 0 color-mix(in srgb, var(--refusal) 68%, var(--tile-ink)); }
+.stats-reset label { margin: 0; font-size: 16px; }
+.stats-reset-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.stats-reset-row input { width: min(320px, 100%); font-size: 20px; padding: 6px 12px; border-width: 3px; }
+.stats-reset .error { min-height: 0; margin: 8px 0 0; }
+.stats-done { margin: 10px 0 0; font-weight: 600; }
+.stats-done:empty { display: none; }

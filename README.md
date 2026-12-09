@@ -78,6 +78,7 @@ Then try the game once yourself: open `/host` in one tab and `/` in two other ta
 1. **Open `/host`** on the laptop connected to the projector, for example `https://your-site.netlify.app/host`. It says "For teachers" on the right.
 2. **Type the passcode** and click **Create a room**.
    - **Remember me on this computer:** tick this box before you click **Create a room**, and next time the page says "Welcome back" and you just click **Create a room**, with no passcode. **Only tick it on your own computer**, never on a shared one or one students use. The passcode itself is never saved; the computer keeps a key instead.
+   - **Practice room (not counted):** tick this box before you click **Create a room** when you are only testing, trying a setting or showing the game to someone. A practice room is never counted. The control window says "Practice room: not counted" in the lobby, and the projector shows nothing.
    - **Forget this computer** (the link under the button on a remembered computer) makes it ask for the passcode again.
    - To sign out every remembered computer at once, change the passcode in Netlify (see [Step 3](#step-3-set-the-host-passcode-host_passcode)).
 3. **Put the code on the projector.** The screen shows the site address and a four-letter room code in big letters, and each name appears round the bomb, with its emoji, as a student joins.
@@ -162,6 +163,20 @@ A room closes by itself after 30 minutes with no activity. Create a new one if t
 **Don't change or redeploy the site during a lesson.** A deploy restarts the server and ends every game. That includes editing a word list on GitHub, because Netlify then redeploys by itself. Make changes after school.
 
 The game was tested with 32 computer players answering at the same time on one test computer, and the screens updated within 10 milliseconds. That test ran the game and the computer players on the same machine, with no real network in between, so it's a best case and not a measurement of Netlify or the school network. Your first lesson with the class is the real test: watch whether answers show up on the projector straight away.
+
+## What Wordfire counts
+
+Wordfire keeps anonymous counts of answers and refused words to improve the letters. Never who typed what. It doesn't store nicknames, room codes or times, and a typed word only shows up on the stats page once it has been typed in at least 3 different rooms.
+
+- **Not counted:** games with fewer than 4 players, **Everyone at once**, and practice rooms (see the **Practice room** box under "Running a lesson"). Test copies (deploy previews) and your own computer never write to the real counts.
+- A game ended early with **End game** still counts its turns, but not its length.
+
+**The counts page.**
+1. Open `https://wordfire.netlify.app/stats/` (this works once the counting is merged; until then, use the same path on the deploy preview).
+2. Type the host passcode and click **Show the counts**. On a computer where you ticked **Remember me**, the page says "Welcome back": just click **Show the counts**.
+3. You see plain tables: totals, accepted words by length, game lengths, the letter groups with the most results, the refused words and the accepted words that aren't on the word list. A word is only listed once it has been typed in at least 3 different rooms, and the page says how many more are waiting.
+
+**Reset counts.** At the bottom of the counts page, click **Reset counts…**, type the host passcode (even on a remembered computer), then click **Reset all counts**. The counts start again from zero. One copy of the old counts is kept; the copy before that is replaced.
 
 ## Testing with bots (test copies only)
 

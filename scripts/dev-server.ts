@@ -9,6 +9,8 @@ import { extname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Hub } from "../src/server/hub.ts";
 import { health, wordsErrorKind } from "../src/server/health.ts";
+import { CountKeeper } from "../src/server/counting/keeper.ts";
+import { memoryStore } from "../src/server/counting/memory-store.ts";
 import { loadWordsFromDir } from "../src/server/words-from-disk.ts";
 import type { EngineDeps } from "../src/engine/types.ts";
 
@@ -298,13 +300,14 @@ export function startDevServer(
     },
     random: Math.random,
   };
-  const hub = words ? new Hub({ deps, words, passcode: process.env.HOST_PASSCODE ?? "test", log }) : null;
+  const counting = new CountKeeper({ store: memoryStore(), target: "test", log });
+  const hub = words ? new Hub({ deps, words, passcode: process.env.HOST_PASSCODE ?? "test", log, counting }) : null;
   const sockets = new Set<WsConnection>();
 
   const server = createServer((req, res) => {
     const { pathname } = new URL(req.url ?? "/", "http://localhost");
     if (pathname === "/api/health") {
-      const h = health(words?.summary.counts ?? null, hub?.roomCount() ?? 0, startedAt, wordsError);
+      const h = health(words?.summary.counts ?? null, hub?.roomCount() ?? 0, startedAt, wordsError, counting.target);
       return sendJson(res, h.status, h.body);
     }
     if (pathname === "/api/ws") {

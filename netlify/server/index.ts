@@ -1,11 +1,16 @@
 // Netlify Server entry. Only this file imports from @netlify/server, and it stays a thin adapter:
 // the game logic is in src/server/ (tested locally through scripts/dev-server.ts).
+import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { getStore, getDeployStore } from "@netlify/blobs";
 import { upgradeWebSocket, getWebSockets, onShutdown } from "@netlify/server";
 import type { Config } from "@netlify/server";
 import { handlePing, attachSocket, type CheckServerDeps } from "./check-server.ts";
 import { Hub } from "../../src/server/hub.ts";
 import { health, wordsErrorKind } from "../../src/server/health.ts";
+import { CountKeeper } from "../../src/server/counting/keeper.ts";
+import { chooseStore, LIVE_MARKER } from "../../src/server/counting/choose-store.ts";
+import { blobsStore } from "./blobs-store.ts";
 import { loadWordsFromDir } from "../../src/server/words-from-disk.ts";
 
 const startedAt = Date.now();
@@ -22,12 +27,22 @@ try {
   log(`words-not-loaded:${wordsError}`);
 }
 
+const wordsDir = join(import.meta.dirname, "../../data/generated");
+const { store: countStore, target: countTarget } = chooseStore({
+  live: existsSync(join(wordsDir, LIVE_MARKER)),
+  real: () => blobsStore(getStore({ name: "wordfire-counts", consistency: "strong" })),
+  test: () => blobsStore(getDeployStore({ name: "wordfire-counts-test", consistency: "strong" })),
+});
+const counting = new CountKeeper({ store: countStore, target: countTarget, log });
+log(`counting-${countTarget}`);
+
 const hub = words
   ? new Hub({
       deps: { now: Date.now, setTimeout, clearTimeout, random: Math.random },
       words,
       passcode: process.env.HOST_PASSCODE,
       log,
+      counting,
     })
   : null;
 
@@ -40,8 +55,9 @@ const checkDeps: CheckServerDeps = {
   clearInterval: (h) => clearInterval(h as ReturnType<typeof setInterval>),
 };
 
-onShutdown(() => {
+onShutdown(async () => {
   for (const socket of getWebSockets()) socket.close(1012, "Server restarting");
+  await counting.save();
 });
 
 const isUpgrade = (req: Request) => req.headers.get("upgrade")?.toLowerCase() === "websocket";
@@ -50,7 +66,7 @@ export default async (req: Request) => {
   const { pathname } = new URL(req.url);
 
   if (pathname === "/api/health") {
-    const h = health(words?.summary.counts ?? null, hub?.roomCount() ?? 0, startedAt, wordsError);
+    const h = health(words?.summary.counts ?? null, hub?.roomCount() ?? 0, startedAt, wordsError, counting.target);
     return Response.json(h.body, { status: h.status, headers: { "cache-control": "no-store" } });
   }
 
