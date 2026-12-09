@@ -55,6 +55,8 @@ export function writeGenerated(outDir: string, data: WordData, skipped: string[]
   writeFileSync(join(outDir, "beginner.txt"), txt(data.beginner));
   writeFileSync(join(outDir, "blocked-words.txt"), txt(data.blockedWords));
   writeFileSync(join(outDir, "blocked-names.txt"), txt(data.blockedNames));
+  // The star list for live typing (part B): blocked answers and the Norwegian list, letters only, without "fan".
+  writeFileSync(join(outDir, "masked-words.txt"), txt(data.maskWords));
   // ranks.txt: word, NGSL rank (100000 when none), CEFR-J level (1-4, empty when none),
   // NGSL headword the word counts as (empty when it stands for itself).
   const rankRow = ([w, r]: [string, number]) => `${w}\t${r}\t${data.levels.get(w) ?? ""}\t${data.heads.get(w) ?? ""}`;

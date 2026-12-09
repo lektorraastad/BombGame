@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { normalise, isBlockedName, maskBlocked, createWordChecker } from "../../src/engine/words.ts";
+import { normalise, isBlockedName, maskTyping, createWordChecker } from "../../src/engine/words.ts";
 import { makeTestChecker, fixtureWords, fixtureBlocked } from "./helpers.ts";
 
 test("normalise rejects and cleans input", () => {
@@ -89,12 +89,33 @@ test("isBlockedName keeps Norwegian letters", () => {
   assert.equal(isBlockedName("aæss", list), false);
 });
 
-test("maskBlocked masks a whole blocked word only", () => {
-  const isBlocked = (w: string) => w === "ass";
-  assert.equal(maskBlocked("ASS ", isBlocked), "★★★★");
-  assert.equal(maskBlocked("as", isBlocked), "as");
-  assert.equal(maskBlocked("class", isBlocked), "class");
-  assert.equal(maskBlocked("  ", isBlocked), "  ");
+const maskChecker = () => createWordChecker({
+  dictionary: ["fan", "glasses", "butter", "analysis", "mishit", "mishitting", "shitake", "who're", "class", "good", "assume", "as"],
+  known: [],
+  blocked: ["ass", "fuck"],
+  masked: ["ass", "fuck", "faen", "føkk", "fitte"],
+});
+
+test("maskTyping stars blocked words, however they are typed", () => {
+  const c = maskChecker();
+  for (const t of ["fuck", "fuck!", "FUCK ", "f u c k", "fuck you", "fuckyou", "fuuuck", "fuuuuck yooou", "FAEN!!", "Føkk",
+    "F.I.T.T.E", "ass", "motherfuckers", "bullshitting"]) {
+    assert.equal(maskTyping(t, c), "★★★★", JSON.stringify(t));
+  }
+});
+
+test("maskTyping never stars an accepted word, fan, a half-typed word or a word with a blocked word inside", () => {
+  const c = maskChecker();
+  for (const t of ["fan", "glasses", "butter", "analysis", "mishit", "mishitting", "shitake", "who're", "mishit you", "glas", "as",
+    "class", "good", "brrr", "   ", ""]) {
+    assert.equal(maskTyping(t, c), t, JSON.stringify(t));
+  }
+});
+
+test("without a star list, the blocked words are starred (letters only)", () => {
+  const c = createWordChecker({ dictionary: [], known: [], blocked: ["chink's"] });
+  assert.equal(c.isMasked("chinks"), true);
+  assert.equal(maskTyping("chink's", c), "★★★★");
 });
 
 test("isKnown is true for a known word and false for a dictionary-only word", () => {

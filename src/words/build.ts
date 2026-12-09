@@ -3,6 +3,7 @@
 
 import type { Prompt, PromptType } from "../engine/types.ts";
 import { MIN_ANSWERS, levelOf, type Level } from "../engine/prompts.ts";
+import { STRONG_ANYWHERE } from "../engine/words.ts";
 
 const GAME_WORD = /^[a-z]+(['-][a-z]+)*$/;
 const MAX_WORD_LENGTH = 30;
@@ -171,6 +172,11 @@ export type WordData = {
   beginner: string[];
   blockedWords: string[];
   blockedNames: string[];
+  /**
+   * The star list for live typing: every blocked answer and the Norwegian list, letters only, without
+   * NORWEGIAN_ALLOWED ("fan").
+   */
+  maskWords: string[];
   prompts: Prompt[];
   /** Known word form -> NGSL frequency rank of its headword (100000 when it has none). */
   ranks: Map<string, number>;
@@ -201,9 +207,6 @@ const sortedArray = (s: Iterable<string>) => [...s].sort();
 
 /** Endings that turn a blocked word into another form of it (asses, rapes, dickheads). */
 const BLOCK_SUFFIXES = ["s", "es", "'s", "ed", "ing", "ings", "head", "heads", "hole", "holes", "face", "faces"];
-
-/** The worst swears: any word containing one of these is blocked (motherfucking, bullshitter). */
-const STRONG_ANYWHERE = ["fuck", "cunt", "shit", "cocksuck", "motherf", "whore", "dickhead", "bitch"];
 
 /**
  * Swears and slurs blocked when a word starts with them. Not "anywhere", because they hide
@@ -339,6 +342,14 @@ export function buildWordData(raw: RawWords): WordData {
     if (!ordinary.has(w) && !blockedWords.has(w)) names.add(w);
   }
 
+  // The star list: blocked answers and the Norwegian entries (any letters, æøå too), letters only.
+  const maskWords = new Set<string>();
+  const letters = (w: string) => w.replace(/[^\p{L}]/gu, "");
+  for (const w of blockedWords) maskWords.add(letters(w));
+  for (const text of raw.namesOnly) parseBlocked(text).names.forEach((w) => maskWords.add(letters(w)));
+  for (const w of NORWEGIAN_ALLOWED) maskWords.delete(w);
+  maskWords.delete("");
+
   return {
     ranks,
     levels,
@@ -349,6 +360,7 @@ export function buildWordData(raw: RawWords): WordData {
     beginner: sortedArray(beginner),
     blockedWords: sortedArray(blockedWords),
     blockedNames: sortedArray(blockedNames),
+    maskWords: sortedArray(maskWords),
     prompts: generatePrompts(known, beginner),
   };
 }

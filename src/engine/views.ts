@@ -8,7 +8,7 @@
 import type { LastWord, Phase, Player, PlayerId, Room } from "./room.ts";
 import type { PromptType, SettingDecl, Settings } from "./types.ts";
 import { settingsFor } from "./registry.ts";
-import { maskBlocked } from "./words.ts";
+import { maskTyping } from "./words.ts";
 import type { Award, Place, PlayerSummary } from "./endgame.ts";
 import { awardsOf, placesOf, summaryOf, wallWords } from "./endgame.ts";
 
@@ -144,7 +144,7 @@ export function projectorView(room: Room): ProjectorView {
   // Live typing: only the one player who is on (the mode's `current`), only while a game runs.
   if (room.settings.liveTyping === true && running(room) && typeof mode?.current === "string") {
     const text = room.typingOf(mode.current);
-    if (text) view.typing = maskBlocked(text, (w) => room.checker.isBlocked(w));
+    if (text) view.typing = maskTyping(text, room.checker);
   }
 
   if (room.phase === "lobby") {

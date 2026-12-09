@@ -130,7 +130,7 @@ test("prompts are sorted by type, count desc, text", () => {
 
 test("summary counts prompts per level by common, and the beginner words", () => {
   const data = {
-    dictionary: ["a", "b"], known: ["a"], beginner: ["a", "b", "c"], blockedWords: [], blockedNames: ["x"], ranks: new Map(), levels: new Map(), heads: new Map(), names: [],
+    dictionary: ["a", "b"], known: ["a"], beginner: ["a", "b", "c"], blockedWords: [], blockedNames: ["x"], maskWords: [], ranks: new Map(), levels: new Map(), heads: new Map(), names: [],
     prompts: [
       { text: "aa", type: "contains" as const, count: 25, common: 15 },
       { text: "ab", type: "contains" as const, count: 250, common: 14 },
@@ -365,4 +365,13 @@ test("a Norwegian word not in the dictionary isn't added to the answer block lis
   const d = buildWordData(raw({ namesOnly: ["dritt\n"] }));
   assert.ok(!d.blockedWords.includes("dritt"));
   assert.ok(d.blockedNames.includes("dritt"));
+});
+
+test("maskWords: blocked answers and the Norwegian list, letters only, without fan", () => {
+  const d = buildWordData(raw({ blocked: ["ass\nchink's\n"], namesOnly: ["fan\nføkk\nfaen i helvete\n"] }));
+  assert.ok(d.maskWords.includes("ass"));
+  assert.ok(d.maskWords.includes("chinks"));
+  assert.ok(d.maskWords.includes("føkk"));
+  assert.ok(!d.maskWords.includes("fan"));
+  assert.ok(d.maskWords.every((w) => /^\p{L}+$/u.test(w)), "letters only, no spaces");
 });

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadWordData, everydayWords } from "../../src/words/load.ts";
-import { isBlockedName } from "../../src/engine/words.ts";
+import { isBlockedName, maskTyping, STRONG_ANYWHERE } from "../../src/engine/words.ts";
 import { buildWordData } from "../../src/words/build.ts";
 import { readRaw } from "../../scripts/build-words.ts";
 import { levelOf, MIN_ANSWERS } from "../../src/engine/prompts.ts";
@@ -305,4 +305,24 @@ test("Thore and Thora are allowed nicknames", () => {
   const { blockedNames } = loadWordData(gen);
   assert.equal(isBlockedName("Thore", blockedNames), false);
   assert.equal(isBlockedName("Thora", blockedNames), false);
+});
+
+test("no accepted word is starred in live typing", () => {
+  const { checker } = loadWordData(gen);
+  const starred = gen("dictionary.txt").split("\n").filter(Boolean).filter((w) => maskTyping(w, checker) !== w);
+  assert.deepEqual(starred, []);
+});
+
+test("no known word contains one of the worst swears or a letter three times in a row", () => {
+  const known = gen("known.txt").split("\n").filter(Boolean);
+  assert.deepEqual(known.filter((w) => STRONG_ANYWHERE.some((s) => w.includes(s))), []);
+  assert.deepEqual(known.filter((w) => /(.)\1\1/.test(w)), []);
+});
+
+test("no known word is on the star list, and fan is not starred", () => {
+  const { checker } = loadWordData(gen);
+  const known = gen("known.txt").split("\n").filter(Boolean);
+  assert.deepEqual(known.filter((w) => checker.isMasked(w.replace(/[^\p{L}]/gu, ""))), []);
+  assert.equal(maskTyping("fan", checker), "fan");
+  assert.equal(maskTyping("FAEN", checker), "★★★★");
 });

@@ -118,6 +118,12 @@ test("typing appears only when liveTyping is on", () => {
   assert.equal("typing" in projectorView(room), false, "never during results");
 });
 
+test("live typing stars a spaced-out swear", () => {
+  const { room } = setup(3, { liveTyping: true });
+  room.typing(current(room), "f u c k");
+  assert.equal(projectorView(room).typing, "★★★★");
+});
+
 test("a silent answer never reaches the projector through live typing", () => {
   const { room } = setup(3, { liveTyping: true });
   const { seats, current: on } = projectorView(room).mode as { seats: PlayerId[]; current: PlayerId };
