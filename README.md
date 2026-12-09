@@ -154,11 +154,15 @@ Sound plays only on the projector. The **Sound** button (in the projector's bott
 Things that are fine during a lesson:
 
 - **A student refreshes the page or loses the connection for a moment.** They come back as the same player automatically.
+- **A student opens a link with a new room code in an old tab.** The link always wins: they get the join page for the new room, with their name filled in, and click **Join the game**.
+- **Your computer has "Remember me".** It always gets in, even if someone has typed lots of wrong passcodes. A typed passcode may have to wait a minute then.
 - **You refresh the projector.** The game carries on where it was.
 - **The projector tab closes or crashes.** Open `/host` again and click **Reconnect to a running room** under the button. Type the room code (it's also on the students' screens if you've forgotten it) and the passcode (not needed on a remembered computer), tick **Remember me on this computer** only if it's your own, and click **Reconnect**. The game carries on where it was.
 - **A student joins after the game has started.** They see the emoji page, can pick their emoji, and join the next game.
 
-A room closes by itself after 30 minutes with no activity. Create a new one if that happens.
+A room closes by itself after 30 minutes with no activity: nobody joining, typing, answering or clicking a button. A page that only reconnects doesn't count, so this happens even if the projector and the control window are both still open. Create a new room if that happens.
+
+**The bonus letters.** Each student sees the bonus letters under their text box. A student who uses every letter in their words on their turns gets an extra heart. A student who already has all their hearts keeps the extra heart saved: the letters stay lit and the laptop says "Extra ❤ saved. You get it after you lose one." After they lose a heart, their next accepted word on their turn gives it back. When a bonus heart arrives, it pops in with "+1" next to the student's hearts on the projector and in their text box, with a soft rising note on the projector.
 
 **Don't change or redeploy the site during a lesson.** A deploy restarts the server and ends every game. That includes editing a word list on GitHub, because Netlify then redeploys by itself. Make changes after school.
 
@@ -239,7 +243,11 @@ The game's words come from the files in `data/raw/`. Every time Netlify deploys 
 3. Write one word per line. Notes go on their own line, starting with `#`. Don't put a note after a word on the same line, or that line is ignored.
 4. Click **Commit changes**. Netlify redeploys by itself after a minute or two.
 
-Words in `blocked-extra.txt` can't be used as answers or in nicknames. Common forms are blocked automatically: the word plus -s, -es, -ed or -ing. Add unusual forms, such as a different spelling, on their own line. The Norwegian list (`blocked-no.txt`) only blocks **nicknames**, because some of its words, like "fan", are ordinary English words students should be able to answer with.
+Words in `blocked-extra.txt` can't be used as answers or in nicknames. Common forms are blocked automatically: the word plus -s, -es, -ed or -ing. Add unusual forms, such as a different spelling, on their own line.
+
+**Block a word as an answer only.** A word that is inside an ordinary name should go in `blocked-answers.txt` instead: it blocks answers, never nicknames. For example "hore" is in it, and a student called Thore can still use his name. Follow the same steps as above, but open `blocked-answers.txt` (it's already there).
+
+The Norwegian list (`blocked-no.txt`) blocks nicknames. A word on it that is also an English word the game knows (like "fitte") is blocked as an answer too, except "fan", which is an ordinary English word students should be able to answer with. With **Live typing** on, the whole Norwegian list shows as stars, and so do swear words typed with spaces, dots or extra letters ("f u c k", "fuuuck").
 
 **Adding words and names**
 
