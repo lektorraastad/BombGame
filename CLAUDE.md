@@ -76,7 +76,7 @@ Roy is a teacher, not a developer. Explain things in plain language, keep messag
 - **How we've built things so far:** test-first (watch each test fail before writing the code), a written design approved by Roy before any building, then a plan, then implementation with review. Keep that up.
 
 ## Where the game stands
-- **Every design listed above is live** on https://wordfire.netlify.app: the redesign and batches 1 to 11 (batch 11 and the bot page merged on 2 December 2026, PR lektorraastad/BombGame#13), batch 12 part 1, Random order and the offline skip (merged on 4 December 2026, PR lektorraastad/BombGame#15), batch 12 part 2's collecting (merged on 9 December 2026, PR lektorraastad/BombGame#16), and part B, the small fixes (Roy tested it on its deploy preview on 10 December 2026, PR lektorraastad/BombGame#17). Screenshots of every screen in every theme are in `docs/screenshots/`.
+- **Every design listed above is live** on https://wordfire.netlify.app: the redesign and batches 1 to 11 (batch 11 and the bot page merged on 2 December 2026, PR lektorraastad/BombGame#13), batch 12 part 1, Random order and the offline skip (merged on 4 December 2026, PR lektorraastad/BombGame#15), batch 12 part 2's collecting (merged on 9 December 2026, PR lektorraastad/BombGame#16), part B, the small fixes (Roy tested it on its deploy preview on 10 December 2026, PR lektorraastad/BombGame#17), and part C, Sudden death (Roy tested it on its deploy preview and it was merged on 10 December 2026, PR lektorraastad/BombGame#18). Screenshots of every screen in every theme are in `docs/screenshots/`.
 - **A closed laptop lid works:** in a lesson on 8 December 2026 a student closed their lid and the bomb skipped them right after.
 - **Not checked yet:** a laptop that loses its Wi-Fi without closing the lid. That can leave a connection that looks open (the server has no ping), so the offline skip may wait. Build the heartbeat (item 1 of `handover-hardening.md` in Roy's claude.ai Project: the server pings every page about every 5 seconds and marks a page that hasn't answered for about 15 seconds offline) if Roy's Wi-Fi test takes more than about 10 seconds, or if a class is seen waiting out the fuse for a student who has gone.
 - **The game has been used in real lessons** with Roy's class (by 2 December 2026).
@@ -84,11 +84,10 @@ Roy is a teacher, not a developer. Explain things in plain language, keep messag
 - **Small known issues and parked ideas** are in `docs/improvements.md`: the lag fix ("Fewer full redraws", waiting until a classroom shows a freeze), the points ideas, plain-text past words on the laptops, and other possible future improvements.
 
 ## What's next
-Batch 12 part 2, the counting, is built in pieces; the collecting (pull request 1) is live. Part B, the small fixes, is live too. Roy plans new work with Claude in his claude.ai Project ("Bomb game"), whose doc `future-ideas.md` holds the ideas, and hands each one over when he wants it built. Build only what Roy asks for, with the usual short design, his approval, a plan and review.
+Batch 12 part 2, the counting, is built in pieces; the collecting (pull request 1) is live. Part B, the small fixes, and part C, Sudden death, are live too. Roy plans new work with Claude in his claude.ai Project ("Bomb game"), whose doc `future-ideas.md` holds the ideas, and hands each one over when he wants it built. Build only what Roy asks for, with the usual short design, his approval, a plan and review.
 
 In this order:
-1. **Sudden death (part C)** is built on a branch (`docs/superpowers/plans/2026-12-10-sudden-death.md`). It waits for Roy to try it on its deploy preview before it is merged.
-2. **The stats page proper (pull request 2):** misspelling and missing-word lists, level suggestions, Copy buttons. It gets its own design once there are real counts.
-3. **Teachers create and share rooms:** one shared host link for other teachers, a Copy link button next to the room code, mode and setup on the Create screen, a "For teachers" page and a demo with computer players.
+1. **The stats page proper (pull request 2):** misspelling and missing-word lists, level suggestions, Copy buttons. It gets its own design once there are real counts.
+2. **Teachers create and share rooms:** one shared host link for other teachers, a Copy link button next to the room code, mode and setup on the Create screen, a "For teachers" page and a demo with computer players.
 
 Later: the "Slate and violet" theme, the Teams and Class vs the bomb modes, and open games with a public lobby (on a second site).
