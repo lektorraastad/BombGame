@@ -75,8 +75,7 @@ Roy is a teacher, not a developer. Explain things in plain language, keep messag
 - **How we've built things so far:** test-first (watch each test fail before writing the code), a written design approved by Roy before any building, then a plan, then implementation with review. Keep that up.
 
 ## Where the game stands
-- **Every design listed above is live, except part B (below)** on https://wordfire.netlify.app: the redesign and batches 1 to 11 (batch 11 and the bot page merged on 2 December 2026, PR lektorraastad/BombGame#13), batch 12 part 1, Random order and the offline skip (merged on 4 December 2026, PR lektorraastad/BombGame#15), and batch 12 part 2's collecting (merged on 9 December 2026, PR lektorraastad/BombGame#16). Screenshots of every screen in every theme are in `docs/screenshots/`.
-- **Part B, the small fixes, is built on branch `claude/sleepy-cannon-4vkvpj` but is not live:** it waits for Roy's deploy-preview test and merge.
+- **Every design listed above is live** on https://wordfire.netlify.app: the redesign and batches 1 to 11 (batch 11 and the bot page merged on 2 December 2026, PR lektorraastad/BombGame#13), batch 12 part 1, Random order and the offline skip (merged on 4 December 2026, PR lektorraastad/BombGame#15), batch 12 part 2's collecting (merged on 9 December 2026, PR lektorraastad/BombGame#16), and part B, the small fixes (Roy tested it on its deploy preview on 10 December 2026, PR lektorraastad/BombGame#17). Screenshots of every screen in every theme are in `docs/screenshots/`.
 - **A closed laptop lid works:** in a lesson on 8 December 2026 a student closed their lid and the bomb skipped them right after.
 - **Not checked yet:** a laptop that loses its Wi-Fi without closing the lid. That can leave a connection that looks open (the server has no ping), so the offline skip may wait. Build the heartbeat (item 1 of `handover-hardening.md` in Roy's claude.ai Project: the server pings every page about every 5 seconds and marks a page that hasn't answered for about 15 seconds offline) if Roy's Wi-Fi test takes more than about 10 seconds, or if a class is seen waiting out the fuse for a student who has gone.
 - **The game has been used in real lessons** with Roy's class (by 2 December 2026).
@@ -84,7 +83,7 @@ Roy is a teacher, not a developer. Explain things in plain language, keep messag
 - **Small known issues and parked ideas** are in `docs/improvements.md`: the lag fix ("Fewer full redraws", waiting until a classroom shows a freeze), the points ideas, plain-text past words on the laptops, and other possible future improvements.
 
 ## What's next
-Batch 12 part 2, the counting, is built in pieces; the collecting (pull request 1) is live. Part B, the small fixes, is built and waits for Roy's deploy-preview test and merge. Roy plans new work with Claude in his claude.ai Project ("Bomb game"), whose doc `future-ideas.md` holds the ideas, and hands each one over when he wants it built. Build only what Roy asks for, with the usual short design, his approval, a plan and review.
+Batch 12 part 2, the counting, is built in pieces; the collecting (pull request 1) is live. Part B, the small fixes, is live too. Roy plans new work with Claude in his claude.ai Project ("Bomb game"), whose doc `future-ideas.md` holds the ideas, and hands each one over when he wants it built. Build only what Roy asks for, with the usual short design, his approval, a plan and review.
 
 In this order:
 1. **The Final round button (part C).** The Final round stops bonus hearts: switch off `bonusHeartPays()` in `src/engine/room.ts` there, so a saved bonus heart doesn't pay either.
