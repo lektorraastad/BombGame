@@ -117,6 +117,8 @@ Mode and Setup stay in the corner of the waiting screen. "Custom" settings are s
   - is the only demo room for its computer. The browser keeps a random demo id (`wordfire.demoId`), sends it with the create message, and the server closes an earlier demo room with the same id;
   - counts towards the 20 rooms.
 - **On the projector**, a demo room shows one strip at the top: "Demo with computer players. Nothing is counted." and a button "Join as a student", which opens the room's join link in a new window. The strip is on the waiting screen, the game and the results.
+- **Leaving it.** The strip also has "Leave the demo". One click closes the demo room on the server straight away and returns to the Create screen. The server accepts this only for demo rooms, so it is not the general "Close room" that the handover parks.
+  - Refreshing the page ends the demo the same way: the computer players lived in the page, so the room would be empty.
 - **Settings.** A demo always starts on Classic and Normal, and never changes the computer's remembered choices. The teacher clicks the bomb to start, as in a lesson, and can use the whole game bar.
 - **The computer players** are the bot page's (`bot-brain.js`, normal speed, the names "Bot …").
   - The pure brain and the joining code move out of `public/bots/` into `public/app/`, because the live build deletes `public/bots/`. The word list they pick from is written by `npm run build:words` to a place the live site keeps.
@@ -146,12 +148,13 @@ Mode and Setup stay in the corner of the waiting screen. "Custom" settings are s
   - After sending: "Sent. Thank you!" If it fails: "That didn't send. Try again in a moment."
   - Nothing a teacher writes is ever shown on the site.
   - Netlify checks every message for spam with a service called Akismet. That is part of Netlify Forms and can't be turned off.
+  - Netlify very likely keeps the sender's network address (IP) and browser type with each message. Claude could not confirm it from Netlify's documents, so the first step of part 2 is to send a test message on the preview and look at what Netlify shows. The privacy wording below says so. **Open question for Roy:** is that acceptable, or should the form use the second approach?
 
 ### The privacy wording (for Roy to approve)
 
-- **On the page**, a third paragraph under "What Wordfire stores": "Messages sent with the form at the bottom of this page are stored and emailed to Roy. Please don't write student names in them."
-- **In `CLAUDE.md`**, added to the Privacy rule: "Messages a teacher sends with the Tell Roy form on `/teachers` are stored by Netlify Forms and emailed to Roy. The form asks teachers not to write student names, and nothing from it is ever shown on the site. Roy approved this wording on (date)."
-- **In the README**, the same two sentences at the end of "What Wordfire counts".
+- **On the page**, a third paragraph under "What Wordfire stores": "Messages sent with the form at the bottom of this page are stored by Netlify, which hosts the site, and emailed to Roy. Netlify checks each message for spam and may keep the sender's network address (IP) and browser type with it. Please don't write student names in them."
+- **In `CLAUDE.md`**, added to the Privacy rule: "Messages a teacher sends with the Tell Roy form on `/teachers` are stored by Netlify Forms (with what Netlify keeps about the sender, such as the IP address) and emailed to Roy. The form asks teachers not to write student names, and nothing from it is ever shown on the site. Roy approved this wording on (date)."
+- **In the README**, the same sentences at the end of "What Wordfire counts".
 
 ## Part 3: Calm in the lesson
 
@@ -224,3 +227,4 @@ Claude gives exact clicks for each when it is time.
 7. "Remove" on the waiting screen, where the control panel says "Kick".
 8. The hint table's rows outside 15 and 25.
 9. The privacy wording.
+10. "Leave the demo" on the demo strip, and a refresh ending the demo.
