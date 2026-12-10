@@ -1849,3 +1849,38 @@ main.ghost .result.good:not(:empty) { border-color: var(--ghost); color: var(--g
 .stats-reset .error { min-height: 0; margin: 8px 0 0; }
 .stats-done { margin: 10px 0 0; font-weight: 600; }
 .stats-done:empty { display: none; }
+
+/* ---- Sudden death (part C): the tag, the announcement and the button ---- */
+/* The tag: "SUDDEN DEATH" in the bomb's colour with a light rim, for the rest of the game. On the
+   projector top left under the logo (where Everyone at once shows "Round 3"); on a laptop in the top bar. */
+.sd-tag {
+  font-family: var(--font-display); font-weight: 800; letter-spacing: 0.08em; white-space: nowrap;
+  color: var(--names); background: var(--bomb); border: 0.25vh solid var(--bomb-rim); border-radius: 99px;
+}
+main > .sd-tag { position: absolute; top: 6.6vh; left: 3vw; z-index: 4; font-size: 2.4vh; padding: 0.5vh 1.6vh; }
+header.top .sd-tag { font-size: 13px; padding: 3px 10px; border-width: 2px; margin-left: 10px; }
+/* The announcement: for 3 s, in the spotlight's place under the bomb, on tiles in the bomb's colour. */
+.sd-announce {
+  position: absolute; left: 50%; top: calc(50% + var(--bomb-size) * 0.62); transform: translateX(-50%); z-index: 5;
+  display: flex; flex-direction: column; align-items: center; gap: 0.35em; font-size: 6.5cqh; white-space: nowrap;
+}
+.arena .sd-announce { font-size: 6cqh; }
+.sd-announce .tiles { flex-wrap: nowrap; max-width: none; }
+.sd-announce .tile {
+  background: var(--bomb); color: var(--names); border-color: var(--bomb-rim);
+  box-shadow: inset 0 -0.12em 0 color-mix(in srgb, var(--bomb) 60%, black);
+}
+.sd-announce p { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 0.42em; color: var(--names); }
+/* With two rings: one line, on the projector's bottom line or in a laptop's status area. */
+.sd-line .sd-word { font-family: var(--font-display); font-weight: 800; letter-spacing: 0.06em; color: var(--names); background: var(--bomb); border-radius: 0.3em; padding: 0 0.3em; }
+p.sd-line { margin: 4px 0 0; font-weight: 600; color: var(--names); }
+/* The button: outlined until pressed (armed: "Sudden death now?", as End game); dashed while it waits for Resume. */
+.host-bar button.sudden, .ctl .ctl-buttons button.sudden { background: none; color: var(--names); border-color: var(--bomb-rim); box-shadow: none; }
+.host-bar button.sudden.waiting, .ctl .ctl-buttons button.sudden.waiting { color: var(--muted); border-color: var(--muted); border-style: dashed; cursor: default; }
+@media (prefers-reduced-motion: no-preference) {
+  .sd-announce { animation: sd-announce 3000ms ease-out both; }
+  @keyframes sd-announce {
+    0% { opacity: 0; transform: translateX(-50%) scale(0.8); } 8% { opacity: 1; transform: translateX(-50%) scale(1.06); }
+    14%, 88% { opacity: 1; transform: translateX(-50%) scale(1); } 100% { opacity: 0; transform: translateX(-50%) scale(1); }
+  }
+}

@@ -2461,7 +2461,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     await showBar(host);
     let b = await barBox();
     assert.ok(b.height - b.bottom < 0.05 * b.height, `at the bottom: ends ${b.bottom} of ${b.height}`);
-    assert.deepEqual(await labels(), ["❚❚ Pause", "Skip letters", "End game", "⚙ More settings", "Sound: Normal"]);
+    assert.deepEqual(await labels(), ["❚❚ Pause", "Skip letters", "Sudden death", "End game", "⚙ More settings", "Sound: Normal"]);
 
     // Paused, it stays without the mouse.
     await host.locator('#hostbar button[data-cmd="pause"]').click();
@@ -2762,5 +2762,27 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     await stale.click("#statsbtn");
     await stale.locator("#statserror", { hasText: "isn't remembered any more" }).waitFor({ timeout: WAIT });
     assert.equal(await stale.locator("#statspass").isVisible(), true);
+  });
+  test("sudden death: the host presses it twice, every screen shows the tag and one heart, the last student standing wins", async () => {
+    const { host, code } = await hostRoom();
+    const players = [await joinPlayer(code, "Ann"), await joinPlayer(code, "Ben"), await joinPlayer(code, "Cat")];
+    await settings(host, code, { mode: "classic", startLives: 3, maxLives: 3 });
+    await startGame(host);
+    const bar = await showBar(host);
+    const button = bar.locator('button[data-cmd="suddenDeath"]');
+    assert.equal((await button.textContent())?.trim(), "Sudden death");
+    await button.click();
+    await bar.locator('button[data-cmd="suddenDeath"].armed', { hasText: "Sudden death now?" }).waitFor({ timeout: WAIT });
+    await bar.locator('button[data-cmd="suddenDeath"]').click();
+    // The tag on every screen, the announcement under the bomb, and one heart each.
+    await host.locator("#projector .sd-tag", { hasText: "SUDDEN DEATH" }).waitFor({ timeout: WAIT });
+    await host.locator("#projector .sd-announce").waitFor({ timeout: WAIT });
+    for (const p of players) {
+      await p.locator("header.top .sd-tag").waitFor({ timeout: WAIT });
+      await p.locator('.box-hearts[aria-label="1 of 3 lives"]').waitFor({ timeout: WAIT });
+    }
+    assert.equal(await host.locator('#hostbar button[data-cmd="suddenDeath"]').count(), 0, "the button is gone once it has started");
+    // Short hidden fuses: two explosions (each 4 to 8 s, plus the freezes) leave one winner.
+    await host.locator('#projector .gname[data-place="1"]').waitFor({ timeout: 45_000 });
   });
 });

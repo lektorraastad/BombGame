@@ -2,7 +2,7 @@
 // a player (nicknames, words) goes through esc(), here or in tiles.js, render-circle.js and
 // render-results.js. The projector view has no scores, ghost points or tokens to show.
 import { esc } from "./escape.js";
-import { renderCircle, circleMoments } from "./render-circle.js";
+import { renderCircle, circleMoments, suddenLine } from "./render-circle.js";
 import { tiles, matchedText, shortestFirst } from "./tiles.js";
 import { ONE_RING_MAX, seatedPlayers } from "./circle-geometry.js";
 import { renderLogo } from "./logo.js";
@@ -25,6 +25,7 @@ import { setupLine } from "./host-bar.js";
  *   sparks?: import("./render-circle.js").CircleOptions["sparks"],  // motion.sparks(): silent and ghost answers
  *   examples?: string[] | null,                    // the example words to show now (motion.examplesShown), else null or left out
  *   examplesPrompt?: import("./tiles.js").PromptInfo | null,  // the prompt those examples answer
+ *   suddenAnnounce?: number | null,                // motion.suddenAnnounce(): sudden death's announcement, while it shows
  *   win?: WinMoment,                               // motion.win(): the winner's moment on the results
  *   finale?: { elapsedMs: number } | null,         // motion.finale(): the finale's clock on the results; null for its end picture
  *   maxWords?: number,                             // how many words fit on the results' word wall (host-page.js measures it)
@@ -153,6 +154,8 @@ export function onBomb(view) {
  */
 function examples(view, ui) {
   if (seatedPlayers(view).length <= ONE_RING_MAX) return "";
+  // Sudden death's announcement takes the line for its 3 s (with one ring it shows under the bomb).
+  if (typeof ui.suddenAnnounce === "number") return suddenLine("div", "p-examples big sd-line");
   // The view's own words, not the page's: typing under a seat doesn't take this place, so they stay
   // until the next explosion (the page's list is nulled once typing appears).
   const words = view.examples;
@@ -167,8 +170,9 @@ function examples(view, ui) {
 
 /** @param {any} view @param {ProjectorUi} ui */
 function classic(view, ui) {
+  const sudden = view.suddenDeath === true ? `<div class="sd-tag">SUDDEN DEATH</div>` : "";
   return `<main class="p-classic">
-${renderLogo("small")}
+${renderLogo("small")}${sudden}
 ${ring(view, ui, bombOf(view, ui), onBomb(view))}
 ${examples(view, ui)}
 </main>`;

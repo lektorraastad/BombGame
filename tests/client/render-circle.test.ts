@@ -698,3 +698,27 @@ test("part B: a bonus heart pops in with +1 after the hearts", () => {
   assert.ok(!b.inner.includes("gain"));
   assert.ok(!draw(view).includes('class="gain"'));
 });
+
+// ---- sudden death ----
+
+test("the sudden-death announcement takes the spotlight's place under the bomb", () => {
+  const v = classic([player("a"), player("b")], "a", { typing: "sta" });
+  const html = draw(v, { suddenAnnounce: 500 });
+  assert.ok(html.includes(`<div class="sd-announce" style="animation-delay:-500ms" role="status">${tiles("SUDDEN DEATH")}<p>One heart each. Short fuses.</p></div>`));
+  assert.ok(!html.includes('class="spotlight'), "the spotlight gives way");
+  // Examples give way too.
+  assert.ok(!draw(v, { suddenAnnounce: 0, examples: ["stone"] }).includes("could have said"));
+  for (const none of [null, undefined]) assert.ok(!draw(v, { suddenAnnounce: none }).includes("sd-announce"));
+});
+
+test("with two rings the circle draws no announcement (the inner ring sits there)", () => {
+  const many = Array.from({ length: 22 }, (_, i) => player("p" + i));
+  assert.ok(!draw(classic(many, "p0"), { suddenAnnounce: 100 }).includes("sd-announce"));
+});
+
+test("the announcement's fade lasts SUDDEN_ANNOUNCE_MS, only with motion allowed", () => {
+  const at = CSS.indexOf("animation: sd-announce 3000ms");
+  assert.ok(at > 0, "the fade");
+  assert.equal(CSS.indexOf("animation: sd-announce", at + 1), -1, "only once");
+  assert.ok(CSS.slice(CSS.lastIndexOf("@media", at), at).startsWith("@media (prefers-reduced-motion: no-preference)"));
+});

@@ -14,7 +14,7 @@ import { finaleCues } from "./finale.js";
 import { renderLogo } from "./logo.js";
 import { cleanCode, codeSlots, joinExample } from "./join-form.js";
 import { safeStore, readHostKey, saveHostKey, forgetHostKey, readChoices, rememberChoices, choicesMessage, readPractice, rememberPractice } from "./host-memory.js";
-import { renderHostBar, barShown, END_CONFIRM_MS } from "./host-bar.js";
+import { renderHostBar, barShown, barFocusAfter, END_CONFIRM_MS } from "./host-bar.js";
 
 const HOST_TOKEN = "bomb.hostToken";
 const HOST_CODE = "bomb.hostCode";
@@ -313,6 +313,7 @@ function draw(again = true) {
   const ui = {
     countdownMs, credits: CREDITS, site: location.host, bomb, popElapsed: motion.popElapsed, ringAspect,
     word: motion.word(), refused: motion.refused(), hearts: motion.hearts(), heartUps: motion.heartUps(), sparks: motion.sparks(), win: motion.win(),
+    suddenAnnounce: motion.suddenAnnounce(),
     finale: motion.finale(),
     examples: motion.examplesShown(shown) ? shown.examples : null,
     examplesPrompt: motion.examplesShown(shown) ? shown.examplesPrompt ?? null : null,
@@ -420,6 +421,16 @@ function disarmEnd() {
   endArmed = false;
 }
 
+/** Sudden death was clicked once: the next click starts it (it can't be undone). */
+let sdArmed = false;
+/** @type {any} */ let sdTimer = null;
+
+function disarmSudden() {
+  if (sdTimer !== null) clearTimeout(sdTimer);
+  sdTimer = null;
+  sdArmed = false;
+}
+
 /** The bar's HTML as last rendered (not read back from the page, which spells it differently). */
 let barHtml = "";
 
@@ -428,14 +439,19 @@ let barHtml = "";
  * mouse or loses the focus; showing and hiding is only its class. @param {any} shown
  */
 function drawBar(shown) {
-  const html = renderHostBar(shown, { endArmed, soundText: SOUND_TEXT[soundLevel] });
+  // An armed Sudden death disarms once the button isn't offered any more (paused into "waiting", started, ended).
+  if (sdArmed && shown?.suddenDeathButton !== "ready") disarmSudden();
+  const html = renderHostBar(shown, { endArmed, sdArmed, soundText: SOUND_TEXT[soundLevel] });
   if (html !== barHtml) {
     // A changed bar (Pause becomes Resume, End game asks "Really end?") keeps the focus in its place.
     const buttons = () => Array.from($("hostbar").querySelectorAll("button"));
+    const keys = () => buttons().map((b) => b.dataset.cmd ?? (b.hasAttribute("data-more") ? "more" : b.hasAttribute("data-sound") ? "sound" : b.className));
+    const before = keys();
     const at = buttons().indexOf(/** @type {any} */ (document.activeElement));
     barHtml = html;
     $("hostbar").innerHTML = html;
-    if (at >= 0) buttons()[at]?.focus();
+    const to = barFocusAfter(before, at, keys());
+    if (to >= 0) buttons()[to]?.focus();
   }
   showBar();
 }
@@ -450,6 +466,7 @@ function showBar() {
     // Only a keyboard focus keeps it: a clicked button keeps the focus too, and the bar would never hide.
     focused: bar.querySelector(":focus-visible") !== null,
     paused: view?.phase === "paused" || view?.paused === true,
+    announcing: motion.suddenAnnounce() !== null,
   });
   bar?.classList.toggle("hidden", !shown);
   document.body.classList.toggle("bar-shown", shown);
@@ -476,6 +493,20 @@ $("hostbar").addEventListener("click", (ev) => {
       endArmed = true;
       endTimer = setTimeout(() => {
         disarmEnd();
+        draw();
+      }, END_CONFIRM_MS);
+    }
+    return draw();
+  }
+  if (cmd === "suddenDeath") {
+    // Like End game: the first click arms it ("Sudden death now?"), the second starts it.
+    if (sdArmed) {
+      disarmSudden();
+      send({ t: "cmd", cmd: "suddenDeath" });
+    } else {
+      sdArmed = true;
+      sdTimer = setTimeout(() => {
+        disarmSudden();
         draw();
       }, END_CONFIRM_MS);
     }

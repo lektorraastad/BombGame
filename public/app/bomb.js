@@ -23,14 +23,32 @@ export const EXPLOSION_MS = 1200;
  * }} BombState */
 /**
  * The hidden fuse's turn: how long it has gone, and whether it is still going (playing, not paused).
- * The flame grows over TENSION_FULL_MS as one CSS animation, so it needs no redraws.
- * @typedef {null | { elapsedMs: number, running: boolean }} Tension
+ * The flame grows over TENSION_FULL_MS as one CSS animation, so it needs no redraws. In sudden death (`sudden`) the flame starts grown.
+ * @typedef {null | { elapsedMs: number, running: boolean, sudden?: boolean }} Tension
  */
 
 /** How long a hidden-fuse turn lasts before the flame is at its biggest (and flickers fastest). */
 export const TENSION_FULL_MS = 25000;
 /** The flame's size at TENSION_FULL_MS. */
 const TENSION_SCALE = 1.45;
+/** Sudden death: the fuses are 4 to 8 s, so the flame starts this far into its growth ... */
+export const SUDDEN_TENSION_START = 0.6;
+/** ... and reaches its biggest this long into the turn. */
+export const SUDDEN_TENSION_FULL_MS = 8000;
+
+/**
+ * How far the hidden fuse's turn has gone, from 0 to 1: over TENSION_FULL_MS, or in sudden death from
+ * SUDDEN_TENSION_START over SUDDEN_TENSION_FULL_MS. The flame and the tick both follow it.
+ * @param {number} ageMs @param {boolean} sudden
+ */
+export function tensionProgress(ageMs, sudden) {
+  const age = Math.max(0, num(ageMs));
+  if (sudden) return SUDDEN_TENSION_START + (1 - SUDDEN_TENSION_START) * Math.min(1, age / SUDDEN_TENSION_FULL_MS);
+  return Math.min(1, age / TENSION_FULL_MS);
+}
+
+/** The flame's size at progress p (ease-in, as the animation). @param {number} p */
+const growScale = (p) => 1 + (TENSION_SCALE - 1) * p * p;
 
 // ---- The drawing, in a 120 × 120 box. The body is in the middle, so the arrow turns about it. ----
 
@@ -126,14 +144,15 @@ export function renderBomb(state, inner) {
   // the turn is paused, and flickers faster in steps of 0.05 s (each new view may take the next step).
   const t = state.tension;
   const age = t && typeof t === "object" ? Math.max(0, num(t.elapsedMs)) : null;
-  const flickerS = age === null ? null : Math.round(20 * (0.9 - 0.45 * Math.min(1, age / TENSION_FULL_MS))) / 20;
+  const sudden = t?.sudden === true;
+  const flickerS = age === null ? null : Math.round(20 * (0.9 - 0.45 * tensionProgress(age, sudden))) / 20;
   const flickerStyle = `animation-delay:-${flickerAt}ms${flickerS === null ? "" : `;animation-duration:${flickerS}s`}`;
   const flickering = `<g class="bomb-flame" style="${flickerStyle}">${FLAME}</g>`;
   // Without motion the flame is drawn at its size for now (ease-in, as the animation), on each view.
-  const p = age === null ? 0 : Math.min(1, age / TENSION_FULL_MS);
+  const p = age === null ? 0 : tensionProgress(age, sudden);
   const flameInner = age === null
     ? flickering
-    : `<g class="bomb-grow" style="transform:scale(${num(1 + (TENSION_SCALE - 1) * p * p, 3)});animation-delay:-${age}ms${t?.running ? "" : ";animation-play-state:paused"}">${flickering}</g>`;
+    : `<g class="bomb-grow${sudden ? " sudden" : ""}" style="transform:scale(${num(growScale(p), 3)});animation-delay:-${age}ms${t?.running ? "" : ";animation-play-state:paused"}">${flickering}</g>`;
   const flame = !lit || boom !== null
     ? ""
     : burning
@@ -275,6 +294,8 @@ export const BOMB_CSS = `
 @media (prefers-reduced-motion: no-preference) {
   .bomb-grow { animation: bomb-grow ${TENSION_FULL_MS}ms ease-in forwards; }
   @keyframes bomb-grow { from { transform: scale(1); } to { transform: scale(${TENSION_SCALE}); } }
+  .bomb-grow.sudden { animation: bomb-grow-sudden ${SUDDEN_TENSION_FULL_MS}ms ease-in forwards; }
+  @keyframes bomb-grow-sudden { from { transform: scale(${num(growScale(SUDDEN_TENSION_START), 3)}); } to { transform: scale(${TENSION_SCALE}); } }
 }
 
 /* Reduced motion: the flame is still, the arrow jumps, the fuse moves only when the screen is

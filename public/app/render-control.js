@@ -4,12 +4,13 @@
 import { esc } from "./escape.js";
 import { avatarImg } from "./avatars.js";
 import { renderLogo } from "./logo.js";
+import { suddenDeathButton } from "./host-bar.js";
 
 /** Fewer prompts than this for a band and type, and the panel warns that they will repeat. */
 export const FEW_PROMPTS = 15;
 
 /**
- * @typedef {{ overlay: boolean, confirmKick?: string | null, renaming?: string | null, message?: string, moreOpen?: boolean, copied?: boolean, copyFallback?: boolean, endArmed?: boolean }} ControlUi
+ * @typedef {{ overlay: boolean, confirmKick?: string | null, renaming?: string | null, message?: string, moreOpen?: boolean, copied?: boolean, copyFallback?: boolean, endArmed?: boolean, sdArmed?: boolean }} ControlUi
  * @typedef {Record<string, Record<string, number>>} PromptCounts
  */
 
@@ -87,6 +88,8 @@ function top(view, ui) {
   else if (running(view)) {
     btns.push(view.paused ? cmdButton("resume", "▶ Resume") : cmdButton("pause", "❚❚ Pause"));
     btns.push(cmdButton("skip", "Skip letters"));
+    const sd = suddenDeathButton(view, ui.sdArmed === true);
+    if (sd) btns.push(sd);
     btns.push(ui.endArmed ? cmdButton("end", "Really end?", "armed") : cmdButton("end", "End game"));
     btns.push(lock);
   } else if (view.phase === "results") {

@@ -12,6 +12,7 @@ import { AVATAR_COUNT } from "./avatars.ts";
 import type { Rarity } from "./rarity.ts";
 import { placesOf } from "./endgame.ts";
 import type { CountEvent, PromptOutcome } from "./counting.ts";
+import type { SuddenDeath } from "./sudden-death.ts";
 
 export type PlayerId = string;
 
@@ -103,6 +104,8 @@ type Game = {
   /** Students who answered this prompt silently, and ghosts who answered it. */
   promptSilent: Set<PlayerId>;
   promptGhost: Set<PlayerId>;
+  /** Sudden death: off, waiting for Resume, or on until the game ends. */
+  sudden: SuddenDeath;
 };
 
 export const ROOM_CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ";
@@ -366,6 +369,7 @@ export class Room {
       promptRefused: 0,
       promptSilent: new Set(),
       promptGhost: new Set(),
+      sudden: "off",
     };
     g.ctx = this.makeContext(g);
     this.game = g;
@@ -398,13 +402,58 @@ export class Room {
     g.bomb = null;
     this.phase = "playing";
     if (hadBomb && remaining !== null) this.armBomb(g, remaining, visible);
+    // Pressed while paused: sudden death starts now (the mode re-deals and re-arms).
+    if (g.sudden === "waiting") {
+      this.beginSuddenDeath(g);
+      return;
+    }
     this.changed();
+  }
+
+  /** Sudden death: off, waiting for Resume, or on, in the current (or last) game; off with no game. */
+  suddenDeath(): SuddenDeath {
+    return this.game?.sudden ?? "off";
+  }
+
+  /** Whether the host may start sudden death now: a running game whose mode has it, and it is still off. */
+  suddenDeathAllowed(): boolean {
+    const g = this.game;
+    return !!g && this.running() && !!g.mode.onSuddenDeath && g.sudden === "off";
+  }
+
+  /**
+   * The host starts sudden death: at once while playing, or on Resume while paused. It can't be undone;
+   * it lasts until the game ends. The room's settings are never touched.
+   */
+  startSuddenDeath(): { ok: true } | { ok: false; reason: "not-running" | "not-allowed" | "already-on" } {
+    const g = this.game;
+    if (!g || !this.running()) return { ok: false, reason: "not-running" };
+    if (!g.mode.onSuddenDeath) return { ok: false, reason: "not-allowed" };
+    if (g.sudden !== "off") return { ok: false, reason: "already-on" };
+    if (this.phase === "paused") {
+      g.sudden = "waiting";
+      this.changed();
+    } else {
+      this.beginSuddenDeath(g);
+    }
+    return { ok: true };
   }
 
   skipPrompt(): void {
     if (!this.game || this.phase !== "playing") return;
     this.closePrompt(this.game, "skipped");
     this.game.mode.onSkip(this.game.ctx);
+    this.changed();
+  }
+
+  /** Sudden death turns on: everyone still in drops to one heart, then the mode deals and arms. */
+  private beginSuddenDeath(g: Game): void {
+    g.sudden = "on";
+    this.closePrompt(g, null);
+    this.examples = [];
+    this.examplesPrompt = null;
+    for (const p of g.ctx.alive()) p.lives = Math.min(p.lives, 1);
+    g.mode.onSuddenDeath?.(g.ctx);
     this.changed();
   }
 
@@ -640,13 +689,15 @@ export class Room {
       acceptWord: (pid, word) => { if (this.live(g)) this.acceptWord(g, pid, word); },
       explodedPrompt: (p) => {
         if (!this.live(g)) return;
-        this.examples = this.settings.exampleAnswers === true
+        // Sudden death: "Could have said" would never leave the screen with such short fuses.
+        this.examples = this.settings.exampleAnswers === true && g.sudden !== "on"
           ? this.checker.examples(p, EXAMPLE_COUNT, () => this.deps.random())
           : [];
         this.examplesPrompt = this.examples.length > 0 ? { text: p.text, type: p.type } : null;
       },
       endGame: (winners) => { if (this.live(g)) this.finish(winners); },
       dontCount: () => { if (this.live(g)) g.promptCounted = false; },
+      suddenDeath: () => this.game === g && g.sudden === "on",
       state: {},
       activityState: {},
     };
@@ -662,12 +713,14 @@ export class Room {
     this.closePrompt(g, null);
     this.revealWords(g);
     this.countLap(g);
+    // Sudden death deals very easy letters only: Rising's first stage, whatever the room's difficulty.
+    const sudden = g.sudden === "on";
     const p = this.bank.next({
-      band: this.band(),
+      band: sudden ? "rising" : this.band(),
       types: this.promptTypes(),
       random: () => this.deps.random(),
       avoid: g.recent,
-      stage: Math.min(3, g.lap),
+      stage: sudden ? 1 : Math.min(3, g.lap),
     });
     g.dealt++;
     g.prompt = p;
@@ -758,9 +811,9 @@ export class Room {
     }
   }
 
-  /** Whether a finished bonus alphabet may pay its heart now. Always today; part C's Final round says no. */
-  private bonusHeartPays(_g: Game): boolean {
-    return true;
+  /** Whether a finished bonus alphabet may pay its heart now: not in sudden death. */
+  private bonusHeartPays(g: Game): boolean {
+    return g.sudden !== "on";
   }
 
   /** The no-reuse set that applies to this player's real-turn words. */
@@ -785,7 +838,8 @@ export class Room {
     this.clearAway();
     if (this.game) {
       this.closePrompt(this.game, null);
-      this.emit(this.game, { kind: "game-end", winner: winners.length > 0, lengthMs: this.playedMs(this.game, this.game.startedAt, 0) });
+      // A sudden-death game is reported without a winner: its length would only show when the host pressed the button.
+      this.emit(this.game, { kind: "game-end", winner: winners.length > 0 && this.game.sudden !== "on", lengthMs: this.playedMs(this.game, this.game.startedAt, 0) });
       this.game.typing.clear();
       this.revealWords(this.game);
     }
@@ -923,9 +977,13 @@ export class Room {
     this.awayPaused = null;
   }
 
-  /** Reports one counting event, only for modes that count. A bug in the counting never reaches the game. */
+  /**
+   * Reports one counting event, only for modes that count. Nothing typed in sudden death is reported;
+   * only the game's end, so the normal part before it is saved. A bug in the counting never reaches the game.
+   */
   private emit(g: Game, e: CountEvent): void {
     if (g.mode.counts !== true || !this.onCount) return;
+    if (g.sudden === "on" && e.kind !== "game-end") return;
     try {
       this.onCount(e);
     } catch {

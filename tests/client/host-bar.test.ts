@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { barShown, setupLine, renderHostBar, HIDE_MS, END_CONFIRM_MS } from "../../public/app/host-bar.js";
+import { barFocusAfter, barShown, setupLine, renderHostBar, HIDE_MS, END_CONFIRM_MS } from "../../public/app/host-bar.js";
 
 const setup = (over: Record<string, unknown> = {}): any => ({ mode: "classic", preset: "gentle", band: "easy", startLives: 3, timerStyle: "hidden", fuseMin: 15, fuseMax: 40, turnTime: 0, roundTime: 0, ...over });
 const base = { now: 10000, movedAt: 10000, hovered: false, focused: false, paused: false };
@@ -16,6 +16,12 @@ test("barShown: shown for 1999 ms after a move, hidden at 2000 ms, always while 
   assert.equal(barShown({ ...base, now: 99999, hovered: true }), true);
   assert.equal(barShown({ ...base, now: 99999, focused: true }), true);
   assert.equal(barShown({ ...base, now: 99999, paused: true }), true);
+});
+
+test("barShown: the bar steps aside while sudden death's announcement shows, even hovered or paused", () => {
+  assert.equal(barShown({ ...base, announcing: true }), false);
+  assert.equal(barShown({ ...base, hovered: true, focused: true, paused: true, announcing: true }), false);
+  assert.equal(barShown({ ...base, announcing: false }), true);
 });
 
 test("setupLine", () => {
@@ -80,4 +86,45 @@ test("renderHostBar on the results", () => {
 test("renderHostBar is empty in the lobby and escapes the sound text", () => {
   assert.equal(renderHostBar(view("lobby"), ui), "");
   assert.doesNotMatch(renderHostBar(view("playing"), { ...ui, soundText: "<b>x</b>" }), /<b>/);
+});
+
+// ---- sudden death ----
+
+test("the Sudden death button sits between Skip letters and End game when ready", () => {
+  const html = renderHostBar(view("playing", { suddenDeathButton: "ready" }), ui);
+  assert.match(html, /<button type="button" class="sudden" data-cmd="suddenDeath">Sudden death<\/button>/);
+  const [skip, sd, end] = order(html, ["Skip letters", "Sudden death", "End game"]);
+  assert.ok(skip < sd && sd < end);
+});
+
+test("the armed Sudden death button asks Sudden death now? with class armed", () => {
+  const html = renderHostBar(view("playing", { suddenDeathButton: "ready" }), { ...ui, sdArmed: true });
+  assert.match(html, /<button type="button" class="armed" data-cmd="suddenDeath">Sudden death now\?<\/button>/);
+});
+
+test("pressed while paused: a disabled Sudden death on Resume that sends nothing", () => {
+  const html = renderHostBar(view("paused", { suddenDeathButton: "waiting" }), ui);
+  assert.match(html, /<button type="button" class="sudden waiting" disabled>Sudden death on Resume<\/button>/);
+  assert.ok(!html.includes('data-cmd="suddenDeath"'));
+});
+
+test("no Sudden death button when it isn't offered", () => {
+  for (const v of [view("playing", { suddenDeathButton: null }), view("playing"), view("results", { suddenDeathButton: "ready" })]) {
+    assert.ok(!renderHostBar(v, ui).includes("Sudden death"));
+  }
+});
+
+test("the bar keeps the focus in its place when a button changes its label (Pause to Resume, End game to Really end?)", () => {
+  assert.equal(barFocusAfter(["pause", "skip", "end", "more", "sound"], 0, ["resume", "skip", "end", "more", "sound"]), 0);
+  assert.equal(barFocusAfter(["pause", "skip", "suddenDeath", "end", "more", "sound"], 2, ["pause", "skip", "suddenDeath", "end", "more", "sound"]), 2);
+});
+
+test("when Sudden death leaves the bar, the focus doesn't land on End game (two presses would end the game)", () => {
+  assert.equal(barFocusAfter(["pause", "skip", "suddenDeath", "end", "more", "sound"], 2, ["pause", "skip", "end", "more", "sound"]), -1);
+});
+
+test("when the bar's buttons change, the focus follows the same button or goes", () => {
+  assert.equal(barFocusAfter(["pause", "skip", "suddenDeath", "end", "more", "sound"], 4, ["pause", "skip", "end", "more", "sound"]), 3);
+  assert.equal(barFocusAfter(["pause", "skip", "end", "more", "sound"], 2, ["playAgain", "showWords", "more", "sound"]), -1);
+  assert.equal(barFocusAfter(["pause", "skip", "end"], -1, ["pause", "skip"]), -1);
 });

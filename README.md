@@ -86,7 +86,11 @@ Then try the game once yourself: open `/host` in one tab and `/` in two other ta
 5. **Choose the game in the bottom-left corner of the projector screen:** under **Mode**, click **Classic**, **Random** or **Everyone at once**; under **Setup**, click **Gentle**, **Normal** or **Fast**. The line under Setup says what it means, for example "Mostly easy letters · 3 lives · 15–40 s". The computer remembers your mode, setup and theme, and the next room you create on it starts with them.
 6. **Click the bomb to start.** The bomb in the middle says "CLICK TO START" once two students have joined (before that it says "WAITING FOR 2" and does nothing). You can also press Tab until the bomb is highlighted and press Enter.
    - **A tip to tell the students:** if a word is refused on their turn (a typo, say), it comes back in the box so they can fix it. **Esc** empties the box in one go (the screen says "Esc to clear"). The box also empties by itself when new letters come.
-7. **During the game, move the mouse to show the game bar** at the bottom of the screen: **Pause** (then **Resume**), **Skip letters**, **End game**, **⚙ More settings** and **Sound**. The bar hides 2 seconds after the mouse stops, so the class only sees the game (it stays while the game is paused). **End game** asks "Really end?": click it a second time to end the game. After the game the bar is at the top of the screen, with **Play again** and **Show words**.
+7. **During the game, move the mouse to show the game bar** at the bottom of the screen: **Pause** (then **Resume**), **Skip letters**, **Sudden death** (Classic and Random), **End game**, **⚙ More settings** and **Sound**. The bar hides 2 seconds after the mouse stops, so the class only sees the game (it stays while the game is paused). **End game** asks "Really end?": click it a second time to end the game. After the game the bar is at the top of the screen, with **Play again** and **Show words**.
+8. **Running out of time? Click Sudden death.** It asks "Sudden death now?": click it a second time. Everyone still in drops to one heart, the fuses get short (4 to 8 seconds, hidden), the letters get very easy, and nobody can win a heart back (no bonus hearts, no comebacks). "SUDDEN DEATH" shows under the bomb for 3 seconds, then stays as a tag in the corner. The game is still played to the last student standing, with the winner's finale. It can't be undone, and it lasts until the game ends; **Play again** starts a normal game with your usual settings.
+   - **When to click it:** with about 4 minutes of the lesson left in a split lesson (15 students), and about 7 minutes with the whole class (25 to 30). Measured with computer players, three games each: sudden death lasted 2 min 47 s to 3 min 36 s with 15 players, and 5 min 53 s to 7 min 50 s with 25. Computer players give up on about one turn in five; a real class may be quicker or slower, so adjust after a lesson or two.
+   - **Paused?** The button says "Sudden death on Resume", and sudden death starts when you click **Resume**.
+   - It isn't in **Everyone at once**.
 
 **More settings and the control panel.** Click **⚙ More settings** (in the bottom-right corner before a game, or in the bar) to open the control panel on top of the projector screen. The class can see it, so it doesn't show scores or ghost points. Close it with **Close** or the Esc key.
 - **Open in its own window** (at the top of the panel) opens the control panel in a separate window. Drag it to your own laptop screen if the projector shows a second screen and not a copy of yours. It shows only the buttons you can use right now.
@@ -122,7 +126,7 @@ In the control panel you can:
 - **Minimum turn time** (Classic, hidden fuse) is 8 seconds: after a correct word, the next player always has at least this long.
 - **Live typing** is on by default: in Classic and Random, everyone can watch the current player's letters appear on the projector and on the laptops (rude words show as stars). To switch it off, untick **Live typing** in the settings.
 - **Sparks:** when a waiting student answers silently, their seat gives a small spark on the projector and on every laptop. A ghost's answer gets a fainter spark. The words are never shown, and there's no sound.
-- **Start**, **Pause** and **Resume**, **Skip** a prompt nobody can answer, and **End** the game early (click **End game**, then **Really end?**).
+- **Start**, **Pause** and **Resume**, **Skip** a prompt nobody can answer, **Sudden death** (click it, then **Sudden death now?**), and **End** the game early (click **End game**, then **Really end?**).
 - **Play again** after a game. The same players stay in the room.
 - **Lock** the room so nobody new can join.
 - **Rename** a player with an unsuitable nickname, or **Kick** a player (click **Kick**, then **Really kick?**). A kicked student can't join that room again from the same browser, even in a new tab. A determined student could still get back in from a private window as a new player, so if you kick someone, **Lock** the room straight after.
@@ -174,6 +178,7 @@ Wordfire keeps anonymous counts of answers and refused words to improve the lett
 
 - **Not counted:** games with fewer than 4 players, **Everyone at once**, and practice rooms (see the **Practice room** box under "Running a lesson"). Test copies (deploy previews) and your own computer never write to the real counts.
 - A game ended early with **End game** still counts its turns, but not its length.
+- **Sudden death:** the turns before you clicked it count; nothing typed in sudden death counts, and neither does the game's length.
 
 **The counts page.**
 1. Open `https://wordfire.netlify.app/stats/` (this works once the counting is merged; until then, use the same path on the deploy preview).

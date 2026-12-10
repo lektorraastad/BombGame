@@ -1,6 +1,7 @@
 import type { GameMode, ModeContext } from "./mode.ts";
 import type { PlayerId } from "../room.ts";
 import type { SettingDecl } from "../types.ts";
+import { SUDDEN_EXPLOSION_FREEZE_MS, SUDDEN_FUSE_MAX_MS, SUDDEN_FUSE_MIN_MS, SUDDEN_START_FREEZE_MS, SUDDEN_TOPUP_MS } from "../sudden-death.ts";
 
 /** `queue` (the rest of this lap) and `done` (had the bomb this lap) are used by the random order only, and never shown in `view()`. */
 type Order = "circle" | "random";
@@ -19,8 +20,15 @@ const num = (ctx: ModeContext, key: string): number => Number(ctx.settings[key])
 const visible = (ctx: ModeContext): boolean => ctx.settings.timerStyle === "visible";
 const st = (ctx: ModeContext): TurnState => ctx.state as unknown as TurnState;
 
-/** A fresh fuse for a new turn: random and hidden, or the fixed visible turn time. */
-function armFresh(ctx: ModeContext): void {
+/**
+ * A fresh fuse for a new turn: random and hidden, or the fixed visible turn time. In sudden death it
+ * is always hidden and short, plus `extraMs` (a freeze for the announcement or the explosion).
+ */
+function armFresh(ctx: ModeContext, extraMs = 0): void {
+  if (ctx.suddenDeath()) {
+    ctx.armBomb(SUDDEN_FUSE_MIN_MS + ctx.random() * (SUDDEN_FUSE_MAX_MS - SUDDEN_FUSE_MIN_MS) + extraMs, false);
+    return;
+  }
   if (visible(ctx)) {
     ctx.armBomb(num(ctx, "turnTime") * 1000, true);
     return;
@@ -116,10 +124,10 @@ function endIfDone(ctx: ModeContext): boolean {
 }
 
 /** The only place the bomb moves after a lost life or a leaver: next student, new prompt, fresh fuse. */
-function passTo(ctx: ModeContext, from: PlayerId, order: Order): void {
+function passTo(ctx: ModeContext, from: PlayerId, order: Order, extraMs = 0): void {
   if (advance(ctx, from, order) === undefined) return;
   ctx.newPrompt();
-  armFresh(ctx);
+  armFresh(ctx, extraMs);
 }
 
 const TURN_SETTINGS: SettingDecl[] = [
@@ -168,7 +176,10 @@ export function makeTurnMode(o: { id: string; name: string; description: string;
       st(ctx).lastWord = { pid, word };
       if (advance(ctx, pid, order) === undefined) return;
       ctx.newPrompt();
-      if (visible(ctx)) ctx.armBomb(num(ctx, "turnTime") * 1000, true);
+      if (ctx.suddenDeath()) {
+        // Sudden death: the fuse goes up to SUDDEN_TOPUP_MS if less is left, never down, and is never visible.
+        if (ctx.bombRemaining() < SUDDEN_TOPUP_MS) ctx.armBomb(SUDDEN_TOPUP_MS, false);
+      } else if (visible(ctx)) ctx.armBomb(num(ctx, "turnTime") * 1000, true);
       else {
         const minTurn = num(ctx, "minTurn") * 1000;
         if (ctx.bombRemaining() < minTurn) ctx.armBomb(minTurn, false);
@@ -180,7 +191,7 @@ export function makeTurnMode(o: { id: string; name: string; description: string;
       if (prompt) ctx.explodedPrompt(prompt);
       ctx.loseLife(from);
       if (endIfDone(ctx)) return;
-      passTo(ctx, from, order);
+      passTo(ctx, from, order, ctx.suddenDeath() ? SUDDEN_EXPLOSION_FREEZE_MS : 0);
     },
     onPlayerGone(ctx, pid) {
       if (endIfDone(ctx)) return;
@@ -199,6 +210,11 @@ export function makeTurnMode(o: { id: string; name: string; description: string;
       if (endIfDone(ctx)) return;
       passTo(ctx, pid, order);
     },
+    onSuddenDeath(ctx) {
+      // The holder keeps the bomb: new, very easy letters and a short fuse, plus time for the announcement.
+      ctx.newPrompt();
+      armFresh(ctx, SUDDEN_START_FREEZE_MS);
+    },
     onSkip(ctx) {
       ctx.newPrompt();
       armFresh(ctx);
@@ -209,7 +225,7 @@ export function makeTurnMode(o: { id: string; name: string; description: string;
       const s = st(ctx);
       const v: Record<string, unknown> = { seats: [...s.seats], current: s.current, timerStyle: ctx.settings.timerStyle, lastWord: s.lastWord ? { ...s.lastWord } : null,
         skipped: s.skipped ? { ...s.skipped } : null };
-      if (visible(ctx)) v.bombEndsAt = ctx.now() + ctx.bombRemaining();
+      if (visible(ctx) && !ctx.suddenDeath()) v.bombEndsAt = ctx.now() + ctx.bombRemaining();
       return v;
     },
   };

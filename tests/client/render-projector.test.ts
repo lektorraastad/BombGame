@@ -529,3 +529,26 @@ test("style.css: while the host bar shows, the two-ring examples line fades out 
   // The fade is 150 ms, only with motion allowed.
   assert.match(CSS, /@media \(prefers-reduced-motion: no-preference\) \{\s*\.p-examples \{ transition: opacity 150ms ease; \}\s*\}/);
 });
+
+// ---- sudden death ----
+
+const sdPlayer = (id: string) => ({ id, nickname: id.toUpperCase(), avatar: 1, lives: 1, alive: true, connected: true, spectator: false });
+const sdView = (n: number, over: Record<string, unknown> = {}): any => {
+  const ps = Array.from({ length: n }, (_, i) => sdPlayer("p" + i));
+  return { code: "ABCD", phase: "playing", paused: false, locked: false, theme: "workshop", players: ps, prompt: { text: "st", type: "contains" },
+    mode: { seats: ps.map((p) => p.id), current: "p0", lastWord: null }, suddenDeath: true, ...over };
+};
+
+test("sudden death: the projector shows the tag top left, and never a score", () => {
+  const html = renderProjector(sdView(4), { countdownMs: null } as any);
+  assert.ok(html.includes('<div class="sd-tag">SUDDEN DEATH</div>'));
+  assert.ok(!/score|ghost points/i.test(html));
+  assert.ok(!renderProjector(sdView(4, { suddenDeath: false }), { countdownMs: null } as any).includes("sd-tag"));
+});
+
+test("sudden death with more than 20 students: the announcement goes on the bottom line", () => {
+  const html = renderProjector(sdView(22), { countdownMs: null, suddenAnnounce: 200 } as any);
+  assert.ok(html.includes('<div class="p-examples big sd-line" role="status"><span class="sd-word">SUDDEN DEATH</span> One heart each. Short fuses.</div>'));
+  assert.ok(!renderProjector(sdView(22), { countdownMs: null, suddenAnnounce: null } as any).includes("sd-line"));
+  assert.ok(!renderProjector(sdView(4), { countdownMs: null, suddenAnnounce: 200 } as any).includes("sd-line"), "one ring: under the bomb");
+});

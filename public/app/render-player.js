@@ -5,7 +5,8 @@
 // screen shows only their own score.
 import { AVATARS, avatarImg, trophyImg } from "./avatars.js";
 import { esc } from "./escape.js";
-import { renderCircle, circleMoments, nameClass } from "./render-circle.js";
+import { renderCircle, circleMoments, nameClass, suddenLine } from "./render-circle.js";
+import { ONE_RING_MAX, seatedPlayers } from "./circle-geometry.js";
 import { onBomb } from "./render-projector.js";
 import { podium, winnersOf, renderSummaryCard } from "./render-results.js";
 import { tiles } from "./tiles.js";
@@ -28,6 +29,7 @@ import { renderFinale } from "./render-finale.js";
  *   sparks?: import("./render-circle.js").CircleOptions["sparks"],  // motion.sparks(): silent and ghost answers
  *   examples?: string[] | null,
  *   examplesPrompt?: import("./tiles.js").PromptInfo | null,  // the prompt those examples answer
+ *   suddenAnnounce?: number | null,  // motion.suddenAnnounce(): sudden death's announcement, while it shows
  *   win?: import("./render-projector.js").WinMoment,
  *   finale?: { elapsedMs: number } | null,  // motion.finale(): the finale's clock on the results; null for its end picture
  *   pick?: import("./render-lobby.js").Pick | null,  // the emoji page's arrow swinging to a new pick
@@ -215,7 +217,17 @@ export function wordTiles(value, caret, sending = false) {
 export function renderPlayer(view, ui) {
   const banner = ui.status !== "open" && ui.status !== "connecting" ? `<div class="banner">Reconnecting...</div>` : "";
   const body = screen(view, ui);
-  return `${banner}<header class="top">${renderLogo("small")}<span class="who ${nameClass(view.me.nickname)}">${esc(view.me.nickname)}</span><span class="room">Room ${esc(view.code)}</span></header>${body}`;
+  const running = view.phase === "playing" || view.phase === "paused";
+  const sudden = running && view.suddenDeath === true ? `<span class="sd-tag">SUDDEN DEATH</span>` : "";
+  return `${banner}<header class="top">${renderLogo("small")}<span class="who ${nameClass(view.me.nickname)}">${esc(view.me.nickname)}</span>${sudden}<span class="room">Room ${esc(view.code)}</span></header>${body}`;
+}
+
+/**
+ * Sudden death's announcement as a line in the status area, when the circle has two rings (with one
+ * it shows under the bomb). @param {any} view @param {PlayerUi} ui
+ */
+function suddenStatus(view, ui) {
+  return typeof ui.suddenAnnounce === "number" && seatedPlayers(view).length > ONE_RING_MAX ? suddenLine("p", "sd-line") : "";
 }
 
 /**
@@ -305,7 +317,8 @@ function screen(view, ui) {
 
   if (mine?.spectator) return renderLobby(view, ui, "spectator");
 
-  const letters = bonusTiles(me.bonusLetters, me.bonusLeft, me.bonusSaved === true, me.bonusPending === true);
+  // Sudden death: no bonus hearts, so the bonus letters' "Extra ❤" lines would no longer be true.
+  const letters = view.suddenDeath === true ? "" : bonusTiles(me.bonusLetters, me.bonusLeft, me.bonusSaved === true, me.bonusPending === true);
 
   // Batch 11: just knocked out. The last heart breaks in the box first, then "You're out!" (an alive
   // student never gets it, whatever the page holds).
@@ -320,7 +333,7 @@ function screen(view, ui) {
     // The meter while a comeback is possible: none with comebacks off in the settings or once closed.
     const meter = a.comebackOn === true && a.comebackAvailable === true ? backMeter(a.streak, a.comebackStreak, false) : "";
     return `<main class="ghost">${ghostLook("", null)}${paused}${corner(me, ghostPoints)}${arena(view, ui)}`
-      + `<div class="status">${turnLine(view)}<p class="hint ghost-say">You're a ghost: keep answering for ghost points</p></div>`
+      + `<div class="status">${turnLine(view)}<p class="hint ghost-say">${view.suddenDeath === true ? "Sudden death: no comebacks. Keep answering for ghost points" : "You're a ghost: keep answering for ghost points"}</p>${suddenStatus(view, ui)}</div>`
       + `${wordBox("ghost", "Ghost answer…")}${resultLine(ui.lastResult, prompt)}${meter}</main>`;
   }
 
@@ -333,7 +346,7 @@ function screen(view, ui) {
   if (me.isOn) {
     // data-turn-start marks the start of a turn; the pulse itself runs in CSS as main.turn-on appears.
     return `<main class="turn-on${cb === null ? "" : " comeback"}" data-turn-start>${comebackLook(cb, ui.comebackNeed)}${paused}${corner(me)}${arena(view, ui)}`
-      + `<div class="status"><div class="yourturn">YOUR TURN!</div></div>`
+      + `<div class="status"><div class="yourturn">YOUR TURN!</div>${suddenStatus(view, ui)}</div>`
       + `${wordBox("my-turn", "type a word...", boxHearts(me.lives, ui.maxLives, ui.heartBreak, ui.heartUp), cb)}${resultLine(ui.lastResult, prompt, ui.escHint === true)}${letters}${comebackMoment(cb)}</main>`;
   }
   return waitingScreen(view, ui, paused, letters);
@@ -351,7 +364,7 @@ function waitingScreen(view, ui, paused, letters) {
   const nextUp = me.next === true && me.alive !== false && !me.isOn ? `<p class="next-up">You're next!</p>` : "";
   const placeholder = me.canAnswerSilently ? "Answer silently..." : "Wait for your turn";
   return `<main class="waiting${cb === null ? "" : " comeback"}">${comebackLook(cb, ui.comebackNeed)}${paused}${corner(me)}${arena(view, ui)}`
-    + `<div class="status">${turnLine(view)}${nextUp}<p class="hint">${hint}</p></div>`
+    + `<div class="status">${turnLine(view)}${nextUp}<p class="hint">${hint}</p>${suddenStatus(view, ui)}</div>`
     + `${wordBox("calm", placeholder, boxHearts(me.lives, ui.maxLives, ui.heartBreak, ui.heartUp), cb)}${resultLine(ui.lastResult, view.prompt)}${letters}${comebackMoment(cb)}</main>`;
 }
 

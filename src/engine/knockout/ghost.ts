@@ -59,6 +59,7 @@ export const ghostActivity: KnockoutActivity = {
       pl.ghostStreak = streak;
       if (
         ctx.settings.comeback === true &&
+        !ctx.suddenDeath() &&
         !pl.comebackUsed &&
         streak === Number(ctx.settings.comebackStreak) &&
         ctx.alive().length >= MIN_ALIVE_FOR_COMEBACK
@@ -81,7 +82,7 @@ export const ghostActivity: KnockoutActivity = {
       streak: pl?.ghostStreak ?? 0,
       comebackStreak: Number(ctx.settings.comebackStreak),
       comebackOn: ctx.settings.comeback === true,
-      comebackAvailable: ctx.settings.comeback === true && !!pl && !pl.comebackUsed && ctx.alive().length >= MIN_ALIVE_FOR_COMEBACK,
+      comebackAvailable: ctx.settings.comeback === true && !ctx.suddenDeath() && !!pl && !pl.comebackUsed && ctx.alive().length >= MIN_ALIVE_FOR_COMEBACK,
     };
   },
 };

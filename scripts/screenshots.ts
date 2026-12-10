@@ -733,6 +733,34 @@ async function statsPage(): Promise<void> {
   await shoot(page, "workshop-42-stats", true);
 }
 
+/**
+ * Sudden death (part C) with 13 students: the game bar's button, the announcement under the bomb on
+ * the projector and a laptop (Workshop only: it shows for 3 s), then the tag and one heart in every theme.
+ */
+async function suddenDeath(): Promise<void> {
+  console.log("Sudden death");
+  const { host, code, ctl } = await createRoom();
+  const bots: Bot[] = [];
+  for (const n of CLASS_OF_30.filter((n) => n !== "Thea").slice(0, 12)) bots.push(await bot(code, n));
+  const thea = await joinStudent(code, "Thea");
+  await host.locator(".seat").nth(12).waitFor({ timeout: WAIT });
+  await ctl.settings({ mode: "classic", timerStyle: "visible", turnTime: 60, startLives: 3, maxLives: 3, liveTyping: true });
+  await ctl.cmd({ cmd: "start" });
+  await host.locator(".p-classic").waitFor({ timeout: WAIT });
+  await sleep(800);
+  await everyThemeWithBar(ctl, host, "45-projector-sudden-death-button");
+  await showBar(host);
+  await host.locator('#hostbar button[data-cmd="suddenDeath"]').click();
+  await host.locator('#hostbar button[data-cmd="suddenDeath"].armed').waitFor({ timeout: WAIT });
+  await shoot(host, "workshop-46-projector-sudden-death-armed");
+  await host.locator('#hostbar button[data-cmd="suddenDeath"]').click();
+  await host.locator("#projector .sd-announce").waitFor({ timeout: WAIT });
+  await host.mouse.move(0, 0);
+  await Promise.all([shoot(host, "workshop-47-projector-sudden-death-announced"), shoot(thea, "workshop-48-student-sudden-death-announced")]);
+  await host.locator("#projector .sd-announce").waitFor({ state: "detached", timeout: WAIT });
+  await everyTheme(ctl, [[host, "49-projector-sudden-death"], [thea, "50-student-sudden-death"]]);
+}
+
 async function main(): Promise<void> {
   mkdirSync(OUT, { recursive: true });
   const pw = await import(PLAYWRIGHT!);
@@ -746,6 +774,7 @@ async function main(): Promise<void> {
     await classOf30();
     await controlPanel();
     await randomRoom();
+    await suddenDeath();
     await statsPage();
   } finally {
     for (const ws of sockets) ws.close();

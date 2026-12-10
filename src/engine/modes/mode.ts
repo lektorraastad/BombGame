@@ -35,6 +35,8 @@ export interface ModeContext {
   endGame(winners: PlayerId[]): void;
   /** Marks the current prompt as not counted: the room reports no `prompt` event for it. */
   dontCount(): void;
+  /** True while sudden death is on in this game (not while it waits for Resume). */
+  suddenDeath(): boolean;
   /** The mode's private state, reset each game. */
   state: Record<string, unknown>;
   /** The knockout activity's private state, reset each game, separate from `state`. */
@@ -75,6 +77,11 @@ export interface GameMode {
    * Without it the room never skips anyone (Everyone at once).
    */
   onAway?(ctx: ModeContext, pid: PlayerId): void;
+  /**
+   * Optional: sudden death has just turned on (the hearts have dropped): deal and arm by the mode's
+   * sudden-death rule. Without it the mode never offers sudden death (Everyone at once).
+   */
+  onSuddenDeath?(ctx: ModeContext): void;
   /** Mode-specific public data for views. */
   view(ctx: ModeContext): Record<string, unknown>;
 }

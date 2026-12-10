@@ -22,6 +22,7 @@ Roy is a teacher, not a developer. Explain things in plain language, keep messag
   - Batch 12, part 1, `2026-12-04-random-order-offline-skip-design.md`: the Random mode (a shuffled order each lap), the "You're next!" setting (the next student's own laptop only) and the offline skip (5 s, then a heart).
   - Batch 12, part 2, pull request 1, the counting (collecting only), `2026-12-08-counting-collecting-design.md`: anonymous counts per letter group, refused and unknown accepted words, game lengths, the Practice room tick box and a plain `/stats/` page.
   - Part B, the small fixes, `2026-12-09-small-fixes-design.md`: a remembered computer is never locked out, a join link wins over an old room, more live typing starred, more rude answers blocked, the saved bonus heart with the "+1 heart" moment, and a reconnect that doesn't keep a room open.
+  - Part C, Sudden death, `2026-12-10-sudden-death-design.md`: a button on the game bar and in the control window that ends a long game: one heart each, short hidden fuses (4 to 8 s), very easy letters, no bonus hearts, no comebacks, the "SUDDEN DEATH" announcement and tag. Mockups in `2026-12-10-sudden-death-mockups/`.
   - The bot page, `2026-12-02-bot-page-design.md`.
   - `docs/design-principles.md` holds the **visual design principles and the chosen "Workshop" theme**. Read it before any visual work.
   - `docs/superpowers/plans/` also has the early plans: connection test, engine, word lists and playable game.
@@ -75,7 +76,7 @@ Roy is a teacher, not a developer. Explain things in plain language, keep messag
 - **How we've built things so far:** test-first (watch each test fail before writing the code), a written design approved by Roy before any building, then a plan, then implementation with review. Keep that up.
 
 ## Where the game stands
-- **Every design listed above is live** on https://wordfire.netlify.app: the redesign and batches 1 to 11 (batch 11 and the bot page merged on 2 December 2026, PR lektorraastad/BombGame#13), batch 12 part 1, Random order and the offline skip (merged on 4 December 2026, PR lektorraastad/BombGame#15), batch 12 part 2's collecting (merged on 9 December 2026, PR lektorraastad/BombGame#16), and part B, the small fixes (Roy tested it on its deploy preview on 10 December 2026, PR lektorraastad/BombGame#17). Screenshots of every screen in every theme are in `docs/screenshots/`.
+- **Every design listed above is live** on https://wordfire.netlify.app: the redesign and batches 1 to 11 (batch 11 and the bot page merged on 2 December 2026, PR lektorraastad/BombGame#13), batch 12 part 1, Random order and the offline skip (merged on 4 December 2026, PR lektorraastad/BombGame#15), batch 12 part 2's collecting (merged on 9 December 2026, PR lektorraastad/BombGame#16), part B, the small fixes (Roy tested it on its deploy preview on 10 December 2026, PR lektorraastad/BombGame#17), and part C, Sudden death (Roy tested it on its deploy preview and it was merged on 10 December 2026, PR lektorraastad/BombGame#18). Screenshots of every screen in every theme are in `docs/screenshots/`.
 - **A closed laptop lid works:** in a lesson on 8 December 2026 a student closed their lid and the bomb skipped them right after.
 - **Not checked yet:** a laptop that loses its Wi-Fi without closing the lid. That can leave a connection that looks open (the server has no ping), so the offline skip may wait. Build the heartbeat (item 1 of `handover-hardening.md` in Roy's claude.ai Project: the server pings every page about every 5 seconds and marks a page that hasn't answered for about 15 seconds offline) if Roy's Wi-Fi test takes more than about 10 seconds, or if a class is seen waiting out the fuse for a student who has gone.
 - **The game has been used in real lessons** with Roy's class (by 2 December 2026).
@@ -83,11 +84,10 @@ Roy is a teacher, not a developer. Explain things in plain language, keep messag
 - **Small known issues and parked ideas** are in `docs/improvements.md`: the lag fix ("Fewer full redraws", waiting until a classroom shows a freeze), the points ideas, plain-text past words on the laptops, and other possible future improvements.
 
 ## What's next
-Batch 12 part 2, the counting, is built in pieces; the collecting (pull request 1) is live. Part B, the small fixes, is live too. Roy plans new work with Claude in his claude.ai Project ("Bomb game"), whose doc `future-ideas.md` holds the ideas, and hands each one over when he wants it built. Build only what Roy asks for, with the usual short design, his approval, a plan and review.
+Batch 12 part 2, the counting, is built in pieces; the collecting (pull request 1) is live. Part B, the small fixes, and part C, Sudden death, are live too. Roy plans new work with Claude in his claude.ai Project ("Bomb game"), whose doc `future-ideas.md` holds the ideas, and hands each one over when he wants it built. Build only what Roy asks for, with the usual short design, his approval, a plan and review.
 
 In this order:
-1. **The Final round button (part C).** The Final round stops bonus hearts: switch off `bonusHeartPays()` in `src/engine/room.ts` there, so a saved bonus heart doesn't pay either.
-2. **The stats page proper (pull request 2):** misspelling and missing-word lists, level suggestions, Copy buttons. It gets its own design once there are real counts.
-3. **Teachers create and share rooms:** one shared host link for other teachers, a Copy link button next to the room code, mode and setup on the Create screen, a "For teachers" page and a demo with computer players.
+1. **The stats page proper (pull request 2):** misspelling and missing-word lists, level suggestions, Copy buttons. It gets its own design once there are real counts.
+2. **Teachers create and share rooms:** one shared host link for other teachers, a Copy link button next to the room code, mode and setup on the Create screen, a "For teachers" page and a demo with computer players.
 
 Later: the "Slate and violet" theme, the Teams and Class vs the bomb modes, and open games with a public lobby (on a second site).
