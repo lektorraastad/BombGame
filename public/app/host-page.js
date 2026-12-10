@@ -14,7 +14,7 @@ import { finaleCues } from "./finale.js";
 import { renderLogo } from "./logo.js";
 import { cleanCode, codeSlots, joinExample } from "./join-form.js";
 import { safeStore, readHostKey, saveHostKey, forgetHostKey, readChoices, rememberChoices, choicesMessage, readPractice, rememberPractice } from "./host-memory.js";
-import { renderHostBar, barShown, END_CONFIRM_MS } from "./host-bar.js";
+import { renderHostBar, barShown, barFocusAfter, END_CONFIRM_MS } from "./host-bar.js";
 
 const HOST_TOKEN = "bomb.hostToken";
 const HOST_CODE = "bomb.hostCode";
@@ -445,10 +445,13 @@ function drawBar(shown) {
   if (html !== barHtml) {
     // A changed bar (Pause becomes Resume, End game asks "Really end?") keeps the focus in its place.
     const buttons = () => Array.from($("hostbar").querySelectorAll("button"));
+    const keys = () => buttons().map((b) => b.dataset.cmd ?? (b.hasAttribute("data-more") ? "more" : b.hasAttribute("data-sound") ? "sound" : b.className));
+    const before = keys();
     const at = buttons().indexOf(/** @type {any} */ (document.activeElement));
     barHtml = html;
     $("hostbar").innerHTML = html;
-    if (at >= 0) buttons()[at]?.focus();
+    const to = barFocusAfter(before, at, keys());
+    if (to >= 0) buttons()[to]?.focus();
   }
   showBar();
 }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { barShown, setupLine, renderHostBar, HIDE_MS, END_CONFIRM_MS } from "../../public/app/host-bar.js";
+import { barFocusAfter, barShown, setupLine, renderHostBar, HIDE_MS, END_CONFIRM_MS } from "../../public/app/host-bar.js";
 
 const setup = (over: Record<string, unknown> = {}): any => ({ mode: "classic", preset: "gentle", band: "easy", startLives: 3, timerStyle: "hidden", fuseMin: 15, fuseMax: 40, turnTime: 0, roundTime: 0, ...over });
 const base = { now: 10000, movedAt: 10000, hovered: false, focused: false, paused: false };
@@ -112,4 +112,19 @@ test("no Sudden death button when it isn't offered", () => {
   for (const v of [view("playing", { suddenDeathButton: null }), view("playing"), view("results", { suddenDeathButton: "ready" })]) {
     assert.ok(!renderHostBar(v, ui).includes("Sudden death"));
   }
+});
+
+test("the bar keeps the focus in its place when a button changes its label (Pause to Resume, End game to Really end?)", () => {
+  assert.equal(barFocusAfter(["pause", "skip", "end", "more", "sound"], 0, ["resume", "skip", "end", "more", "sound"]), 0);
+  assert.equal(barFocusAfter(["pause", "skip", "suddenDeath", "end", "more", "sound"], 2, ["pause", "skip", "suddenDeath", "end", "more", "sound"]), 2);
+});
+
+test("when Sudden death leaves the bar, the focus doesn't land on End game (two presses would end the game)", () => {
+  assert.equal(barFocusAfter(["pause", "skip", "suddenDeath", "end", "more", "sound"], 2, ["pause", "skip", "end", "more", "sound"]), -1);
+});
+
+test("when the bar's buttons change, the focus follows the same button or goes", () => {
+  assert.equal(barFocusAfter(["pause", "skip", "suddenDeath", "end", "more", "sound"], 4, ["pause", "skip", "end", "more", "sound"]), 3);
+  assert.equal(barFocusAfter(["pause", "skip", "end", "more", "sound"], 2, ["playAgain", "showWords", "more", "sound"]), -1);
+  assert.equal(barFocusAfter(["pause", "skip", "end"], -1, ["pause", "skip"]), -1);
 });

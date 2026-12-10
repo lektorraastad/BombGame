@@ -46,6 +46,19 @@ const cmdButton = (cmd, label, cls = "") =>
   `<button type="button"${cls ? ` class="${cls}"` : ""} data-cmd="${esc(cmd)}">${esc(label)}</button>`;
 
 /**
+ * Where the focus goes when the bar is redrawn: the same place when only labels changed (Pause
+ * becomes Resume, End game asks "Really end?"), else the same button if it is still there, else
+ * nowhere (-1). So when Sudden death leaves the bar the focus never slides onto End game.
+ * @param {string[]} before the buttons' keys before @param {number} at the focused index, or -1
+ * @param {string[]} after the buttons' keys now @returns {number}
+ */
+export function barFocusAfter(before, at, after) {
+  if (at < 0 || at >= before.length) return -1;
+  if (before.length === after.length) return at;
+  return after.indexOf(before[at]);
+}
+
+/**
  * The Sudden death button for the game bar and the control panel, from the host view's
  * suddenDeathButton: "Sudden death" (armed: "Sudden death now?"), a disabled "Sudden death on Resume"
  * while it waits, or "" when it isn't offered (Everyone at once, or it has started).
