@@ -148,7 +148,7 @@ Mode and Setup stay in the corner of the waiting screen. "Custom" settings are s
   - After sending: "Sent. Thank you!" If it fails: "That didn't send. Try again in a moment."
   - Nothing a teacher writes is ever shown on the site.
   - Netlify checks every message for spam with a service called Akismet. That is part of Netlify Forms and can't be turned off.
-  - Netlify very likely keeps the sender's network address (IP) and browser type with each message. Claude could not confirm it from Netlify's documents, so the first step of part 2 is to send a test message on the preview and look at what Netlify shows. The privacy wording below says so. **Open question for Roy:** is that acceptable, or should the form use the second approach?
+  - Netlify very likely keeps the sender's network address (IP) and browser type with each message. Claude could not confirm it from Netlify's documents, so the first step of part 2 is to send a test message on the preview and look at what Netlify shows. The privacy wording below says so. **Roy's answer (10 December):** Netlify Forms is fine.
 
 ### The privacy wording (for Roy to approve)
 
