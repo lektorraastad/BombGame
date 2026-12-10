@@ -357,9 +357,9 @@ function draw(again = true) {
   const pick = currentPick();
   const bomb = motion.bombState(countdownMs, shown.phase === "playing" && !shown.paused);
   const html = renderPlayer(shown, {
-    countdownMs, lastResult, escHint, status, bomb, ringAspect, maxLives: maxLivesOf(shown), heartBreak: motion.ownHeart(),
+    countdownMs, lastResult, escHint, status, bomb, ringAspect, maxLives: maxLivesOf(shown), heartBreak: motion.ownHeart(), heartUp: motion.ownHeartUp(),
     out: knockout.outShown() ? { lead: knockout.outLead() } : null, comeback: knockout.comebackElapsed(), comebackNeed: knockout.comebackNeed(),
-    word: motion.word(), refused: motion.refused(), hearts: motion.hearts(), sparks: motion.sparks(), win: motion.win(), finale: motion.finale(),
+    word: motion.word(), refused: motion.refused(), hearts: motion.hearts(), heartUps: motion.heartUps(), sparks: motion.sparks(), win: motion.win(), finale: motion.finale(),
     examples: motion.examplesShown(shown) ? shown.examples : null,
     examplesPrompt: motion.examplesShown(shown) ? shown.examplesPrompt ?? null : null,
     pick,

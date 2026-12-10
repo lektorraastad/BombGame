@@ -1,0 +1,34 @@
+# Blocked as answers only, never as nicknames.
+# These can't go in blocked-extra.txt, which blocks nicknames too: "hore" is inside the name Thore
+# and "hora" inside Thora. Approved by Roy on 9 December 2026.
+# Other forms (pules, nazis, chinks, ...) are blocked by the word build's rule for endings.
+# One word per line; "#" starts a note.
+
+# Norwegian rude words that are also in the English dictionary
+pule
+puler
+hore
+hora
+pung
+
+# From the handover of 8 December 2026
+homo
+homos
+mongo
+retard
+retarded
+nazi
+skank
+hoe
+hoes
+
+# Found the same way by Claude on 9 December 2026
+mongoloid
+spaz
+chink
+gook
+wop
+dyke
+dykes
+gyp
+skanky

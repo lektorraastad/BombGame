@@ -750,10 +750,17 @@ export class Room {
     if (this.settings.bonusAlphabet !== true) return;
     const letters = this.settings.bonusLetters as string[];
     for (const ch of word) if (letters.includes(ch)) p.bonusUsed.add(ch);
-    if (letters.every((l) => p.bonusUsed.has(l))) {
-      p.lives = Math.min(Number(this.settings.maxLives), p.lives + 1);
+    // A finished alphabet pays one heart. At full hearts it is saved (the letters stay lit) and pays
+    // with the first turn word after a heart is lost.
+    if (letters.every((l) => p.bonusUsed.has(l)) && p.lives < Number(this.settings.maxLives) && this.bonusHeartPays(g)) {
+      p.lives += 1;
       p.bonusUsed.clear();
     }
+  }
+
+  /** Whether a finished bonus alphabet may pay its heart now. Always today; part C's Final round says no. */
+  private bonusHeartPays(_g: Game): boolean {
+    return true;
   }
 
   /** The no-reuse set that applies to this player's real-turn words. */

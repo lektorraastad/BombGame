@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { renderPlayer, reasonText, renderPicker, wordTiles, bonusTiles, PAST_WORDS } from "../../public/app/render-player.js";
+import { renderPlayer, reasonText, renderPicker, wordTiles, bonusTiles, boxHearts as boxHeartsOf, PAST_WORDS } from "../../public/app/render-player.js";
 import { AVATARS, avatarImg, trophyImg } from "../../public/app/avatars.js";
 import { tiles, matchedTiles } from "../../public/app/tiles.js";
 import { screenAngle } from "../../public/app/circle-geometry.js";
@@ -871,4 +871,33 @@ test("batch 11: endless animations keep their place through redraws (the page se
   assert.ok(ghost.includes('<i class="stars" data-clock="8000"></i><i class="stars s2" data-clock="11000"></i>'), ghost);
   const out = renderPlayer(view({ players: withIds }, { id: "p1", alive: false, lives: 0, isOn: false }), ui({ out: { lead: false } }));
   assert.ok(out.includes('<button type="button" class="out-button watch" data-clock="1600">'));
+});
+
+test("bonusTiles: a saved heart lights every tile and says so", () => {
+  const html = bonusTiles(["a", "b"], [], true);
+  assert.ok(html.includes('Extra <span class="heart">❤</span> saved. You get it after you lose one.'), html);
+  assert.equal(html.split('class="lt got"').length - 1, 2);
+  assert.equal(bonusTiles(["a", "b"], [], false), "");
+  assert.equal(bonusTiles(["a", "b"], ["b"], false), bonusTiles(["a", "b"], ["b"]));
+  assert.ok(bonusTiles(["a", "b"], ["b"]).includes("Use every letter for an extra"));
+});
+
+test("part B: a bonus heart pops into the text box with +1", () => {
+  const up = boxHeartsOf(3, 3, null, 100).html;
+  assert.equal((up.match(/<svg class="hrt"/g) ?? []).length, 3, "still three hearts");
+  assert.ok(up.includes('<span class="gaining" style="--t:-100ms"><svg class="hrt"'), up);
+  assert.ok(up.includes('<span class="plus-one" style="--t:-100ms;--at:2">+1</span>'), up);
+  const still = boxHeartsOf(3, 3, null, null).html;
+  assert.ok(!still.includes("gaining") && !still.includes("plus-one"));
+  assert.equal(boxHeartsOf(3, 3, null).html, still);
+  // The student's own page passes it in.
+  const html = renderPlayer(onTurn(), ui({ maxLives: 3, heartUp: 100 }));
+  assert.ok(html.includes('class="plus-one"'), html);
+});
+
+test("bonusTiles: a saved heart waiting for the next turn word says so", () => {
+  const html = bonusTiles(["a", "b"], [], true, true);
+  assert.ok(html.includes('Extra <span class="heart">❤</span> coming with your next word on your turn.'), html);
+  assert.ok(!html.includes("after you lose one"));
+  assert.equal(html.split('class="lt got"').length - 1, 2);
 });

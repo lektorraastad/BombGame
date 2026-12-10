@@ -100,6 +100,7 @@ export type LastEvent = "explosion" | "word" | null;
 export type Moment =
   | { kind: "word"; pid: string } // Classic: lastWord changed; Everyone: a new id in answered
   | { kind: "hearts"; pids: string[] } // players whose lives went down
+  | { kind: "heart-up"; pids: string[] } // players alive before and after whose lives went up: a bonus heart, never a comeback
   | { kind: "explosion" }
   | { kind: "refused"; pid: string } // only the current Classic player
   | { kind: "silent"; pid: string } // a student off the bomb gave an accepted silent answer; who, never what
@@ -171,6 +172,8 @@ function momentsBetween(prev: Seen | null, next: Seen, refused: string | null, s
 
   const { hearts, explosion } = livesLost(prev, next);
   if (hearts.length > 0) out.push({ kind: "hearts", pids: hearts });
+  const ups = [...next.lives].filter(([id, lives]) => prev.alive.has(id) && next.alive.has(id) && lives > (prev.lives.get(id) ?? lives)).map(([id]) => id);
+  if (ups.length > 0) out.push({ kind: "heart-up", pids: ups });
   if (explosion) out.push({ kind: "explosion" });
 
   if (refused !== null && next.phase === "playing") out.push({ kind: "refused", pid: refused });
@@ -337,7 +340,7 @@ export class Hub {
     const hr = this.rooms.get(msg.code);
     if (!hr) return this.send(c, { t: "error", reason: "no-room" });
     if (!("hostToken" in msg) || !passcodeMatches(msg.hostToken, hr.hostToken)) return this.send(c, { t: "error", reason: "not-host" });
-    this.touch(hr);
+    // A tab coming back with its host token is a reconnect, not activity: it doesn't keep the room open.
     this.bind(c, hr, "host", null, {});
   }
 
@@ -355,7 +358,7 @@ export class Hub {
     const hr = this.rooms.get(msg.code);
     if (!hr) return this.send(c, { t: "error", reason: "no-room" });
     if (!passcodeMatches(msg.hostToken, hr.hostToken)) return this.send(c, { t: "error", reason: "not-host" });
-    this.touch(hr);
+    // A reconnect, not activity (see host()).
     this.bind(c, hr, "control", null, {});
   }
 
@@ -363,9 +366,12 @@ export class Hub {
     if (c.room) return this.send(c, { t: "error", reason: "already-joined" });
     const hr = this.rooms.get(msg.code);
     if (!hr) return this.send(c, { t: "error", reason: "no-room" });
-    this.touch(hr);
+    // Only a new student joining is activity. A laptop the room knows is reconnecting, and a refused
+    // join (locked, full, removed, a name not allowed) is nothing: neither keeps the room open.
+    const known = hr.room.players().some((p) => p.token === msg.token);
     const r = hr.room.join(msg.token, msg.nickname);
     if (!r.ok) return this.send(c, { t: "error", reason: r.reason });
+    if (!known) this.touch(hr);
     this.bind(c, hr, "player", r.playerId, { pid: r.playerId });
   }
 
@@ -546,23 +552,25 @@ export class Hub {
     return true;
   }
 
-  /** Checks a host key, sending the error itself. A wrong key counts towards the same limits as a wrong passcode. */
+  /**
+   * Checks a host key, sending the error itself. A valid key always passes, even while wrong passcodes
+   * are blocking: it can't be guessed, so the limits add nothing for it. A wrong key counts towards the
+   * same limits as a wrong passcode, and is refused while they block.
+   */
   private keyOk(c: Client, key: string): boolean {
     if (this.passcode === undefined) {
       this.send(c, { t: "error", reason: "no-passcode-set" });
       return false;
     }
+    if (hostKeyValid(key, this.passcode, this.deps.now())) return true;
     if (this.limiter.blocked(c.id, this.deps.now())) {
       this.send(c, { t: "error", reason: "too-many-attempts" });
       return false;
     }
-    if (!hostKeyValid(key, this.passcode, this.deps.now())) {
-      this.limiter.fail(c.id, this.deps.now());
-      this.log("wrong-host-key");
-      this.send(c, { t: "error", reason: "bad-host-key" });
-      return false;
-    }
-    return true;
+    this.limiter.fail(c.id, this.deps.now());
+    this.log("wrong-host-key");
+    this.send(c, { t: "error", reason: "bad-host-key" });
+    return false;
   }
 
   /** Checks the passcode or host key in a message. Returns the extra welcome fields (a new host key when asked to remember), or null after sending the error. */

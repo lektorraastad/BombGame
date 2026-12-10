@@ -21,6 +21,7 @@ Roy is a teacher, not a developer. Explain things in plain language, keep messag
   - Batch 11, `2026-12-02-hearts-ghosts-words-design.md`: hearts in the laptop's text box, "You're out!", the ghost screen and "You're back!", the "Just watch" choice, a snappier Enter, more accepted words (answers only).
   - Batch 12, part 1, `2026-12-04-random-order-offline-skip-design.md`: the Random mode (a shuffled order each lap), the "You're next!" setting (the next student's own laptop only) and the offline skip (5 s, then a heart).
   - Batch 12, part 2, pull request 1, the counting (collecting only), `2026-12-08-counting-collecting-design.md`: anonymous counts per letter group, refused and unknown accepted words, game lengths, the Practice room tick box and a plain `/stats/` page.
+  - Part B, the small fixes, `2026-12-09-small-fixes-design.md`: a remembered computer is never locked out, a join link wins over an old room, more live typing starred, more rude answers blocked, the saved bonus heart with the "+1 heart" moment, and a reconnect that doesn't keep a room open.
   - The bot page, `2026-12-02-bot-page-design.md`.
   - `docs/design-principles.md` holds the **visual design principles and the chosen "Workshop" theme**. Read it before any visual work.
   - `docs/superpowers/plans/` also has the early plans: connection test, engine, word lists and playable game.
@@ -30,7 +31,8 @@ Roy is a teacher, not a developer. Explain things in plain language, keep messag
 - **Code:**
   - `src/engine/` is the pure game engine (rooms, Classic, Everyone at once, ghost mode, views). It has no network code.
   - `src/words/` and `scripts/build-words.ts` build `data/generated/` from `data/raw/`. That runs on every Netlify build.
-  - `data/raw/` also holds the CEFR-J list (`cefrj-vocabulary-profile-1.5.csv`) and Claude's name lists: `names-places.txt` (sections `# countries`, `# nationalities and languages`, `# cities`), `names-holidays.txt` and `names-brands.txt`. Roy may add two optional files: `known-extra.txt` (accepted, counts as known, makes letters easier and can be an example answer) and `names-extra.txt` (accepted as answers only).
+  - `data/raw/` also holds the CEFR-J list (`cefrj-vocabulary-profile-1.5.csv`) and Claude's name lists: `names-places.txt` (sections `# countries`, `# nationalities and languages`, `# cities`), `names-holidays.txt` and `names-brands.txt`. Roy may add two optional files: `known-extra.txt` (accepted, counts as known, makes letters easier and can be an example answer) and `names-extra.txt` (accepted as answers only). `blocked-answers.txt` (part B) blocks answers only, never nicknames.
+  - `data/generated/masked-words.txt` (part B) is the star list for live typing: every blocked answer and the Norwegian list, letters only, without "fan" (`maskTyping()` in `src/engine/words.ts`).
   - `data/generated/beginner.txt` holds the beginner words (CEFR-J A1–A2, known names, `known-extra.txt`). Prompt levels come from them (`LEVEL_MIN` in `src/engine/prompts.ts`), and example answers are picked from them first.
   - `src/server/` holds the transport-independent hub, protocol and passcode handling.
   - **The counting:** `src/engine/counting.ts` (the `CountEvent` the room reports), `counts: true` on Classic and Random and `ctx.dontCount()` (`src/engine/modes/`), `src/server/counting/` (`counts.ts` the totals, `keeper.ts` the saving, `memory-store.ts`, `stats-view.ts`, `choose-store.ts` which picks the store), `netlify/server/blobs-store.ts` (the Netlify Blobs store), the marker file `data/generated/counting-live.txt`, the stores `wordfire-counts` (live) and `wordfire-counts-test` (previews), and the `/stats/` page (passcode or remembered computer; Reset needs the typed passcode and keeps one copy).
@@ -66,24 +68,25 @@ Roy is a teacher, not a developer. Explain things in plain language, keep messag
 - **Student input is untrusted.** Validate every message, escape all rendered text, and never let one room or one client crash the server.
 - **Design work never changes game logic.** Use themes (named colour lists chosen in settings) and the single swappable bomb file, as described in `docs/design-principles.md`.
 - **Word lists:**
-  - The Norwegian rude-word list blocks nicknames only, because it contains "fan", an English word students may answer with.
+  - The Norwegian rude-word list blocks nicknames. A word on it that is also in the English word lists ("fitte") is blocked as an answer too, except "fan", an English word students may answer with (`NORWEGIAN_ALLOWED` in `src/words/build.ts`). Live typing stars the whole Norwegian list, except "fan".
   - Roy's own `data/raw/blocked-extra.txt` blocks answers and nicknames.
+  - `data/raw/blocked-answers.txt` blocks answers only, never nicknames ("hore" is inside the name Thore, "hora" inside Thora). Roy approved its words on 9 December 2026.
   - Name lists and `known-extra.txt`: blocked words always win, so a name or known word on an answer block list is never accepted. Claude never adds first names (and leaves out cities and brands that are mainly first names, like Victoria or Alexa); if Roy adds one to `names-extra.txt`, that's his choice.
 - **How we've built things so far:** test-first (watch each test fail before writing the code), a written design approved by Roy before any building, then a plan, then implementation with review. Keep that up.
 
 ## Where the game stands
-- **Every design listed above is live, except the counting (batch 12 part 2, below)** on https://wordfire.netlify.app: the redesign and batches 1 to 11 (batch 11 and the bot page merged on 2 December 2026, PR lektorraastad/BombGame#13), and batch 12 part 1, Random order and the offline skip (merged on 4 December 2026, PR lektorraastad/BombGame#15). Screenshots of every screen in every theme are in `docs/screenshots/`.
-- **The collecting is built on branch `claude/charming-einstein-e2za17` but is not live:** it waits for Roy's deploy-preview test and merge.
-- **Not checked yet:** whether a closed laptop lid shows the student as offline quickly (the server has no ping), so the offline skip may not happen then.
+- **Every design listed above is live** on https://wordfire.netlify.app: the redesign and batches 1 to 11 (batch 11 and the bot page merged on 2 December 2026, PR lektorraastad/BombGame#13), batch 12 part 1, Random order and the offline skip (merged on 4 December 2026, PR lektorraastad/BombGame#15), batch 12 part 2's collecting (merged on 9 December 2026, PR lektorraastad/BombGame#16), and part B, the small fixes (Roy tested it on its deploy preview on 10 December 2026, PR lektorraastad/BombGame#17). Screenshots of every screen in every theme are in `docs/screenshots/`.
+- **A closed laptop lid works:** in a lesson on 8 December 2026 a student closed their lid and the bomb skipped them right after.
+- **Not checked yet:** a laptop that loses its Wi-Fi without closing the lid. That can leave a connection that looks open (the server has no ping), so the offline skip may wait. Build the heartbeat (item 1 of `handover-hardening.md` in Roy's claude.ai Project: the server pings every page about every 5 seconds and marks a page that hasn't answered for about 15 seconds offline) if Roy's Wi-Fi test takes more than about 10 seconds, or if a class is seen waiting out the fuse for a student who has gone.
 - **The game has been used in real lessons** with Roy's class (by 2 December 2026).
 - **The bot page** (`/bots/`) works on deploy previews and the dev server only.
 - **Small known issues and parked ideas** are in `docs/improvements.md`: the lag fix ("Fewer full redraws", waiting until a classroom shows a freeze), the points ideas, plain-text past words on the laptops, and other possible future improvements.
 
 ## What's next
-Batch 12 part 2, the counting, is built in pieces. The collecting (pull request 1) is built and waits for Roy's deploy-preview test and merge. Roy plans new work with Claude in his claude.ai Project ("Bomb game"), whose doc `future-ideas.md` holds the ideas, and hands each one over when he wants it built. Build only what Roy asks for, with the usual short design, his approval, a plan and review.
+Batch 12 part 2, the counting, is built in pieces; the collecting (pull request 1) is live. Part B, the small fixes, is live too. Roy plans new work with Claude in his claude.ai Project ("Bomb game"), whose doc `future-ideas.md` holds the ideas, and hands each one over when he wants it built. Build only what Roy asks for, with the usual short design, his approval, a plan and review.
 
 In this order:
-1. **The small fixes (part B)**, then **the Final round button (part C)**.
+1. **The Final round button (part C).** The Final round stops bonus hearts: switch off `bonusHeartPays()` in `src/engine/room.ts` there, so a saved bonus heart doesn't pay either.
 2. **The stats page proper (pull request 2):** misspelling and missing-word lists, level suggestions, Copy buttons. It gets its own design once there are real counts.
 3. **Teachers create and share rooms:** one shared host link for other teachers, a Copy link button next to the room code, mode and setup on the Create screen, a "For teachers" page and a demo with computer players.
 

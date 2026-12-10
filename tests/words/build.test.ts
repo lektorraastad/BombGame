@@ -12,7 +12,7 @@ const sorted = (s: Set<string>) => [...s].sort();
 /** Raw input for buildWordData, empty except for the fields a test sets. */
 const raw = (over: Partial<Parameters<typeof buildWordData>[0]> = {}): Parameters<typeof buildWordData>[0] => ({
   scowl: "", ngsl: [], cefrj: "", places: "", holidays: "", brands: "",
-  knownExtra: [], namesExtra: [], extraAnswers: [], blocked: [], namesOnly: [], ...over,
+  knownExtra: [], namesExtra: [], extraAnswers: [], blocked: [], namesOnly: [], answersOnly: [], ...over,
 });
 
 test("parseScowl keeps only lower-case entries (drops proper names and acronyms)", () => {
@@ -130,7 +130,7 @@ test("prompts are sorted by type, count desc, text", () => {
 
 test("summary counts prompts per level by common, and the beginner words", () => {
   const data = {
-    dictionary: ["a", "b"], known: ["a"], beginner: ["a", "b", "c"], blockedWords: [], blockedNames: ["x"], ranks: new Map(), levels: new Map(), heads: new Map(), names: [],
+    dictionary: ["a", "b"], known: ["a"], beginner: ["a", "b", "c"], blockedWords: [], blockedNames: ["x"], maskWords: [], ranks: new Map(), levels: new Map(), heads: new Map(), names: [],
     prompts: [
       { text: "aa", type: "contains" as const, count: 25, common: 15 },
       { text: "ab", type: "contains" as const, count: 250, common: 14 },
@@ -341,4 +341,44 @@ test("extra answer lists are accepted as answers only, and blocked words still w
   assert.ok(!d.dictionary.includes("fakebads"), "a blocked word's variants are blocked too");
   assert.ok(!d.known.includes("zorbing"));
   assert.ok(!d.beginner.includes("zorbing"));
+});
+
+test("answersOnly blocks answers, never nicknames", () => {
+  const d = buildWordData(raw({ scowl: "thora\nhore\nstation\n", answersOnly: ["# a note\nhore\n"] }));
+  assert.ok(d.blockedWords.includes("hore"));
+  assert.ok(!d.dictionary.includes("hore"));
+  assert.ok(!d.blockedNames.includes("hore"));
+  assert.ok(d.dictionary.includes("station"));
+});
+
+test("a Norwegian word in the dictionary is blocked as an answer, except fan", () => {
+  const d = buildWordData(raw({ scowl: "fitte\nfittes\nfan\n", namesOnly: ["fitte\nfan\n"] }));
+  assert.ok(d.blockedWords.includes("fitte"));
+  assert.ok(d.blockedWords.includes("fittes"), "its other forms follow it");
+  assert.ok(!d.dictionary.includes("fitte"));
+  assert.ok(!d.dictionary.includes("fittes"));
+  assert.ok(d.dictionary.includes("fan"));
+  assert.ok(!d.blockedWords.includes("fan"));
+});
+
+test("a Norwegian word not in the dictionary isn't added to the answer block list", () => {
+  const d = buildWordData(raw({ namesOnly: ["dritt\n"] }));
+  assert.ok(!d.blockedWords.includes("dritt"));
+  assert.ok(d.blockedNames.includes("dritt"));
+});
+
+test("maskWords: blocked answers and the Norwegian list, letters only, without fan", () => {
+  const d = buildWordData(raw({ blocked: ["ass\nchink's\n"], namesOnly: ["fan\nføkk\nfaen i helvete\n"] }));
+  assert.ok(d.maskWords.includes("ass"));
+  assert.ok(d.maskWords.includes("chinks"));
+  assert.ok(d.maskWords.includes("føkk"));
+  assert.ok(!d.maskWords.includes("fan"));
+  assert.ok(d.maskWords.every((w) => /^\p{L}+$/u.test(w)), "letters only, no spaces");
+});
+
+test("maskWords: a Norwegian phrase is starred with its letters joined", () => {
+  const d = buildWordData(raw({ namesOnly: ["fy faen\nfaen i helvete\n# a note\n"] }));
+  assert.ok(d.maskWords.includes("fyfaen"));
+  assert.ok(d.maskWords.includes("faenihelvete"));
+  assert.ok(!d.maskWords.some((w) => w.includes("note")));
 });

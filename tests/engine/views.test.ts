@@ -118,6 +118,12 @@ test("typing appears only when liveTyping is on", () => {
   assert.equal("typing" in projectorView(room), false, "never during results");
 });
 
+test("live typing stars a spaced-out swear", () => {
+  const { room } = setup(3, { liveTyping: true });
+  room.typing(current(room), "f u c k");
+  assert.equal(projectorView(room).typing, "★★★★");
+});
+
 test("a silent answer never reaches the projector through live typing", () => {
   const { room } = setup(3, { liveTyping: true });
   const { seats, current: on } = projectorView(room).mode as { seats: PlayerId[]; current: PlayerId };
@@ -229,6 +235,31 @@ test("player view shows remaining bonus letters", () => {
 
   const off = setup(3, { bonusAlphabet: false });
   assert.deepEqual(playerView(off.room, current(off.room))!.me.bonusLeft, []);
+});
+
+test("bonusSaved is true once every bonus letter is used", () => {
+  const { room } = setup(3, { bonusLetters: ["s", "t"], startLives: 3, maxLives: 3 });
+  const on = current(room);
+  assert.equal(playerView(room, on)!.me.bonusSaved, false);
+  assert.deepEqual(room.submit(on, "station"), { ok: true, kind: "turn" });
+  assert.equal(playerView(room, on)!.me.bonusSaved, true, "full hearts: the heart is saved");
+  assert.equal(playerView(room, on)!.me.bonusPending, false, "not pending at full hearts");
+  const off = setup(3, { bonusAlphabet: false });
+  assert.equal(playerView(off.room, current(off.room))!.me.bonusSaved, false);
+});
+
+test("bonusPending: a saved heart after a lost heart is waiting for the next turn word", async () => {
+  const { room, clock } = setup(3, { bonusLetters: ["s", "t"], startLives: 3, maxLives: 3 });
+  const on = current(room);
+  room.submit(on, "station");
+  const next = current(room);
+  assert.notEqual(next, on);
+  // Everyone else's bomb runs out until it is Player-on's turn again; then theirs runs out too.
+  for (let i = 0; i < 10 && room.players().find((p) => p.id === on)!.lives === 3; i++) await clock.advance(60_000);
+  const me = playerView(room, on)!.me;
+  assert.equal(me.lives, 2);
+  assert.equal(me.bonusSaved, true);
+  assert.equal(me.bonusPending, true);
 });
 
 test("the player's view lists every bonus letter, used or not", () => {

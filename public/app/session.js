@@ -10,16 +10,24 @@ export const KICKED_TEXT = "You were removed from this game";
 /** @typedef {{ getItem(k: string): string | null, setItem(k: string, v: string): void, removeItem(k: string): void }} Store */
 
 /**
- * What the join page starts with. `auto` means both a code and a nickname were stored, so rejoin now.
+ * What the join page starts with. `auto` means rejoin now: a code and a nickname are stored, and any
+ * link is to that same room (a refresh). A link to a different room wins: the stored room is forgotten
+ * (removed from storage) and the page asks to join the link's room, with the stored nickname filled in.
+ * A link whose code isn't 4 letters never replaces a stored room.
  * @param {Store} storage @param {string} search location.search
  */
 export function initialJoin(storage, search) {
   const storedCode = storage.getItem(CODE_KEY) ?? "";
   const storedNick = storage.getItem(NICK_KEY) ?? "";
-  if (storedCode && storedNick) return { code: storedCode, nickname: storedNick, auto: true };
   const link = new URLSearchParams(search).get("code");
-  const fromLink = link ? link.replace(/[^A-Za-z]/g, "").slice(0, 4).toUpperCase() : "";
-  return { code: fromLink || storedCode, nickname: "", auto: false };
+  const cleaned = link ? link.replace(/[^A-Za-z]/g, "").toUpperCase() : "";
+  if (cleaned.length === 4 && cleaned !== storedCode) {
+    if (storedCode) storage.removeItem(CODE_KEY);
+    return { code: cleaned, nickname: storedNick, auto: false };
+  }
+  if (storedCode && storedNick) return { code: storedCode, nickname: storedNick, auto: true };
+  // Otherwise, as before: a link's first four letters are filled in.
+  return { code: cleaned.slice(0, 4) || storedCode, nickname: "", auto: false };
 }
 
 /** @param {Store} storage @param {string} code @param {string} nickname */

@@ -18,6 +18,29 @@ test("initialJoin: a ?code= link prefills without joining; stored needs both", (
   assert.deepEqual(initialJoin(mem(), ""), { code: "", nickname: "", auto: false });
 });
 
+test("initialJoin: a link to a different room wins and keeps the nickname", () => {
+  const s = mem({ "bomb.code": "ABCD", "bomb.nickname": "Mia" });
+  assert.deepEqual(initialJoin(s, "?code=wxyz"), { code: "WXYZ", nickname: "Mia", auto: false });
+  assert.equal(s.getItem("bomb.code"), null, "the old room is forgotten");
+  assert.equal(s.getItem("bomb.nickname"), "Mia");
+});
+
+test("initialJoin: a link to the stored room rejoins at once", () => {
+  for (const search of ["?code=abcd", "?code=ab-cd"]) {
+    const s = mem({ "bomb.code": "ABCD", "bomb.nickname": "Mia" });
+    assert.deepEqual(initialJoin(s, search), { code: "ABCD", nickname: "Mia", auto: true }, search);
+  }
+});
+
+test("initialJoin: a link that isn't 4 letters is ignored when a room is stored", () => {
+  const s = mem({ "bomb.code": "ABCD", "bomb.nickname": "Mia" });
+  assert.deepEqual(initialJoin(s, "?code=ab"), { code: "ABCD", nickname: "Mia", auto: true });
+});
+
+test("initialJoin: after the link replaced the room, a refresh keeps the nickname", () => {
+  assert.deepEqual(initialJoin(mem({ "bomb.nickname": "Mia" }), "?code=wxyz"), { code: "WXYZ", nickname: "Mia", auto: false });
+});
+
 test("saveJoin and clearJoin", () => {
   const s = mem();
   saveJoin(s, "ABCD", "Mia");

@@ -8,7 +8,7 @@
 import type { LastWord, Phase, Player, PlayerId, Room } from "./room.ts";
 import type { PromptType, SettingDecl, Settings } from "./types.ts";
 import { settingsFor } from "./registry.ts";
-import { maskBlocked } from "./words.ts";
+import { maskTyping } from "./words.ts";
 import type { Award, Place, PlayerSummary } from "./endgame.ts";
 import { awardsOf, placesOf, summaryOf, wallWords } from "./endgame.ts";
 
@@ -90,6 +90,10 @@ export type PlayerView = ProjectorView & {
     bonusLeft: string[];
     /** Every bonus letter in the setting's order, used or not; [] when the bonus alphabet is off. */
     bonusLetters: string[];
+    /** Every bonus letter is used: at full hearts the extra heart is saved until one is lost. */
+    bonusSaved: boolean;
+    /** Saved, and a heart has been lost since: the next accepted turn word pays it. */
+    bonusPending: boolean;
     /** Alive, not on, the game is playing and silent answers are on: a typed word scores privately. */
     canAnswerSilently: boolean;
     /** Random with "You're next!" on: this student gets the bomb after the current one. Only ever in their own view. */
@@ -144,7 +148,7 @@ export function projectorView(room: Room): ProjectorView {
   // Live typing: only the one player who is on (the mode's `current`), only while a game runs.
   if (room.settings.liveTyping === true && running(room) && typeof mode?.current === "string") {
     const text = room.typingOf(mode.current);
-    if (text) view.typing = maskBlocked(text, (w) => room.checker.isBlocked(w));
+    if (text) view.typing = maskTyping(text, room.checker);
   }
 
   if (room.phase === "lobby") {
@@ -176,6 +180,8 @@ export function playerView(room: Room, pid: PlayerId): PlayerView | null {
     isOn: room.isOn(pid),
     bonusLeft: letters.filter((l) => !p.bonusUsed.has(l)),
     bonusLetters: [...letters],
+    bonusSaved: letters.length > 0 && letters.every((l) => p.bonusUsed.has(l)),
+    bonusPending: letters.length > 0 && letters.every((l) => p.bonusUsed.has(l)) && p.lives < Number(room.settings.maxLives),
     canAnswerSilently:
       room.phase === "playing" && p.role === "player" && p.alive && !room.isOn(pid) && room.settings.silentAnswers === true,
   };

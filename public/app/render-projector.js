@@ -21,6 +21,7 @@ import { setupLine } from "./host-bar.js";
  *   word?: import("./render-circle.js").CircleOptions["word"],         // the moments from motion.js,
  *   refused?: import("./render-circle.js").CircleOptions["refused"],   // passed on to the circle
  *   hearts?: Map<string, number>,
+ *   heartUps?: Map<string, number>,             // motion.heartUps(): bonus hearts popping in (part B)
  *   sparks?: import("./render-circle.js").CircleOptions["sparks"],  // motion.sparks(): silent and ghost answers
  *   examples?: string[] | null,                    // the example words to show now (motion.examplesShown), else null or left out
  *   examplesPrompt?: import("./tiles.js").PromptInfo | null,  // the prompt those examples answer

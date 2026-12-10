@@ -39,7 +39,12 @@ export function loadWordData(read: (name: string) => string): {
   const dictionary = list(read("dictionary.txt"));
   const known = list(read("known.txt"));
   const beginner = list(read("beginner.txt"));
-  const checker = createWordChecker({ dictionary, known, blocked: list(read("blocked-words.txt")), beginner, everyday: everydayWords(read) });
+  // masked-words.txt (part B) is newer: without it, live typing stars the blocked words.
+  const masked = list(readOptional(read, "masked-words.txt"));
+  const checker = createWordChecker({
+    dictionary, known, blocked: list(read("blocked-words.txt")), beginner, everyday: everydayWords(read),
+    ...(masked.length > 0 ? { masked } : {}),
+  });
   // ranks.txt and names.txt are newer than the other files: an old folder without them still loads.
   const optional = (name: string): string => { try { return read(name); } catch { return ""; } };
   // ranks.txt rows: word, rank, level, headword. An older file has only word and rank.

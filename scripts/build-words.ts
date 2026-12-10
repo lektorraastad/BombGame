@@ -37,7 +37,9 @@ export function readRaw(rawDir: string): {
     extraAnswers: [req("scowl-80-extra.txt"), req("enable-extra.txt"), req("modern-words.txt")],
     // English + Roy's own list block answers and nicknames.
     blocked: [req("blocked-en.txt"), ...opt("blocked-extra.txt")],
-    // The Norwegian list blocks nicknames only ("fan" is an everyday English answer).
+    // Answers only, never nicknames ("hore" is inside the name Thore): approved by Roy on 9 December 2026.
+    answersOnly: [req("blocked-answers.txt")],
+    // The Norwegian list blocks nicknames, and answers that are also English entries, except "fan".
     namesOnly: opt("blocked-no.txt"),
   };
   // keep `skipped` in a stable order
@@ -53,6 +55,8 @@ export function writeGenerated(outDir: string, data: WordData, skipped: string[]
   writeFileSync(join(outDir, "beginner.txt"), txt(data.beginner));
   writeFileSync(join(outDir, "blocked-words.txt"), txt(data.blockedWords));
   writeFileSync(join(outDir, "blocked-names.txt"), txt(data.blockedNames));
+  // The star list for live typing (part B): blocked answers and the Norwegian list, letters only, without "fan".
+  writeFileSync(join(outDir, "masked-words.txt"), txt(data.maskWords));
   // ranks.txt: word, NGSL rank (100000 when none), CEFR-J level (1-4, empty when none),
   // NGSL headword the word counts as (empty when it stands for itself).
   const rankRow = ([w, r]: [string, number]) => `${w}\t${r}\t${data.levels.get(w) ?? ""}\t${data.heads.get(w) ?? ""}`;

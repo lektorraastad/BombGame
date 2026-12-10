@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   createMotion, POP_MS, WORD_MS, REFUSED_MS, HEART_MS, WIN_MS, RESULTS_HOLD_MS, EXAMPLES_MS, TENSION_FULL_MS,
-  SPARK_MS, SPARK_GAP_MS, HEART_BOX_MS,
+  SPARK_MS, SPARK_GAP_MS, HEART_BOX_MS, HEART_UP_MS,
 } from "../../public/app/motion.js";
 import { seatPosition, seatedPlayers, arrowAngle, screenAngle } from "../../public/app/circle-geometry.js";
 import { ARROW_SWING_MS, EXPLOSION_MS } from "../../public/app/bomb.js";
@@ -665,4 +665,26 @@ test("batch 11: the own heart never breaks from the first view after a load", ()
   const { m } = tracker();
   m.view(classicView("b", { me: { id: "a" }, moments: [{ kind: "hearts", pids: ["a"] }] }));
   assert.equal(m.ownHeart(), null);
+});
+
+test("part B: a heart-up moment pops a seat's heart for HEART_UP_MS, and the laptop's own", () => {
+  const { clock, m } = tracker();
+  const mine = (over: Record<string, unknown> = {}) => classicView("b", { me: { id: "a" }, ...over });
+  m.view(mine());
+  assert.equal(HEART_UP_MS, 800);
+  assert.equal(m.heartUps().size, 0);
+  assert.equal(m.ownHeartUp(), null);
+  clock.t += 100;
+  m.view(mine({ moments: [{ kind: "heart-up", pids: ["c"] }] }));
+  assert.deepEqual([...m.heartUps()], [["c", 0]]);
+  assert.equal(m.ownHeartUp(), null, "someone else's heart");
+  m.view(mine({ moments: [{ kind: "heart-up", pids: ["a"] }] }));
+  assert.equal(m.ownHeartUp(), 0);
+  clock.t += 300;
+  assert.deepEqual([...m.heartUps()].sort(), [["a", 300], ["c", 300]]);
+  assert.equal(m.busy(), true);
+  clock.t += HEART_UP_MS - 300;
+  assert.equal(m.heartUps().size, 0);
+  assert.equal(m.ownHeartUp(), null);
+  assert.equal(m.busy(), false);
 });

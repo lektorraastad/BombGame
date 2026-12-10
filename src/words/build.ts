@@ -3,6 +3,7 @@
 
 import type { Prompt, PromptType } from "../engine/types.ts";
 import { MIN_ANSWERS, levelOf, type Level } from "../engine/prompts.ts";
+import { STRONG_ANYWHERE } from "../engine/words.ts";
 
 const GAME_WORD = /^[a-z]+(['-][a-z]+)*$/;
 const MAX_WORD_LENGTH = 30;
@@ -171,6 +172,11 @@ export type WordData = {
   beginner: string[];
   blockedWords: string[];
   blockedNames: string[];
+  /**
+   * The star list for live typing: every blocked answer and the Norwegian list, letters only, without
+   * NORWEGIAN_ALLOWED ("fan").
+   */
+  maskWords: string[];
   prompts: Prompt[];
   /** Known word form -> NGSL frequency rank of its headword (100000 when it has none). */
   ranks: Map<string, number>;
@@ -201,9 +207,6 @@ const sortedArray = (s: Iterable<string>) => [...s].sort();
 
 /** Endings that turn a blocked word into another form of it (asses, rapes, dickheads). */
 const BLOCK_SUFFIXES = ["s", "es", "'s", "ed", "ing", "ings", "head", "heads", "hole", "holes", "face", "faces"];
-
-/** The worst swears: any word containing one of these is blocked (motherfucking, bullshitter). */
-const STRONG_ANYWHERE = ["fuck", "cunt", "shit", "cocksuck", "motherf", "whore", "dickhead", "bitch"];
 
 /**
  * Swears and slurs blocked when a word starts with them. Not "anywhere", because they hide
@@ -254,12 +257,18 @@ export type RawWords = {
   ngslStats?: string;
   blocked: string[];
   namesOnly: string[];
+  /** Block files that apply to answers only, never nicknames (blocked-answers.txt: "hore" is inside Thore). */
+  answersOnly: string[];
 };
+
+/** Norwegian-list words that stay accepted English answers ("fan" is an everyday English word). */
+export const NORWEGIAN_ALLOWED: ReadonlySet<string> = new Set(["fan"]);
 
 /**
  * raw.blocked: block files that apply to answers AND nicknames (English, Roy's extra list).
- * raw.namesOnly: block files that apply to nicknames only (Norwegian: it contains "fan",
- * which is an everyday English answer).
+ * raw.answersOnly: block files that apply to answers only (blocked-answers.txt).
+ * raw.namesOnly: block files that apply to nicknames (Norwegian). A word on them that is also in the
+ * English word lists is blocked as an answer too, except NORWEGIAN_ALLOWED ("fan").
  */
 export function buildWordData(raw: RawWords): WordData {
   const scowl = parseScowl(raw.scowl);
@@ -278,6 +287,7 @@ export function buildWordData(raw: RawWords): WordData {
     b.words.forEach((w) => blockedWords.add(w));
     b.names.forEach((w) => blockedNames.add(w));
   }
+  for (const text of raw.answersOnly) parseBlocked(text).words.forEach((w) => blockedWords.add(w));
   for (const text of raw.namesOnly) parseBlocked(text).names.forEach((w) => blockedNames.add(w));
 
   const known = new Set<string>();
@@ -289,6 +299,13 @@ export function buildWordData(raw: RawWords): WordData {
 
   const extraAnswers = raw.extraAnswers.flatMap((t) => [...parseScowl(t)]);
   const answerOnly = [...places.answerOnly, ...brands, ...namesExtra, ...extraAnswers];
+  // A Norwegian swear that is also an English entry ("fitte") is blocked as an answer, except "fan".
+  const english = new Set([...scowl, ...known, ...answerOnly]);
+  for (const text of raw.namesOnly) {
+    for (const w of parseBlocked(text).words) {
+      if (english.has(w) && !NORWEGIAN_ALLOWED.has(w)) { blockedWords.add(w); known.delete(w); }
+    }
+  }
   for (const w of blockedVariants([...scowl, ...known, ...answerOnly], known, new Set(blockedWords))) {
     blockedWords.add(w);
     known.delete(w);
@@ -325,6 +342,18 @@ export function buildWordData(raw: RawWords): WordData {
     if (!ordinary.has(w) && !blockedWords.has(w)) names.add(w);
   }
 
+  // The star list: blocked answers and the Norwegian entries (any letters, æøå too), letters only.
+  const maskWords = new Set<string>();
+  const letters = (w: string) => w.replace(/[^\p{L}]/gu, "");
+  for (const w of blockedWords) maskWords.add(letters(w));
+  for (const text of raw.namesOnly) parseBlocked(text).names.forEach((w) => maskWords.add(letters(w)));
+  // A phrase ("fy faen") is starred with its letters joined ("fyfaen"); each word is on the list by itself.
+  for (const text of raw.namesOnly) {
+    for (const line of text.split("\n").map(cleanLine)) if (line !== "" && !line.startsWith("#") && /\s/.test(line)) maskWords.add(letters(line));
+  }
+  for (const w of NORWEGIAN_ALLOWED) maskWords.delete(w);
+  maskWords.delete("");
+
   return {
     ranks,
     levels,
@@ -335,6 +364,7 @@ export function buildWordData(raw: RawWords): WordData {
     beginner: sortedArray(beginner),
     blockedWords: sortedArray(blockedWords),
     blockedNames: sortedArray(blockedNames),
+    maskWords: sortedArray(maskWords),
     prompts: generatePrompts(known, beginner),
   };
 }

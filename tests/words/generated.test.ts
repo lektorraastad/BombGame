@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadWordData, everydayWords } from "../../src/words/load.ts";
+import { isBlockedName, maskTyping, STRONG_ANYWHERE } from "../../src/engine/words.ts";
 import { buildWordData } from "../../src/words/build.ts";
 import { readRaw } from "../../scripts/build-words.ts";
 import { levelOf, MIN_ANSWERS } from "../../src/engine/prompts.ts";
@@ -266,7 +267,8 @@ test("batch 11's review: offensive words from the bigger lists are refused", () 
 
 test("batch 11's lists change no prompt levels, known words or example answers", () => {
   const summary = JSON.parse(gen("summary.json"));
-  assert.equal(summary.counts.known, 12610);
+  // 12610 in batch 11; part B (9 December 2026) blocked two known words, "retard" and "gook".
+  assert.equal(summary.counts.known, 12608);
   assert.equal(summary.counts.beginner, 2653);
   assert.deepEqual(summary.prompts.ends, { veryEasy: 67, easy: 59, medium: 17, hard: 67 });
   assert.deepEqual(summary.prompts.contains, { veryEasy: 341, easy: 287, medium: 347, hard: 219 });
@@ -277,5 +279,59 @@ test("batch 11's lists add no first names (a blocked nickname would stop a stude
   for (const f of ["scowl-80-extra.txt", "enable-extra.txt", "modern-words.txt"]) {
     const words = extra(f);
     for (const w of ["emma", "alma", "oliver", "nils", "knut", "oda", "mille"]) assert.ok(!words.has(w), `${w} in ${f}`);
+  }
+});
+
+test("the rude answers Roy approved on 9 December are refused", () => {
+  const { checker } = loadWordData(gen);
+  const refused = ("pule puler hore hora pung homo homos mongo retard retarded nazi skank hoe hoes mongoloid spaz chink gook wop "
+    + "dyke dykes gyp skanky fitte pules horas pungs mongos mongoes retards retarding nazis skanks skanked skanking hoeing "
+    + "mongoloids chinks chinked chinking gooks wops gyps fittes").split(" ");
+  for (const w of refused) {
+    assert.equal(checker.isWord(w), false, `${w} is accepted`);
+    assert.equal(checker.isBlocked(w), true, `${w} is not blocked`);
+  }
+  assert.equal(checker.isKnown("retard"), false);
+  assert.equal(checker.isKnown("gook"), false);
+});
+
+test("fan is still accepted and known", () => {
+  const { checker } = loadWordData(gen);
+  assert.equal(checker.isWord("fan"), true);
+  assert.equal(checker.isKnown("fan"), true);
+});
+
+test("Thore and Thora are allowed nicknames", () => {
+  const { blockedNames } = loadWordData(gen);
+  assert.equal(isBlockedName("Thore", blockedNames), false);
+  assert.equal(isBlockedName("Thora", blockedNames), false);
+});
+
+test("no accepted word is starred in live typing", () => {
+  const { checker } = loadWordData(gen);
+  const starred = gen("dictionary.txt").split("\n").filter(Boolean).filter((w) => maskTyping(w, checker) !== w);
+  assert.deepEqual(starred, []);
+});
+
+test("no known word contains one of the worst swears or a letter three times in a row", () => {
+  const known = gen("known.txt").split("\n").filter(Boolean);
+  assert.deepEqual(known.filter((w) => STRONG_ANYWHERE.some((s) => w.includes(s))), []);
+  assert.deepEqual(known.filter((w) => /(.)\1\1/.test(w)), []);
+});
+
+test("no known word is on the star list, and fan is not starred", () => {
+  const { checker } = loadWordData(gen);
+  const known = gen("known.txt").split("\n").filter(Boolean);
+  assert.deepEqual(known.filter((w) => checker.isMasked(w.replace(/[^\p{L}]/gu, ""))), []);
+  assert.equal(maskTyping("fan", checker), "fan");
+  assert.equal(maskTyping("FAEN", checker), "★★★★");
+});
+
+test("every line of the Norwegian list, letters joined, is starred except fan", () => {
+  const { checker } = loadWordData(gen);
+  const lines = readFileSync(join(root, "data", "raw", "blocked-no.txt"), "utf8").split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
+  for (const l of lines) {
+    if (l === "fan") continue;
+    assert.equal(maskTyping(l.replace(/\s+/g, ""), checker), "★★★★", l);
   }
 });

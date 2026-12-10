@@ -579,12 +579,18 @@ async function drawnScreens(live: any): Promise<void> {
   delete out.me.activity;
   const ghost = { ...out, me: { ...out.me, activity: { ghostPoints: 0, streak: 0, comebackOn: true, comebackAvailable: true, comebackStreak: 3 } } };
   const oneHeart = { ...live, players: mine({ alive: true, lives: 1 }), me: { ...live.me, alive: true, lives: 1, isOn: false } };
+  // Part B: every bonus letter used at full hearts (saved), and a bonus heart arriving (2 to 3), "+1" in the box and on the seat.
+  const letters: string[] = live.me.bonusLetters ?? [];
+  const saved = { ...live, players: mine({ alive: true, lives: 3 }), me: { ...live.me, alive: true, lives: 3, isOn: false, bonusLeft: [], bonusSaved: true } };
+  const gained = { ...live, players: mine({ alive: true, lives: 3 }), me: { ...live.me, alive: true, lives: 3, isOn: false, bonusLeft: [...letters] } };
   const shots: [name: string, view: any, ui: object][] = [
     ["24-student-out", out, {}],
     ["34-student-knocked-out", ghost, { out: { lead: false } }],
     ["35-student-knocked-out-watch", out, { out: { lead: false } }],
     ["36-student-heart-break", oneHeart, { maxLives: 3, heartBreak: 450 }],
     ["37-student-comeback", oneHeart, { maxLives: 3, comeback: 1650 }],
+    ["43-student-bonus-saved", saved, { maxLives: 3 }],
+    ["44-student-bonus-heart", gained, { maxLives: 3, heartUp: 250, heartUpsList: [[live.me.id, 250]] }],
   ];
   const page = await newPage("/", LAPTOP);
   for (const theme of THEMES) {
@@ -592,12 +598,14 @@ async function drawnScreens(live: any): Promise<void> {
       await page.evaluate(async ({ view, theme, ui }: { view: any; theme: string; ui: object }) => {
         const url = "/app/render-player.js"; // the browser's own copy (a variable, so tsc doesn't look for it)
         const { renderPlayer } = await import(url);
+        const { heartUpsList, ...rest } = ui as { heartUpsList?: [string, number][] };
+        const moments = heartUpsList ? { ...rest, heartUps: new Map(heartUpsList) } : rest;
         document.getElementById("join")!.hidden = true;
         const game = document.getElementById("game")!;
         game.hidden = false;
         document.documentElement.dataset.theme = theme;
         for (let i = 0, ringAspect = 1; i < 2; i++) {
-          game.innerHTML = renderPlayer({ ...view, theme }, { status: "open", countdownMs: null, ringAspect, ...ui });
+          game.innerHTML = renderPlayer({ ...view, theme }, { status: "open", countdownMs: null, ringAspect, ...moments });
           const r = game.querySelector(".arena .circle")?.getBoundingClientRect(); // as the page does: again with the oval's real shape
           if (r && r.height > 0) ringAspect = r.width / r.height;
         }

@@ -1143,6 +1143,8 @@ body.bar-shown .p-examples { opacity: 0; }
 .fly-word { display: none; }
 /* The cracking heart: only with motion allowed (without, the heart is simply gone). */
 .crack { display: none; }
+/* A bonus heart's "+1" (part B): only with motion allowed (without, the new heart simply shows). */
+.gain { display: none; }
 /* The win burst: only with motion allowed (without, the winner simply shows). */
 .win-burst { display: none; }
 .p-podium { position: relative; }
@@ -1260,6 +1262,16 @@ main:not(.p-lobby) .circle .seat:not(.small) > .spark { font-size: 1.5em; }
   @keyframes crack-r {
     0%, 25% { transform: none; opacity: 1; }
     100% { transform: translate(0.35em, 1.6em) rotate(35deg); opacity: 0; }
+  }
+
+  /* A bonus heart (HEART_UP_MS, 800 ms, part B): "+1" pops up next to the hearts, rises and fades. */
+  .gain {
+    display: inline-block; margin-left: 0.15em; font-family: var(--font-display); font-weight: 800; font-size: 0.7em;
+    letter-spacing: 0; vertical-align: 0.25em; color: var(--lives); animation: gain-rise 800ms ease-out both;
+  }
+  @keyframes gain-rise {
+    0% { opacity: 0; transform: translateY(0.4em) scale(0.4); } 25% { opacity: 1; transform: scale(1.25); }
+    40% { transform: none; } 75% { opacity: 1; transform: translateY(-0.4em); } 100% { opacity: 0; transform: translateY(-0.8em); }
   }
 
   /* The win (WIN_MS, 1.5 s): the winner's emoji pops up, the name drops in tile by tile (each
@@ -1600,6 +1612,12 @@ main:not(.p-lobby) .finale .seat:not(.small) { --av: 1.5em; }
   position: absolute; z-index: 5; left: calc(12px + var(--at, 0) * 32px); top: -24px; width: 26px; text-align: center; opacity: 0;
   font-family: var(--font-display); font-weight: 800; font-size: 20px; color: var(--lives); white-space: nowrap;
 }
+/* A bonus heart in the box (part B): the newest heart pops in and "+1" rises from it, only with motion. */
+.box-hearts .gaining { display: inline-flex; }
+.box-hearts .plus-one {
+  position: absolute; z-index: 5; left: calc(12px + var(--at, 0) * 32px); top: -24px; width: 26px; text-align: center; opacity: 0;
+  font-family: var(--font-display); font-weight: 800; font-size: 20px; color: var(--lives); white-space: nowrap;
+}
 @media (prefers-reduced-motion: reduce) {
   .box-hearts .breaking .whole, .box-hearts .breaking .l, .box-hearts .breaking .r { display: none; }
 }
@@ -1616,6 +1634,16 @@ main:not(.p-lobby) .finale .seat:not(.small) { --av: 1.5em; }
   .wordbox > .box-hurt { animation-name: box-hurt; animation-timing-function: ease-out; }
   .wordbox > .box-hurt ~ .box-hearts > .hrt { animation-name: heart-jolt; }
   .box-hearts .minus-one { animation-name: minus-rise; animation-timing-function: ease-out; }
+  .box-hearts .gaining > .hrt, .box-hearts .plus-one {
+    animation-duration: 800ms; animation-delay: var(--t, 0ms); animation-fill-mode: both; animation-iteration-count: 1; animation-timing-function: ease-out;
+  }
+  .box-hearts .gaining > .hrt { animation-name: heart-pop-in; transform-origin: 50% 60%; }
+  .box-hearts .plus-one { animation-name: plus-rise; }
+  @keyframes heart-pop-in { 0% { transform: scale(0.4); opacity: 0.4; } 35% { transform: scale(1.3); opacity: 1; } 55%, 100% { transform: none; } }
+  @keyframes plus-rise {
+    0%, 15% { opacity: 0; transform: translateY(10px); } 30% { opacity: 1; transform: none; }
+    75% { opacity: 1; transform: translateY(-8px); } 100% { opacity: 0; transform: translateY(-16px); }
+  }
   @keyframes heart-empty-in { 0%, 55% { opacity: 0; } 75%, 100% { opacity: 1; } }
   @keyframes heart-swell {
     0% { transform: scale(1); opacity: 1; } 18% { transform: scale(1.35) rotate(-6deg); } 26% { transform: scale(1.3) rotate(5deg); }
