@@ -8,6 +8,17 @@ import { avatarImg } from "./avatars.js";
 import { seatPosition, seatedPlayers, screenAngle, ONE_RING_MAX } from "./circle-geometry.js";
 import { tiles, matchedTiles, matchedText, promptLabel, shortestFirst } from "./tiles.js";
 
+/** Sudden death's announcement (approved words). */
+export const SUDDEN_TITLE = "SUDDEN DEATH";
+export const SUDDEN_SUB = "One heart each. Short fuses.";
+
+/**
+ * Sudden death's announcement as one line, for where the circle has no room under the bomb (two
+ * rings): on the projector's bottom line, on a laptop in the status area.
+ * @param {string} tag @param {string} cls
+ */
+export const suddenLine = (tag, cls) => `<${tag} class="${cls}" role="status"><span class="sd-word">${SUDDEN_TITLE}</span> ${SUDDEN_SUB}</${tag}>`;
+
 /**
  * @typedef {{
  *   compact: boolean,                              // the smaller student-screen circle
@@ -24,6 +35,7 @@ import { tiles, matchedTiles, matchedText, promptLabel, shortestFirst } from "./
  *   examplesPrompt?: PromptInfo | null,            // the prompt the examples answer (the label names it), or null
  *   pastWords?: "text" | "tiles",                  // each seat's last word as plain text or as tiles (the default)
  *   start?: { ready: boolean },                    // the projector's lobby: the bomb is the Start button (disabled until ready)
+ *   suddenAnnounce?: number | null,                // motion.suddenAnnounce(): ms since sudden death started, while its announcement shows
  * }} CircleOptions
  */
 /** @typedef {ReturnType<import("./motion.js").createMotion>} Motion */
@@ -35,13 +47,13 @@ import { tiles, matchedTiles, matchedText, promptLabel, shortestFirst } from "./
 /**
  * The moments for the circle, from a page's UI options (the projector's or the laptop's). The
  * examples are only the ones the page says to show now (motion.examplesShown): left out, none.
- * @param {{ word?: WordMoment, refused?: RefusedMoment, hearts?: Map<string, number>, heartUps?: Map<string, number>, sparks?: Map<string, Spark>, examples?: string[] | null, examplesPrompt?: PromptInfo | null }} ui
- * @returns {Pick<CircleOptions, "word" | "refused" | "hearts" | "heartUps" | "sparks" | "examples" | "examplesPrompt">}
+ * @param {{ word?: WordMoment, refused?: RefusedMoment, hearts?: Map<string, number>, heartUps?: Map<string, number>, sparks?: Map<string, Spark>, examples?: string[] | null, examplesPrompt?: PromptInfo | null, suddenAnnounce?: number | null }} ui
+ * @returns {Pick<CircleOptions, "word" | "refused" | "hearts" | "heartUps" | "sparks" | "examples" | "examplesPrompt" | "suddenAnnounce">}
  */
 export function circleMoments(ui) {
   return {
     word: ui.word ?? null, refused: ui.refused ?? null, hearts: ui.hearts, heartUps: ui.heartUps, sparks: ui.sparks,
-    examples: ui.examples ?? null, examplesPrompt: ui.examplesPrompt ?? null,
+    examples: ui.examples ?? null, examplesPrompt: ui.examplesPrompt ?? null, suddenAnnounce: ui.suddenAnnounce ?? null,
   };
 }
 
@@ -189,8 +201,10 @@ export function renderCircle(view, opts) {
   // ring sits there and the projector keeps them on its bottom line). Live typing always wins the
   // spotlight back: the examples show only until the next player starts typing.
   const typing = typeof view?.typing === "string" && view.typing.length > 0;
-  const examples = oneRing && !typing && Array.isArray(opts.examples) ? opts.examples.filter((w) => typeof w === "string" && w !== "") : [];
-  const spot = examples.length ? null : spotlightText(view, n);
+  // Sudden death's announcement takes the place first, for its 3 s (one ring only, like the examples).
+  const announce = oneRing ? msOf(opts.suddenAnnounce) : null;
+  const examples = announce === null && oneRing && !typing && Array.isArray(opts.examples) ? opts.examples.filter((w) => typeof w === "string" && w !== "") : [];
+  const spot = examples.length || announce !== null ? null : spotlightText(view, n);
 
   // The refused shake: the spotlight, else the typing under the seat, else the name plate.
   const refusedMs = opts.refused && typeof opts.refused.pid === "string" ? msOf(opts.refused.elapsedMs) : null;
@@ -243,7 +257,9 @@ export function renderCircle(view, opts) {
   const spotlight = spot === null
     ? ""
     : `<div class="spotlight${spotShakes ? ` refused" style="${late(refusedMs ?? 0)}` : ""}">${tiles(spot)}<span class="caret"></span></div>`;
-  const below = examples.length ? spotExamples(examples, opts.examplesPrompt) : spotlight;
+  const below = announce !== null
+    ? `<div class="sd-announce" style="${late(announce)}" role="status">${tiles(SUDDEN_TITLE)}<p>${SUDDEN_SUB}</p></div>`
+    : examples.length ? spotExamples(examples, opts.examplesPrompt) : spotlight;
 
   // The flying word, on top of everything (the next turn draws as normal underneath), in
   // percentages of the ring box: from the spotlight's place to the seat's word.

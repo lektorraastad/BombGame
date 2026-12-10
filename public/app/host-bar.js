@@ -5,7 +5,7 @@ import { esc } from "./escape.js";
 
 /** The bar hides this long after the mouse stops. */
 export const HIDE_MS = 2000;
-/** "Really end?" disarms again after this long. */
+/** "Really end?" (and "Sudden death now?") disarms again after this long. */
 export const END_CONFIRM_MS = 3000;
 
 /** @typedef {{ mode: string, preset: string, band: string, startLives: number, timerStyle: string, fuseMin: number, fuseMax: number, turnTime: number, roundTime: number }} LobbySetup */
@@ -15,10 +15,12 @@ const BAND_WORDS = { easy: "Mostly easy letters", normal: "Mixed letters", hard:
 
 /**
  * Whether the bar is on screen: for a moment after the mouse moves, and always while the mouse is
- * over it, a button has focus or the game is paused.
- * @param {{ now: number, movedAt: number, hovered: boolean, focused: boolean, paused: boolean }} s
+ * over it, a button has focus or the game is paused. It steps aside while sudden death's announcement
+ * shows (3 s), which with two rings sits on the bottom line under the bar.
+ * @param {{ now: number, movedAt: number, hovered: boolean, focused: boolean, paused: boolean, announcing?: boolean }} s
  */
 export function barShown(s) {
+  if (s.announcing === true) return false;
   return s.hovered || s.focused || s.paused || s.now - s.movedAt < HIDE_MS;
 }
 
@@ -44,9 +46,21 @@ const cmdButton = (cmd, label, cls = "") =>
   `<button type="button"${cls ? ` class="${cls}"` : ""} data-cmd="${esc(cmd)}">${esc(label)}</button>`;
 
 /**
+ * The Sudden death button for the game bar and the control panel, from the host view's
+ * suddenDeathButton: "Sudden death" (armed: "Sudden death now?"), a disabled "Sudden death on Resume"
+ * while it waits, or "" when it isn't offered (Everyone at once, or it has started).
+ * @param {any} view @param {boolean} armed
+ */
+export function suddenDeathButton(view, armed) {
+  if (view?.suddenDeathButton === "waiting") return `<button type="button" class="sudden waiting" disabled>Sudden death on Resume</button>`;
+  if (view?.suddenDeathButton !== "ready") return "";
+  return armed ? cmdButton("suddenDeath", "Sudden death now?", "armed") : cmdButton("suddenDeath", "Sudden death", "sudden");
+}
+
+/**
  * The bar, or "" in the lobby.
  * @param {any} view the projector or control view
- * @param {{ endArmed: boolean, soundText: string }} ui
+ * @param {{ endArmed: boolean, sdArmed?: boolean, soundText: string }} ui
  * @returns {string}
  */
 export function renderHostBar(view, ui) {
@@ -61,6 +75,8 @@ export function renderHostBar(view, ui) {
   } else {
     buttons.push(view.paused ? cmdButton("resume", "▶ Resume") : cmdButton("pause", "❚❚ Pause"));
     buttons.push(cmdButton("skip", "Skip letters"));
+    const sd = suddenDeathButton(view, ui.sdArmed === true);
+    if (sd) buttons.push(sd);
     buttons.push(ui.endArmed ? cmdButton("end", "Really end?", "armed") : cmdButton("end", "End game"));
   }
   buttons.push(`<button type="button" data-more>⚙ More settings</button>`);

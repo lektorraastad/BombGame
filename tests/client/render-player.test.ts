@@ -901,3 +901,36 @@ test("bonusTiles: a saved heart waiting for the next turn word says so", () => {
   assert.ok(!html.includes("after you lose one"));
   assert.equal(html.split('class="lt got"').length - 1, 2);
 });
+
+// ---- sudden death ----
+
+test("sudden death: the tag sits in the laptop's top bar while a game runs", () => {
+  const html = renderPlayer(waitingView({ suddenDeath: true }), ui());
+  assert.match(html, /<header class="top">.*<span class="sd-tag">SUDDEN DEATH<\/span>.*<\/header>/s);
+  assert.ok(!renderPlayer(waitingView(), ui()).includes("sd-tag"));
+  assert.ok(!renderPlayer(view({ phase: "lobby", suddenDeath: true, mode: null, prompt: null }), ui()).includes("sd-tag"));
+});
+
+test("sudden death: the bonus letters row is hidden", () => {
+  const me = { bonusLetters: ["a", "b"], bonusLeft: ["b"] };
+  assert.ok(renderPlayer(waitingView({}, me), ui()).includes('class="letters"'), "shown normally");
+  for (const v of [waitingView({ suddenDeath: true }, me), view({ players: withIds, suddenDeath: true }, { id: "p1", avatar: 5, ...me })]) {
+    assert.ok(!renderPlayer(v, ui()).includes('class="letters"'), "hidden in sudden death");
+  }
+});
+
+test("sudden death: the ghost's line says no comebacks, and there is no meter", () => {
+  const g = { ...ghostView(), suddenDeath: true };
+  g.me.activity = { ...g.me.activity, comebackAvailable: false };
+  const html = renderPlayer(g, ui());
+  assert.ok(html.includes('<p class="hint ghost-say">Sudden death: no comebacks. Keep answering for ghost points</p>'));
+  assert.ok(!html.includes("back-meter"));
+});
+
+test("sudden death with more than 20 students: the laptop's announcement is a line in the status area", () => {
+  const ps = Array.from({ length: 22 }, (_, i) => ({ id: "p" + i, nickname: "N" + i, avatar: i, lives: 1, alive: true, connected: true, spectator: false }));
+  const v = view({ players: ps, mode: { seats: ps.map((p) => p.id), current: "p2", lastWord: null }, suddenDeath: true }, { id: "p1", avatar: 1, isOn: false, lives: 1 });
+  const html = renderPlayer(v, ui({ suddenAnnounce: 100 }));
+  assert.ok(html.includes('<p class="sd-line" role="status"><span class="sd-word">SUDDEN DEATH</span> One heart each. Short fuses.</p>'));
+  assert.ok(!renderPlayer(v, ui({ suddenAnnounce: null })).includes("sd-line"));
+});

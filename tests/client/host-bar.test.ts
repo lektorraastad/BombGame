@@ -18,6 +18,12 @@ test("barShown: shown for 1999 ms after a move, hidden at 2000 ms, always while 
   assert.equal(barShown({ ...base, now: 99999, paused: true }), true);
 });
 
+test("barShown: the bar steps aside while sudden death's announcement shows, even hovered or paused", () => {
+  assert.equal(barShown({ ...base, announcing: true }), false);
+  assert.equal(barShown({ ...base, hovered: true, focused: true, paused: true, announcing: true }), false);
+  assert.equal(barShown({ ...base, announcing: false }), true);
+});
+
 test("setupLine", () => {
   assert.equal(setupLine(setup()), "Mostly easy letters · 3 lives · 15–40 s");
   assert.equal(setupLine(setup({ preset: "normal", band: "normal", startLives: 2, timerStyle: "visible", turnTime: 12 })), "Mixed letters · 2 lives · 12 s turns");
@@ -80,4 +86,30 @@ test("renderHostBar on the results", () => {
 test("renderHostBar is empty in the lobby and escapes the sound text", () => {
   assert.equal(renderHostBar(view("lobby"), ui), "");
   assert.doesNotMatch(renderHostBar(view("playing"), { ...ui, soundText: "<b>x</b>" }), /<b>/);
+});
+
+// ---- sudden death ----
+
+test("the Sudden death button sits between Skip letters and End game when ready", () => {
+  const html = renderHostBar(view("playing", { suddenDeathButton: "ready" }), ui);
+  assert.match(html, /<button type="button" class="sudden" data-cmd="suddenDeath">Sudden death<\/button>/);
+  const [skip, sd, end] = order(html, ["Skip letters", "Sudden death", "End game"]);
+  assert.ok(skip < sd && sd < end);
+});
+
+test("the armed Sudden death button asks Sudden death now? with class armed", () => {
+  const html = renderHostBar(view("playing", { suddenDeathButton: "ready" }), { ...ui, sdArmed: true });
+  assert.match(html, /<button type="button" class="armed" data-cmd="suddenDeath">Sudden death now\?<\/button>/);
+});
+
+test("pressed while paused: a disabled Sudden death on Resume that sends nothing", () => {
+  const html = renderHostBar(view("paused", { suddenDeathButton: "waiting" }), ui);
+  assert.match(html, /<button type="button" class="sudden waiting" disabled>Sudden death on Resume<\/button>/);
+  assert.ok(!html.includes('data-cmd="suddenDeath"'));
+});
+
+test("no Sudden death button when it isn't offered", () => {
+  for (const v of [view("playing", { suddenDeathButton: null }), view("playing"), view("results", { suddenDeathButton: "ready" })]) {
+    assert.ok(!renderHostBar(v, ui).includes("Sudden death"));
+  }
 });

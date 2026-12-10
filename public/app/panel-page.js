@@ -22,6 +22,9 @@ export function mountPanel(root, opts) {
   /** @type {any} */ let kickTimer = null;
   // End game: the first click arms it ("Really end?"), a second click within END_CONFIRM_MS ends.
   let endArmed = false;
+  // Sudden death: the same two clicks ("Sudden death now?"), because it can't be undone.
+  let sdArmed = false;
+  /** @type {any} */ let sdTimer = null;
   /** @type {any} */ let endTimer = null;
   /** @type {string | null} */ let renaming = null;
   let message = "";
@@ -46,7 +49,7 @@ export function mountPanel(root, opts) {
     const fold = /** @type {HTMLDetailsElement | null} */ (root.querySelector("details.more"));
     if (fold) moreOpen = fold.open;
     const keepBox = act && root.contains(act) && act.matches("[data-copy-fallback]");
-    root.innerHTML = renderControl(view, { overlay: opts.overlay, confirmKick, renaming, message, moreOpen, copied, copyFallback, endArmed });
+    root.innerHTML = renderControl(view, { overlay: opts.overlay, confirmKick, renaming, message, moreOpen, copied, copyFallback, endArmed, sdArmed });
     if (keepBox) selectFallback();
     if (keepBtn) {
       const again = /** @type {HTMLElement | null} */ (keepBtn.map((sel) => root.querySelector(sel)).find(Boolean) ?? null);
@@ -133,6 +136,24 @@ export function mountPanel(root, opts) {
     draw();
   }
 
+  /** Sudden death: arm on the first click, start on the second. Disarms after END_CONFIRM_MS. */
+  function suddenClick() {
+    if (sdTimer !== null) clearTimeout(sdTimer);
+    sdTimer = null;
+    if (sdArmed) {
+      sdArmed = false;
+      send({ t: "cmd", cmd: "suddenDeath" });
+    } else {
+      sdArmed = true;
+      sdTimer = setTimeout(() => {
+        sdTimer = null;
+        sdArmed = false;
+        draw();
+      }, END_CONFIRM_MS);
+    }
+    draw();
+  }
+
   function saveRename() {
     const box = /** @type {HTMLInputElement | null} */ (root.querySelector("input.rename"));
     if (box && renaming) {
@@ -148,6 +169,7 @@ export function mountPanel(root, opts) {
     if (!el || !root.contains(el)) return;
     const cmd = el.dataset.cmd;
     if (cmd === "end") return endClick();
+    if (cmd === "suddenDeath") return suddenClick();
     if (cmd) return send({ t: "cmd", cmd });
     if (el.hasAttribute("data-copy-words")) return copyWords();
     const preset = el.dataset.preset;
@@ -229,6 +251,12 @@ export function mountPanel(root, opts) {
         endArmed = false;
         if (endTimer !== null) clearTimeout(endTimer);
         endTimer = null;
+      }
+      // Sudden death is only armed while the button is offered (not once paused into "waiting", started or ended).
+      if (sdArmed && v.suddenDeathButton !== "ready") {
+        sdArmed = false;
+        if (sdTimer !== null) clearTimeout(sdTimer);
+        sdTimer = null;
       }
       // The control page follows the theme too. On the projector the overlay's view is the same room.
       document.documentElement.dataset.theme = themeOf(v);

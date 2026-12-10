@@ -358,3 +358,16 @@ test("the lobby says Practice room: not counted in a practice room, in the contr
   // Only the lobby.
   assert.ok(!renderControl({ ...view({}, "playing"), practice: true }, ui()).includes(label));
 });
+
+// ---- sudden death ----
+
+test("the control panel's Sudden death button: ready, armed, waiting, gone", () => {
+  const playing = { ...view({}, "playing"), suddenDeathButton: "ready" };
+  const ready = renderControl(playing, ui());
+  assert.match(ready, /<button type="button" class="sudden" data-cmd="suddenDeath">Sudden death<\/button>/);
+  assert.ok(ready.indexOf("Skip letters") < ready.indexOf("Sudden death") && ready.indexOf("Sudden death") < ready.indexOf("End game"));
+  assert.match(renderControl(playing, ui({ sdArmed: true })), /<button type="button" class="armed" data-cmd="suddenDeath">Sudden death now\?<\/button>/);
+  const paused = renderControl({ ...view({}, "paused"), suddenDeathButton: "waiting" }, ui());
+  assert.match(paused, /<button type="button" class="sudden waiting" disabled>Sudden death on Resume<\/button>/);
+  assert.ok(!renderControl({ ...view({}, "playing"), suddenDeathButton: null }, ui()).includes("Sudden death"));
+});
