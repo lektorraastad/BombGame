@@ -199,6 +199,9 @@ export function makeTurnMode(o: { id: string; name: string; description: string;
       if (endIfDone(ctx)) return;
       passTo(ctx, pid, order);
     },
+    onSuddenDeath(ctx) {
+      ctx.newPrompt();
+    },
     onSkip(ctx) {
       ctx.newPrompt();
       armFresh(ctx);
