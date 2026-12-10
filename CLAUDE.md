@@ -22,6 +22,7 @@ Roy is a teacher, not a developer. Explain things in plain language, keep messag
   - Batch 12, part 1, `2026-12-04-random-order-offline-skip-design.md`: the Random mode (a shuffled order each lap), the "You're next!" setting (the next student's own laptop only) and the offline skip (5 s, then a heart).
   - Batch 12, part 2, pull request 1, the counting (collecting only), `2026-12-08-counting-collecting-design.md`: anonymous counts per letter group, refused and unknown accepted words, game lengths, the Practice room tick box and a plain `/stats/` page.
   - Part B, the small fixes, `2026-12-09-small-fixes-design.md`: a remembered computer is never locked out, a join link wins over an old room, more live typing starred, more rude answers blocked, the saved bonus heart with the "+1 heart" moment, and a reconnect that doesn't keep a room open.
+  - Part C, Sudden death, `2026-12-10-sudden-death-design.md`: a button on the game bar and in the control window that ends a long game: one heart each, short hidden fuses (4 to 8 s), very easy letters, no bonus hearts, no comebacks, the "SUDDEN DEATH" announcement and tag. Mockups in `2026-12-10-sudden-death-mockups/`.
   - The bot page, `2026-12-02-bot-page-design.md`.
   - `docs/design-principles.md` holds the **visual design principles and the chosen "Workshop" theme**. Read it before any visual work.
   - `docs/superpowers/plans/` also has the early plans: connection test, engine, word lists and playable game.
@@ -86,7 +87,7 @@ Roy is a teacher, not a developer. Explain things in plain language, keep messag
 Batch 12 part 2, the counting, is built in pieces; the collecting (pull request 1) is live. Part B, the small fixes, is live too. Roy plans new work with Claude in his claude.ai Project ("Bomb game"), whose doc `future-ideas.md` holds the ideas, and hands each one over when he wants it built. Build only what Roy asks for, with the usual short design, his approval, a plan and review.
 
 In this order:
-1. **The Final round button (part C).** The Final round stops bonus hearts: switch off `bonusHeartPays()` in `src/engine/room.ts` there, so a saved bonus heart doesn't pay either.
+1. **Sudden death (part C)** is built on a branch (`docs/superpowers/plans/2026-12-10-sudden-death.md`). It waits for Roy to try it on its deploy preview before it is merged.
 2. **The stats page proper (pull request 2):** misspelling and missing-word lists, level suggestions, Copy buttons. It gets its own design once there are real counts.
 3. **Teachers create and share rooms:** one shared host link for other teachers, a Copy link button next to the room code, mode and setup on the Create screen, a "For teachers" page and a demo with computer players.
 
