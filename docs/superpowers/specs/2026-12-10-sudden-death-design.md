@@ -1,6 +1,6 @@
 # Sudden death (part C): design
 
-10 December 2026. Draft for Roy's approval.
+10 December 2026. Approved by Roy on 10 December 2026.
 
 Part C of the handover of 8 December, "The Final round button", renamed **Sudden death** by Roy on 10 December 2026: the bomb can still go round the class many times, so "round" was the wrong word. The mockups are in `2026-12-10-sudden-death-mockups/`. They were drawn from the real screens of a made-up game, with the new parts added on top.
 
@@ -178,10 +178,10 @@ From the code (and the handover's notes):
 
 The exact names of fields, functions and tests, the CSS, and how the laptop's text box shows two hearts breaking at once (both together if it is simple, otherwise the nearest one breaks and the other simply empties).
 
-## For Roy to decide
+## Roy's choices (10 December 2026)
 
-1. ~~The announcement~~: **A**, under the bomb (Roy chose it on 10 December).
-2. **The words:**
+1. **The announcement: A**, under the bomb.
+2. **The words, approved:**
    - "SUDDEN DEATH" with "One heart each. Short fuses." under it;
    - the button's second click, "Sudden death now?";
    - while paused, "Sudden death on Resume";
