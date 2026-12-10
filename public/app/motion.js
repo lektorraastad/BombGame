@@ -3,7 +3,7 @@
 // draw says how long ago the arrow started swinging, the bomb exploded or a player joined, and the
 // bomb file turns that into a negative animation-delay. Pure: the clock is passed in.
 import { arrowAngle } from "./circle-geometry.js";
-import { ARROW_SWING_MS, EXPLOSION_MS, TENSION_FULL_MS } from "./bomb.js";
+import { ARROW_SWING_MS, EXPLOSION_MS, TENSION_FULL_MS, tensionProgress } from "./bomb.js";
 import { FINALE } from "./finale.js";
 
 /** How long a newly joined player's pop lasts. */
@@ -28,6 +28,8 @@ export const EXAMPLES_MS = 4000;
 export const SPARK_MS = 700;
 /** A seat sparks at most once in this long: extra answers inside it are skipped. */
 export const SPARK_GAP_MS = 1000;
+/** How long the "SUDDEN DEATH" announcement shows under the bomb. */
+export const SUDDEN_ANNOUNCE_MS = 3000;
 /** How long a hidden-fuse turn lasts before the flame is at its biggest (bomb.js draws it). */
 export { TENSION_FULL_MS };
 
@@ -92,6 +94,10 @@ export function createMotion(now) {
   let turnBase = null;
   let turnSeenAt = 0;
   let turnRunning = false;
+  /** Whether the latest view is in sudden death (the flame and the tick start grown). */
+  let sudden = false;
+  /** When sudden death's announcement started, or -Infinity. */
+  let suddenAt = -Infinity;
   /** Whether the latest view had example words. */
   let hasExamples = false;
   /** Each seat's last spark: when it started, and whether it was a ghost's. Kept through the gap. @type {Map<string, { at: number, ghost: boolean }>} */
@@ -107,8 +113,9 @@ export function createMotion(now) {
   const turnAge = () => (turnBase === null ? null : turnBase + (turnRunning ? Math.max(0, now() - turnSeenAt) : 0));
   const tension = () => {
     const age = turnAge();
-    return age === null ? 0 : Math.min(1, Math.max(0, age / TENSION_FULL_MS));
+    return age === null ? 0 : tensionProgress(age, sudden);
   };
+  const announcing = () => now() - suddenAt < SUDDEN_ANNOUNCE_MS;
 
   return {
     /** Feed every view from the server, in order. @param {any} v */
@@ -163,6 +170,8 @@ export function createMotion(now) {
         turnBase = null;
       }
 
+      sudden = v?.suddenDeath === true;
+
       // The moments: never started from the first view after a load or refresh.
       const moments = first ? [] : momentsOf(v);
       const t = now();
@@ -206,6 +215,8 @@ export function createMotion(now) {
           // One spark per answer, but a seat sparks at most once per SPARK_GAP_MS. The moment never carries the word.
           const last = sparkAt.get(m.pid);
           if (!last || t - last.at >= SPARK_GAP_MS) sparkAt.set(m.pid, { at: t, ghost: m.kind === "ghost" });
+        } else if (m.kind === "sudden-death") {
+          suddenAt = t;
         } else if (m.kind === "win") {
           winPids = pidList(m.pids);
           winAt = holding() ? holdUntil : t;
@@ -232,9 +243,15 @@ export function createMotion(now) {
         explosion: exploding() ? { elapsedMs: t - explodedAt } : null,
         tension: (() => {
           const age = turnAge();
-          return age === null ? null : { elapsedMs: age, running: turnRunning };
+          return age === null ? null : { elapsedMs: age, running: turnRunning, ...(sudden ? { sudden: true } : {}) };
         })(),
       };
+    },
+
+    /** Sudden death's announcement under the bomb: ms since it started, for SUDDEN_ANNOUNCE_MS; null otherwise. */
+    suddenAnnounce() {
+      const e = now() - suddenAt;
+      return e >= 0 && e < SUDDEN_ANNOUNCE_MS ? e : null;
     },
 
     /** The correct Classic word flying to its seat, for WORD_MS; null otherwise. */
@@ -335,7 +352,7 @@ export function createMotion(now) {
       return showingExamples();
     },
 
-    /** How far the hidden fuse's turn has gone, from 0 to 1 at TENSION_FULL_MS; 0 without one (for the sound). */
+    /** How far the hidden fuse's turn has gone, from 0 to 1 (bomb.js tensionProgress); 0 without one (for the sound). */
     tension,
 
     /** How long ago this player joined, while their pop runs; null otherwise. @param {string} pid */
@@ -371,7 +388,7 @@ export function createMotion(now) {
         else heartUpAt.delete(pid);
       }
       const ownBreaking = now() - ownHeartAt < HEART_BOX_MS || now() - ownHeartUpAt < HEART_UP_MS;
-      return popping || cracking || ownBreaking || swinging() || exploding() || holding() || showingWord() || showingRefused()
+      return popping || cracking || ownBreaking || announcing() || swinging() || exploding() || holding() || showingWord() || showingRefused()
         || (hasExamples && showingExamples());
     },
   };

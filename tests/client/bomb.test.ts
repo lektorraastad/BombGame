@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { renderBomb, BOMB_CSS, ARROW_SWING_MS, EXPLOSION_MS } from "../../public/app/bomb.js";
+import { renderBomb, BOMB_CSS, ARROW_SWING_MS, EXPLOSION_MS, tensionProgress, SUDDEN_TENSION_START, SUDDEN_TENSION_FULL_MS, TENSION_FULL_MS } from "../../public/app/bomb.js";
 
 type BombState = Parameters<typeof renderBomb>[0];
 const still = (over: Partial<BombState> = {}): BombState =>
@@ -157,4 +157,32 @@ test("tension grows the flame in one CSS animation from the turn's age, up to 1.
     const plain = renderBomb(still({ tension: t }), "");
     assert.ok(!plain.includes("data-tension-ms") && !plain.includes("bomb-grow"));
   }
+});
+
+// ---- sudden death ----
+
+test("tensionProgress: 0 to 1 over 25 s, and in sudden death 0.6 to 1 over 8 s", () => {
+  assert.equal(SUDDEN_TENSION_START, 0.6);
+  assert.equal(SUDDEN_TENSION_FULL_MS, 8000);
+  assert.equal(tensionProgress(0, false), 0);
+  assert.equal(tensionProgress(TENSION_FULL_MS / 2, false), 0.5);
+  assert.equal(tensionProgress(99_000, false), 1);
+  assert.equal(tensionProgress(0, true), 0.6);
+  assert.ok(Math.abs(tensionProgress(4000, true) - 0.8) < 1e-9);
+  assert.equal(tensionProgress(8000, true), 1);
+  assert.equal(tensionProgress(30_000, true), 1);
+});
+
+test("sudden death: the flame is drawn already grown, and grows to full in 8 s", () => {
+  const html = renderBomb(still({ tension: { elapsedMs: 0, running: true, sudden: true } }), "");
+  const grow = html.match(/<g class="bomb-grow sudden" style="([^"]*)">/);
+  assert.ok(grow, "a sudden growing group");
+  assert.match(grow[1], /transform:scale\(1\.162\)/);
+  assert.match(grow[1], /animation-delay:-0ms/);
+  // The flicker is already quick: 0.9 - 0.45 * 0.6 = 0.63, in steps of 0.05.
+  assert.match(html, /class="bomb-flame" style="[^"]*animation-duration:0\.65s/);
+  // The CSS: its own animation over 8 s from the grown size, only with motion allowed.
+  const noPref = BOMB_CSS.slice(BOMB_CSS.indexOf("@media (prefers-reduced-motion: no-preference)"));
+  assert.match(noPref, /\.bomb-grow\.sudden \{[^}]*animation: bomb-grow-sudden 8000ms ease-in forwards/);
+  assert.match(noPref, /@keyframes bomb-grow-sudden \{ from \{ transform: scale\(1\.162\); \} to \{ transform: scale\(1\.45\); \} \}/);
 });

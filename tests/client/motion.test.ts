@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   createMotion, POP_MS, WORD_MS, REFUSED_MS, HEART_MS, WIN_MS, RESULTS_HOLD_MS, EXAMPLES_MS, TENSION_FULL_MS,
-  SPARK_MS, SPARK_GAP_MS, HEART_BOX_MS, HEART_UP_MS,
+  SPARK_MS, SPARK_GAP_MS, HEART_BOX_MS, HEART_UP_MS, SUDDEN_ANNOUNCE_MS,
 } from "../../public/app/motion.js";
 import { seatPosition, seatedPlayers, arrowAngle, screenAngle } from "../../public/app/circle-geometry.js";
 import { ARROW_SWING_MS, EXPLOSION_MS } from "../../public/app/bomb.js";
@@ -687,4 +687,41 @@ test("part B: a heart-up moment pops a seat's heart for HEART_UP_MS, and the lap
   assert.equal(m.heartUps().size, 0);
   assert.equal(m.ownHeartUp(), null);
   assert.equal(m.busy(), false);
+});
+
+// ---- sudden death ----
+
+test("a sudden-death moment starts the announcement for SUDDEN_ANNOUNCE_MS", () => {
+  assert.equal(SUDDEN_ANNOUNCE_MS, 3000);
+  const { clock, m } = tracker();
+  m.view(classicView("a"));
+  assert.equal(m.suddenAnnounce(), null);
+  m.view(classicView("a", { suddenDeath: true, moments: [{ kind: "sudden-death" }] }));
+  assert.equal(m.suddenAnnounce(), 0);
+  assert.equal(m.busy(), true, "the page keeps redrawing while it shows");
+  clock.t += 2999;
+  assert.equal(m.suddenAnnounce(), 2999);
+  clock.t += 1;
+  assert.equal(m.suddenAnnounce(), null);
+  m.view(classicView("a", { suddenDeath: true }));
+  assert.equal(m.suddenAnnounce(), null, "not replayed by a later view");
+});
+
+test("the first view after a load never starts the announcement", () => {
+  const { m } = tracker();
+  m.view(classicView("a", { suddenDeath: true, moments: [{ kind: "sudden-death" }] }));
+  assert.equal(m.suddenAnnounce(), null);
+});
+
+test("tension in sudden death starts at 0.6 and reaches 1 at 8 s; the bomb is told", () => {
+  const { clock, m } = tracker();
+  m.view(classicView("a", { suddenDeath: true, turnElapsedMs: 0 }));
+  assert.equal(m.tension(), 0.6);
+  assert.deepEqual(m.bombState(null, true).tension, { elapsedMs: 0, running: true, sudden: true });
+  clock.t += 4000;
+  assert.ok(Math.abs(m.tension() - 0.8) < 1e-9);
+  clock.t += 4000;
+  assert.equal(m.tension(), 1);
+  clock.t += 10_000;
+  assert.equal(m.tension(), 1);
 });
