@@ -36,7 +36,9 @@ export type ClientMsg =
   | { t: "stats"; passcode: string }
   | { t: "stats"; hostKey: string }
   /** Resetting the counts always needs the typed passcode, never a host key. */
-  | { t: "statsReset"; passcode: string };
+  | { t: "statsReset"; passcode: string }
+  /** A colleague's shared host link: its secret is swapped for a teacher key. */
+  | { t: "link"; secret: string };
 
 export type Role = "player" | "host" | "control";
 
@@ -46,7 +48,8 @@ export type ServerMsg =
   | { t: "result"; ok: boolean; reason?: string; kind?: string }
   | { t: "error"; reason: string }
   | { t: "kicked" }
-  | { t: "stats"; view: StatsView };
+  | { t: "stats"; view: StatsView }
+  | { t: "linked"; hostKey: string };
 
 const NICKNAME_MAX = 40;
 const WORD_MAX = 60;
@@ -54,6 +57,7 @@ const TEXT_MAX = 60;
 const TOKEN_MAX = 100;
 const PASSCODE_MAX = 200;
 const HOST_KEY_MAX = 200;
+const LINK_SECRET_MAX = 200;
 const PID_MAX = 40;
 
 type Obj = Record<string, unknown>;
@@ -135,6 +139,8 @@ function check(m: Obj): ClientMsg | null {
     case "statsReset":
       if (m.hostKey !== undefined) return null;
       return str(m.passcode, PASSCODE_MAX) ? { t: "statsReset", passcode: m.passcode } : null;
+    case "link":
+      return str(m.secret, LINK_SECRET_MAX, 1) ? { t: "link", secret: m.secret } : null;
     case "cmd":
       return checkCmd(m);
     default:

@@ -8,14 +8,18 @@ import { makeDeps, makeTestChecker, fixturePrompts, fixtureBlocked } from "../en
 
 const PASS = "secret";
 
-function makeHub(...args: [passcode?: string | undefined]) {
+const LINK = "teacher-link-secret-1234";
+
+function makeHub(...args: [passcode?: string | undefined, linkSecret?: string | undefined]) {
   const passcode = args.length > 0 ? args[0] : PASS;
+  const linkSecret = args[1];
   const { deps, clock } = makeDeps(3);
   const events: string[] = [];
   const hub = new Hub({
     deps,
     words: { checker: makeTestChecker(), bank: createPromptBank(fixturePrompts), blockedNames: fixtureBlocked, rarity: () => 1 },
     passcode,
+    linkSecret,
     log: (e) => events.push(e),
   });
   return { hub, clock, events };
@@ -1646,4 +1650,114 @@ test("sudden death: a student can't send it", async () => {
   assert.deepEqual(players[0].msgs.at(-1), { t: "result", ok: false, reason: "not-host" });
   const v = await poke(host);
   assert.equal(v.suddenDeath, false);
+});
+
+// ---- the host link ----
+
+async function linkKey(hub: Hub, secret = LINK): Promise<string> {
+  const c = connect(hub);
+  c.send({ t: "link", secret });
+  await tick();
+  return c.last("linked").hostKey as string;
+}
+
+test("link: the right secret gives a teacher key that creates, reconnects and controls", async () => {
+  const { hub } = makeHub(PASS, LINK);
+  const key = await linkKey(hub);
+  assert.ok(key.startsWith("t1."));
+  const host = connect(hub);
+  host.send({ t: "create", token: "h1", hostKey: key });
+  await tick();
+  const w = host.last("welcome");
+  assert.ok(w);
+  const again = connect(hub);
+  again.send({ t: "host", code: w.code, token: "h2", hostKey: key });
+  await tick();
+  assert.equal(again.last("welcome").role, "host");
+  const ctl = connect(hub);
+  ctl.send({ t: "control", code: w.code, token: "c1", hostKey: key });
+  await tick();
+  assert.equal(ctl.last("welcome").role, "control");
+});
+
+test("link: a teacher key never opens the stats page", async () => {
+  const { hub } = makeHub(PASS, LINK);
+  const key = await linkKey(hub);
+  const c = connect(hub);
+  for (let i = 0; i < 5; i++) {
+    c.send({ t: "stats", hostKey: key });
+    await tick();
+    assert.equal(c.last("error").reason, "passcode-needed");
+  }
+  c.send({ t: "stats", passcode: "nope" });
+  await tick();
+  assert.equal(c.last("error").reason, "wrong-passcode");
+});
+
+test("link: a wrong secret counts towards the limits, and a right one passes while they block", async () => {
+  const { hub } = makeHub(PASS, LINK);
+  const c = connect(hub);
+  for (let i = 0; i < 5; i++) {
+    c.send({ t: "link", secret: "wrong" });
+    await tick();
+    assert.equal(c.last("error").reason, "wrong-link");
+  }
+  c.send({ t: "link", secret: "wrong" });
+  await tick();
+  assert.equal(c.last("error").reason, "too-many-attempts");
+  c.send({ t: "link", secret: LINK });
+  await tick();
+  assert.ok(c.last("linked"));
+});
+
+test("link: off when the secret is missing or short", async () => {
+  for (const secret of [undefined, "x".repeat(15)]) {
+    const { hub } = makeHub(PASS, secret);
+    const c = connect(hub);
+    c.send({ t: "link", secret: "x".repeat(15) });
+    await tick();
+    assert.equal(c.last("error").reason, "no-host-link");
+  }
+});
+
+test("link: changing the link secret ends teacher keys only", async () => {
+  const { hub } = makeHub(PASS, LINK);
+  const key = await linkKey(hub);
+  const { hub: other } = makeHub(PASS, "another-link-secret-9999");
+  const c = connect(other);
+  c.send({ t: "create", token: "t", hostKey: key });
+  await tick();
+  assert.equal(c.last("error").reason, "bad-host-key");
+  const pk = makeHostKey(PASS, 3, Buffer.alloc(16, 1));
+  c.send({ t: "create", token: "t", hostKey: pk });
+  await tick();
+  assert.ok(c.last("welcome"));
+});
+
+test("link: works with no passcode set", async () => {
+  const { hub } = makeHub(undefined, LINK);
+  const key = await linkKey(hub);
+  const c = connect(hub);
+  c.send({ t: "create", token: "t", hostKey: key });
+  await tick();
+  assert.ok(c.last("welcome"));
+});
+
+test("link: the link message keeps no room open", async () => {
+  const { hub, clock } = makeHub(PASS, LINK);
+  const { host } = await hostRoom(hub);
+  await clock.advance(IDLE_MS - 1000);
+  host.send({ t: "link", secret: LINK });
+  await tick();
+  assert.ok(host.last("linked"));
+  await clock.advance(1000);
+  assert.equal(hub.roomCount(), 0);
+});
+
+test("validate: link needs a secret of 1 to 200 characters", async () => {
+  const { validate } = await import("../../src/server/protocol.ts");
+  assert.equal(validate(JSON.stringify({ t: "link" })), null);
+  assert.equal(validate(JSON.stringify({ t: "link", secret: "" })), null);
+  assert.equal(validate(JSON.stringify({ t: "link", secret: "x".repeat(201) })), null);
+  assert.deepEqual(validate(JSON.stringify({ t: "link", secret: "abc" })), { t: "link", secret: "abc" });
 });

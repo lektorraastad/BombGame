@@ -6,17 +6,18 @@ import type { CountingTarget } from "./counting/keeper.ts";
 export type Health = {
   status: number;
   body:
-    | { ok: true; words: Summary["counts"]; rooms: number; startedAt: number; counting: CountingTarget }
+    | { ok: true; words: Summary["counts"]; rooms: number; startedAt: number; counting: CountingTarget; hostLink: "on" | "off" }
     | { ok: false; error: "words-not-loaded"; kind: string };
 };
 
 /**
  * `words` is null when the word files failed to load; `kind` then says why (see wordsErrorKind).
  * `counting` says where this server's counts go: the live store, a test store, or nowhere.
+ * `hostLink` says whether the shared host link is switched on (never the secret).
  */
-export function health(words: Summary["counts"] | null, rooms: number, startedAt: number, kind = "unknown", counting: CountingTarget = "off"): Health {
+export function health(words: Summary["counts"] | null, rooms: number, startedAt: number, kind = "unknown", counting: CountingTarget = "off", hostLink: "on" | "off" = "off"): Health {
   if (!words) return { status: 500, body: { ok: false, error: "words-not-loaded", kind } };
-  return { status: 200, body: { ok: true, words, rooms, startedAt, counting } };
+  return { status: 200, body: { ok: true, words, rooms, startedAt, counting, hostLink } };
 }
 
 /**

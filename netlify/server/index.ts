@@ -41,6 +41,7 @@ const hub = words
       deps: { now: Date.now, setTimeout, clearTimeout, random: Math.random },
       words,
       passcode: process.env.HOST_PASSCODE,
+      linkSecret: process.env.HOST_LINK_SECRET,
       log,
       counting,
     })
@@ -66,7 +67,7 @@ export default async (req: Request) => {
   const { pathname } = new URL(req.url);
 
   if (pathname === "/api/health") {
-    const h = health(words?.summary.counts ?? null, hub?.roomCount() ?? 0, startedAt, wordsError, counting.target);
+    const h = health(words?.summary.counts ?? null, hub?.roomCount() ?? 0, startedAt, wordsError, counting.target, hub?.hostLinkOn() ? "on" : "off");
     return Response.json(h.body, { status: h.status, headers: { "cache-control": "no-store" } });
   }
 

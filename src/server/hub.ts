@@ -11,7 +11,7 @@ import { createRoom } from "../engine/registry.ts";
 import { controlView, hostView, playerView } from "../engine/views.ts";
 import { validate } from "./protocol.ts";
 import type { ClientMsg, Role, ServerMsg } from "./protocol.ts";
-import { AttemptLimiter, passcodeMatches, makeHostKey, hostKeyValid } from "./passcode.ts";
+import { AttemptLimiter, passcodeMatches, makeHostKey, hostKeyValid, linkSecretUsable, makeTeacherKey, teacherKeyValid } from "./passcode.ts";
 import type { CountEvent } from "../engine/counting.ts";
 import { GameTally, RoomWords, type Counts } from "./counting/counts.ts";
 import type { CountKeeper } from "./counting/keeper.ts";
@@ -220,6 +220,8 @@ export class Hub {
   private readonly deps: EngineDeps;
   private readonly words: { checker: WordChecker; bank: PromptBank; blockedNames: string[]; rarity: Rarity };
   private readonly passcode: string | undefined;
+  /** The shared host link's secret; undefined (link off) when missing or too short. */
+  private readonly linkSecret: string | undefined;
   private readonly log: (event: string, n?: number) => void;
   private readonly rooms = new Map<string, HubRoom>();
   private readonly limiter = new AttemptLimiter();
@@ -233,16 +235,23 @@ export class Hub {
     deps: EngineDeps;
     words: { checker: WordChecker; bank: PromptBank; blockedNames: string[]; rarity: Rarity };
     passcode: string | undefined;
+    linkSecret?: string;
     log?: (event: string, n?: number) => void;
     counting?: CountKeeper;
   }) {
     this.deps = opts.deps;
     this.words = opts.words;
     this.passcode = opts.passcode === "" ? undefined : opts.passcode;
+    this.linkSecret = linkSecretUsable(opts.linkSecret) ? opts.linkSecret : undefined;
     this.log = opts.log ?? (() => {});
     this.promptCounts = countPrompts(opts.words.bank);
     this.counting = opts.counting;
     this.blockedNames = new Set(opts.words.blockedNames.map((w) => w.toLowerCase()));
+  }
+
+  /** Whether the shared host link is switched on. */
+  hostLinkOn(): boolean {
+    return this.linkSecret !== undefined;
   }
 
   roomCount(): number {
@@ -297,8 +306,8 @@ export class Hub {
       return;
     }
     if (msg.t === "typing" && ++c.typingCount > MAX_TYPING_PER_WINDOW) return;
-    // The stats page is not part of any room, so asking for it keeps no room open.
-    if (c.room && msg.t !== "stats" && msg.t !== "statsReset") this.touch(c.room);
+    // The stats page and the host link are not part of any room, so asking for them keeps no room open.
+    if (c.room && msg.t !== "stats" && msg.t !== "statsReset" && msg.t !== "link") this.touch(c.room);
 
     switch (msg.t) {
       case "create": return this.create(c, msg);
@@ -312,6 +321,7 @@ export class Hub {
       case "leave": return this.unbind(c);
       case "stats": return this.stats(c, msg);
       case "statsReset": return this.statsReset(c, msg);
+      case "link": return this.link(c, msg.secret);
     }
   }
 
@@ -502,6 +512,10 @@ export class Hub {
 
   /** The stats page: the passcode or a host key, through the host screen's wrong-attempt limits. Binds to no room. */
   private stats(c: Client, msg: Extract<ClientMsg, { t: "stats" }>): void {
+    // A teacher key never opens the stats page, and asking with one is no wrong attempt.
+    if ("hostKey" in msg && this.linkSecret !== undefined && teacherKeyValid(msg.hostKey, this.linkSecret, this.deps.now())) {
+      return this.send(c, { t: "error", reason: "passcode-needed" });
+    }
     const ok = "hostKey" in msg ? this.keyOk(c, msg.hostKey) : this.passcodeOk(c, msg.passcode);
     if (!ok) return;
     const keeper = this.counting;
@@ -576,11 +590,13 @@ export class Hub {
    * same limits as a wrong passcode, and is refused while they block.
    */
   private keyOk(c: Client, key: string): boolean {
-    if (this.passcode === undefined) {
+    const now = this.deps.now();
+    if (this.linkSecret !== undefined && teacherKeyValid(key, this.linkSecret, now)) return true;
+    if (this.passcode === undefined && this.linkSecret === undefined) {
       this.send(c, { t: "error", reason: "no-passcode-set" });
       return false;
     }
-    if (hostKeyValid(key, this.passcode, this.deps.now())) return true;
+    if (this.passcode !== undefined && hostKeyValid(key, this.passcode, now)) return true;
     if (this.limiter.blocked(c.id, this.deps.now())) {
       this.send(c, { t: "error", reason: "too-many-attempts" });
       return false;
@@ -589,6 +605,20 @@ export class Hub {
     this.log("wrong-host-key");
     this.send(c, { t: "error", reason: "bad-host-key" });
     return false;
+  }
+
+  /** The shared host link: the right secret is swapped for a teacher key. A wrong one counts towards the limits; a right one passes while they block. */
+  private link(c: Client, given: string): void {
+    const secret = this.linkSecret;
+    if (secret === undefined) return this.send(c, { t: "error", reason: "no-host-link" });
+    if (!passcodeMatches(given, secret)) {
+      if (this.limiter.blocked(c.id, this.deps.now())) return this.send(c, { t: "error", reason: "too-many-attempts" });
+      this.limiter.fail(c.id, this.deps.now());
+      this.log("wrong-link");
+      return this.send(c, { t: "error", reason: "wrong-link" });
+    }
+    this.log("linked");
+    this.send(c, { t: "linked", hostKey: makeTeacherKey(secret, this.deps.now(), randomBytes(16)) });
   }
 
   /** Checks the passcode or host key in a message. Returns the extra welcome fields (a new host key when asked to remember), or null after sending the error. */

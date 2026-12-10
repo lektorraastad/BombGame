@@ -355,7 +355,7 @@ test("a stats request from a player in a room keeps them in it", async () => {
 
 test("health has counting in its 200 body, off by default", () => {
   const words = { dictionary: 1, known: 2, beginner: 5, blockedWords: 3, blockedNames: 4 };
-  assert.deepEqual(health(words, 3, 1000, "unknown", "live").body, { ok: true, words, rooms: 3, startedAt: 1000, counting: "live" });
+  assert.deepEqual(health(words, 3, 1000, "unknown", "live").body, { ok: true, words, rooms: 3, startedAt: 1000, counting: "live", hostLink: "off" });
   assert.equal((health(words, 3, 1000).body as { counting: string }).counting, "off");
   assert.deepEqual(health(null, 3, 1000, "ENOENT", "live").body, { ok: false, error: "words-not-loaded", kind: "ENOENT" });
 });

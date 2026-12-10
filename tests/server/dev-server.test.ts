@@ -115,6 +115,7 @@ test("health reports word counts", async () => {
   assert.deepEqual(body.words, summary.counts);
   assert.equal(typeof body.rooms, "number");
   assert.equal(body.counting, "test");
+  assert.equal(body.hostLink, "on");
   assert.equal(typeof body.startedAt, "number");
   assert.ok(body.startedAt <= Date.now());
 });
@@ -123,7 +124,8 @@ test("health without words is a 500 with words-not-loaded and the error kind", (
   assert.deepEqual(health(null, 3, 1000, "ENOENT"), { status: 500, body: { ok: false, error: "words-not-loaded", kind: "ENOENT" } });
   assert.deepEqual(health(null, 3, 1000), { status: 500, body: { ok: false, error: "words-not-loaded", kind: "unknown" } });
   const counts = { dictionary: 1, known: 2, beginner: 5, blockedWords: 3, blockedNames: 4 };
-  assert.deepEqual(health(counts, 3, 1000), { status: 200, body: { ok: true, words: counts, rooms: 3, startedAt: 1000, counting: "off" } });
+  assert.deepEqual(health(counts, 3, 1000), { status: 200, body: { ok: true, words: counts, rooms: 3, startedAt: 1000, counting: "off", hostLink: "off" } });
+  assert.equal((health(counts, 3, 1000, "unknown", "off", "on").body as { hostLink: string }).hostLink, "on");
 });
 
 test("wordsErrorKind names the kind of failure, never a path or file contents", () => {
