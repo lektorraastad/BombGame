@@ -1,6 +1,6 @@
 # The teacher side: design
 
-10 December 2026. Waiting for Roy's approval.
+10 December 2026. Approved by Roy on 10 December 2026.
 
 This design builds the handover `2026-12-10-teacher-side-handover.md`, which Roy and Claude shaped in the Project chat on 10 December 2026. The handover is in this folder unchanged. **Every page text comes from it**, word for word, unless this design gives a different text. The mockups are in `2026-12-10-teacher-side-mockups/`.
 
