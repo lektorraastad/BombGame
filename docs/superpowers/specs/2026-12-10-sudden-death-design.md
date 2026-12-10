@@ -85,9 +85,7 @@ From `handover-8-dec.md` (part C), `next-round.md` (section 2, 4 December) and t
    One heart each. Short fuses.
    ```
 
-   The students can still type during it, and the student on turn sees their letters. **Roy chooses the look:**
-   - **A**, under the bomb (mockups 1 and 6). The bomb and the letters stay visible, and the announcement takes the place where the typing shows large.
-   - **B**, the screen dims and the words are large in the middle (mockup 2). It's more dramatic, but it hides the bomb and the letters for those 3 seconds.
+   The students can still type during it, and the student on turn sees their letters. **The look is A** (Roy, 10 December): under the bomb (mockups 1 and 6). The bomb and the letters stay visible, and the announcement takes the place where the typing shows large. (Mockup 2, B, the dimmed screen, was not chosen.)
 4. **The tag** "SUDDEN DEATH" stays for the rest of the game, in the bomb's red with a light rim:
    - on the projector, top left under the logo, where Everyone at once shows "Round 3" (mockup 3);
    - on the laptops, in the top bar next to the room code (mockups 5 to 7).
@@ -182,7 +180,7 @@ The exact names of fields, functions and tests, the CSS, and how the laptop's te
 
 ## For Roy to decide
 
-1. **The announcement: A** (under the bomb, mockups 1 and 6) **or B** (the screen dims, mockup 2).
+1. ~~The announcement~~: **A**, under the bomb (Roy chose it on 10 December).
 2. **The words:**
    - "SUDDEN DEATH" with "One heart each. Short fuses." under it;
    - the button's second click, "Sudden death now?";
