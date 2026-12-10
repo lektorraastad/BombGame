@@ -67,6 +67,8 @@ export type ProjectorView = {
   prompt: { text: string; type: PromptType } | null;
   /** The mode's own view data, or null before the first game. */
   mode: Record<string, unknown> | null;
+  /** Sudden death is on in this game. Never true while it only waits for Resume (the students see nothing yet). */
+  suddenDeath: boolean;
   /** Milliseconds left on a visible bomb; frozen while paused. Absent for a hidden fuse. */
   bombRemainingMs?: number;
   examples?: string[];
@@ -113,6 +115,8 @@ export type ControlView = Omit<ProjectorView, "players"> & {
   settingDecls: SettingDecl[];
   /** The wall's words for Copy words, only in the results phase (the same list as results.words). */
   words?: string[];
+  /** The Sudden death button: "ready" to press, "waiting" for Resume, or null when it isn't offered. */
+  suddenDeathButton: "ready" | "waiting" | null;
 };
 
 const running = (room: Room) => room.phase === "playing" || room.phase === "paused";
@@ -137,6 +141,7 @@ export function projectorView(room: Room): ProjectorView {
     }),
     prompt: prompt ? { text: prompt.text, type: prompt.type } : null,
     mode: room.phase === "lobby" ? null : mode,
+    suddenDeath: room.phase !== "lobby" && room.suddenDeath() === "on",
   };
 
   if (running(room) && room.bombVisible()) view.bombRemainingMs = room.bombRemaining();
@@ -198,6 +203,19 @@ export function playerView(room: Room, pid: PlayerId): PlayerView | null {
   return { ...projectorView(room), me };
 }
 
+/** The Sudden death button's state, for the host's screens only: "waiting" must never reach a student. */
+function suddenDeathButton(room: Room): "ready" | "waiting" | null {
+  if (room.suddenDeathAllowed()) return "ready";
+  return running(room) && room.suddenDeath() === "waiting" ? "waiting" : null;
+}
+
+export type HostView = ProjectorView & { suddenDeathButton: "ready" | "waiting" | null };
+
+/** The projector's own view: the shared projector view plus the game bar's Sudden death button. */
+export function hostView(room: Room): HostView {
+  return { ...projectorView(room), suddenDeathButton: suddenDeathButton(room) };
+}
+
 export function controlView(room: Room): ControlView {
   const base = projectorView(room);
   const byId = new Map(room.players().map((p) => [p.id, p]));
@@ -209,6 +227,7 @@ export function controlView(room: Room): ControlView {
     }),
     settings: { ...room.settings },
     settingDecls: settingsFor(String(room.settings.mode), String(room.settings.knockout)),
+    suddenDeathButton: suddenDeathButton(room),
   };
   if (base.results) view.words = [...base.results.words];
   return view;

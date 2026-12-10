@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { Room } from "../../src/engine/room.ts";
 import type { PlayerId } from "../../src/engine/room.ts";
 import { MODES, ACTIVITIES, settingsFor, createRoom } from "../../src/engine/registry.ts";
-import { projectorView, playerView, controlView } from "../../src/engine/views.ts";
+import { projectorView, playerView, controlView, hostView } from "../../src/engine/views.ts";
 import { CORE_SETTINGS } from "../../src/engine/settings.ts";
 import { classicMode, randomMode } from "../../src/engine/modes/classic.ts";
 import { everyoneMode } from "../../src/engine/modes/everyone.ts";
@@ -651,4 +651,50 @@ test("nextUp counts while paused and is gone in the lobby", () => {
   room.pause();
   assert.notEqual(room.nextUp(), undefined);
   room.resume();
+});
+
+// ---- sudden death ----
+
+test("sudden death: projector and player views say suddenDeath only while on", () => {
+  const { room, ids } = setup(3, { startLives: 3 });
+  assert.equal(projectorView(room).suddenDeath, false);
+  room.pause();
+  room.startSuddenDeath();
+  assert.equal(projectorView(room).suddenDeath, false, "waiting is never shown to students");
+  assert.equal(playerView(room, ids[0])!.suddenDeath, false);
+  room.resume();
+  assert.equal(projectorView(room).suddenDeath, true);
+  assert.equal(playerView(room, ids[0])!.suddenDeath, true);
+});
+
+test("sudden death: controlView gives the button's state", () => {
+  const { room } = setup(3, { startLives: 3 });
+  assert.equal(controlView(room).suddenDeathButton, "ready");
+  room.pause();
+  room.startSuddenDeath();
+  assert.equal(controlView(room).suddenDeathButton, "waiting");
+  room.resume();
+  assert.equal(controlView(room).suddenDeathButton, null, "gone once it has started");
+  room.endGame();
+  assert.equal(controlView(room).suddenDeathButton, null, "results");
+  room.playAgain();
+  assert.equal(controlView(room).suddenDeathButton, null, "lobby");
+  const everyone = setup(3, { mode: "everyone" });
+  assert.equal(controlView(everyone.room).suddenDeathButton, null, "Everyone at once");
+});
+
+test("sudden death: the projector and player views never carry the button's state", () => {
+  const { room, ids } = setup(3, { startLives: 3 });
+  room.pause();
+  room.startSuddenDeath();
+  assert.equal("suddenDeathButton" in projectorView(room), false);
+  assert.equal("suddenDeathButton" in playerView(room, ids[0])!, false);
+});
+
+test("sudden death: the host's view is the projector view plus the button's state", () => {
+  const { room } = setup(3, { startLives: 3 });
+  assert.deepEqual(hostView(room), { ...projectorView(room), suddenDeathButton: "ready" });
+  room.pause();
+  room.startSuddenDeath();
+  assert.equal(hostView(room).suddenDeathButton, "waiting");
 });

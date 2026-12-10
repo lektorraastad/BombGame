@@ -8,7 +8,7 @@ import type { PromptBank } from "../engine/prompts.ts";
 import type { PlayerId, Room } from "../engine/room.ts";
 import { makeRoomCode } from "../engine/room.ts";
 import { createRoom } from "../engine/registry.ts";
-import { controlView, playerView, projectorView } from "../engine/views.ts";
+import { controlView, hostView, playerView } from "../engine/views.ts";
 import { validate } from "./protocol.ts";
 import type { ClientMsg, Role, ServerMsg } from "./protocol.ts";
 import { AttemptLimiter, passcodeMatches, makeHostKey, hostKeyValid } from "./passcode.ts";
@@ -92,6 +92,8 @@ type Seen = {
   /** Who was skipped for being offline, as "pid:n" (n counts skips this game); null with none. */
   skip: string | null;
   skipPid: string | null;
+  /** Sudden death is on. */
+  sudden: boolean;
 };
 
 export type LastEvent = "explosion" | "word" | null;
@@ -106,6 +108,7 @@ export type Moment =
   | { kind: "silent"; pid: string } // a student off the bomb gave an accepted silent answer; who, never what
   | { kind: "ghost"; pid: string } // a knocked-out student gave an accepted ghost answer; who, never what
   | { kind: "all-answered" } // Everyone: every alive player has answered this round
+  | { kind: "sudden-death" } // the host's Sudden death has just started (its heart drop comes as a hearts moment, never an explosion)
   | { kind: "win"; pids: string[] }; // phase became results with at least one winner
 
 /** The refusal reasons that show a "refused" moment; any other refusal stays private to the sender. */
@@ -129,6 +132,7 @@ function seenOf(room: Room): Seen {
     promptKey: prompt ? `${prompt.type}:${prompt.text}` : "",
     skip: skipped ? `${skipped.pid}:${skipped.n}` : null,
     skipPid: skipped ? skipped.pid : null,
+    sudden: room.phase !== "lobby" && room.suddenDeath() === "on",
   };
 }
 
@@ -139,14 +143,25 @@ function seenOf(room: Room): Seen {
 function livesLost(prev: Seen, next: Seen): { hearts: string[]; explosion: boolean } {
   const hearts: string[] = [];
   let explosion = false;
+  // Sudden death's heart drop is not a bomb going off: only the falling note, no boom.
+  const dropped = suddenNow(prev, next);
   const skippedNow = next.skip !== prev.skip ? next.skipPid : null;
   for (const [id, lives] of next.lives) {
     const was = prev.lives.get(id);
     if (was === undefined || lives >= was) continue;
     hearts.push(id);
-    if (id !== skippedNow) explosion = true;
+    if (id !== skippedNow && !dropped) explosion = true;
   }
   return { hearts, explosion };
+}
+
+/** Sudden death started since the last broadcast (at once, or on Resume). */
+const suddenNow = (prev: Seen | null, next: Seen): boolean => prev !== null && !prev.sudden && next.sudden && next.phase === "playing";
+
+/** Sudden death's start: the moment, and the hearts that dropped with it. */
+function suddenMoments(prev: Seen, next: Seen): Moment[] {
+  const { hearts } = livesLost(prev, next);
+  return [{ kind: "sudden-death" }, ...(hearts.length > 0 ? [{ kind: "hearts" as const, pids: hearts }] : [])];
 }
 
 /** The game ended with a winner since the last broadcast. */
@@ -159,7 +174,8 @@ const won = (next: Seen): Moment[] =>
  * during a pause can leave one player). A refusal is passed in, as the room keeps no record of it.
  */
 function momentsBetween(prev: Seen | null, next: Seen, refused: string | null, sparks: Moment[] = []): Moment[] {
-  if (prev && prev.phase === "paused") return won(next);
+  // A start on Resume brings its moments with it; otherwise nothing comes from a paused game but a win.
+  if (prev && prev.phase === "paused") return suddenNow(prev, next) ? [...suddenMoments(prev, next), ...won(next)] : won(next);
   if (!prev || prev.phase !== "playing" || next.phase === "lobby") return [];
   const out: Moment[] = [];
   const words = new Set<string>();
@@ -171,6 +187,7 @@ function momentsBetween(prev: Seen | null, next: Seen, refused: string | null, s
   for (const pid of words) out.push({ kind: "word", pid });
 
   const { hearts, explosion } = livesLost(prev, next);
+  if (suddenNow(prev, next)) out.push({ kind: "sudden-death" });
   if (hearts.length > 0) out.push({ kind: "hearts", pids: hearts });
   const ups = [...next.lives].filter(([id, lives]) => prev.alive.has(id) && next.alive.has(id) && lives > (prev.lives.get(id) ?? lives)).map(([id]) => id);
   if (ups.length > 0) out.push({ kind: "heart-up", pids: ups });
@@ -423,6 +440,7 @@ export class Hub {
       case "showWords": room.showWords(); break;
       case "lock": room.setLocked(true); break;
       case "unlock": room.setLocked(false); break;
+      case "suddenDeath": res = room.startSuddenDeath(); break;
       case "settings": res = room.updateSettings(msg.settings); break;
       case "rename": res = room.rename(msg.pid, msg.nickname); break;
       case "kick": res = this.kick(hr, msg.pid); break;
@@ -652,7 +670,7 @@ export class Hub {
       let text: string | null = null;
       if (c.role === "host" || c.role === "control") {
         const role = c.role;
-        if (!shared.has(role)) shared.set(role, viewText(() => (role === "host" ? withMoments(projectorView(room)) : { ...controlView(room), promptCounts: this.promptCounts, practice: hr.practice })));
+        if (!shared.has(role)) shared.set(role, viewText(() => (role === "host" ? withMoments(hostView(room)) : { ...controlView(room), promptCounts: this.promptCounts, practice: hr.practice })));
         text = shared.get(role)!;
       } else if (c.role === "player" && c.pid) {
         const pid = c.pid;

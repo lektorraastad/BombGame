@@ -1546,3 +1546,70 @@ test("host key age limits: 59 s ahead is accepted, 61 s refused; exactly 365 day
   assert.equal(hostKeyValid(key, "test", 100_000 + HOST_KEY_MAX_AGE_MS), true);
   assert.equal(hostKeyValid(key, "test", 100_000 + HOST_KEY_MAX_AGE_MS + 1), false);
 });
+
+// ---- sudden death ----
+
+test("sudden death: the host starts it; a sudden-death moment and a hearts moment, no explosion", async () => {
+  const { hub } = makeHub();
+  const { host, players, pidOf } = await gameWith(hub, { mode: "classic", startLives: 3, maxLives: 3, timerStyle: "visible", turnTime: 30 });
+  const pids = players.map(pidOf);
+  assert.equal(host.views().at(-1).suddenDeathButton, "ready", "the projector's game bar offers it");
+  host.clear();
+  for (const p of players) p.clear();
+  host.send({ t: "cmd", cmd: "suddenDeath" });
+  assert.deepEqual(host.msgs.at(-1), { t: "result", ok: true });
+  await tick();
+  const v = host.views().at(-1);
+  sameSet(v.moments, [{ kind: "sudden-death" }, { kind: "hearts", pids }]);
+  assert.notEqual(v.lastEvent, "explosion");
+  assert.equal(v.suddenDeath, true);
+  assert.equal(v.suddenDeathButton, null);
+  for (const p of players) {
+    const pv = p.views().at(-1);
+    sameSet(pv.moments, [{ kind: "sudden-death" }, { kind: "hearts", pids }]);
+    assert.equal(pv.suddenDeath, true);
+    assert.equal(pv.me.lives, 1);
+    assert.equal("suddenDeathButton" in pv, false);
+  }
+  const after = await poke(host);
+  assert.deepEqual(after.moments, [], "not repeated");
+});
+
+test("sudden death: pressed while paused, Resume brings the moments", async () => {
+  const { hub } = makeHub();
+  const { host, players, pidOf } = await gameWith(hub, { mode: "random", startLives: 3, maxLives: 3, timerStyle: "visible", turnTime: 30 });
+  host.send({ t: "cmd", cmd: "pause" });
+  await tick();
+  host.send({ t: "cmd", cmd: "suddenDeath" });
+  assert.deepEqual(host.msgs.at(-1), { t: "result", ok: true });
+  await tick();
+  assert.equal(host.views().at(-1).suddenDeathButton, "waiting");
+  assert.deepEqual(host.views().at(-1).moments, []);
+  assert.equal(players[0].views().at(-1).suddenDeath, false);
+  host.clear();
+  host.send({ t: "cmd", cmd: "resume" });
+  await tick();
+  const v = host.views().at(-1);
+  sameSet(v.moments, [{ kind: "sudden-death" }, { kind: "hearts", pids: players.map(pidOf) }]);
+  assert.notEqual(v.lastEvent, "explosion");
+});
+
+test("sudden death: refused in Everyone at once, with the reason, and the room keeps going", async () => {
+  const { hub } = makeHub();
+  const { host } = await gameWith(hub, { mode: "everyone" });
+  host.send({ t: "cmd", cmd: "suddenDeath" });
+  assert.deepEqual(host.msgs.at(-1), { t: "result", ok: false, reason: "not-allowed" });
+  host.send({ t: "cmd", cmd: "suddenDeath" });
+  assert.deepEqual(host.msgs.at(-1), { t: "result", ok: false, reason: "not-allowed" });
+  const v = await poke(host);
+  assert.equal(v.phase, "playing");
+});
+
+test("sudden death: a student can't send it", async () => {
+  const { hub } = makeHub();
+  const { host, players } = await gameWith(hub, { mode: "classic", startLives: 3 });
+  players[0].send({ t: "cmd", cmd: "suddenDeath" });
+  assert.deepEqual(players[0].msgs.at(-1), { t: "result", ok: false, reason: "not-host" });
+  const v = await poke(host);
+  assert.equal(v.suddenDeath, false);
+});
