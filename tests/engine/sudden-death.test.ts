@@ -183,3 +183,108 @@ test("no game yet: off and refused", () => {
   assert.equal(room.suddenDeath(), "off");
   assert.deepEqual(room.startSuddenDeath(), { ok: false, reason: "not-running" });
 });
+
+// ---- Task 2: the fuses, and no comebacks ----
+
+import { projectorView } from "../../src/engine/views.ts";
+
+const STYLES = [
+  { name: "visible countdown", settings: { timerStyle: "visible", turnTime: 12 } },
+  { name: "hidden fuse", settings: { timerStyle: "hidden", fuseMin: 10, fuseMax: 30, minTurn: 8 } },
+] as const;
+
+const between = (ms: number, lo: number, hi: number, what: string) =>
+  assert.ok(ms >= lo && ms <= hi, `${what}: ${ms} should be ${lo} to ${hi}`);
+
+for (const mode of MODES) {
+  for (const style of STYLES) {
+    const label = `${mode}, ${style.name}`;
+
+    test(`${label}: the start keeps the holder and arms a hidden fuse of 7 to 11 s`, () => {
+      const { room } = setup(mode, 4, style.settings);
+      const holder = cur(room);
+      room.startSuddenDeath();
+      assert.equal(cur(room), holder);
+      assert.equal(room.bombVisible(), false);
+      between(room.bombRemaining(), 7000, 11_000, "start fuse");
+      assert.equal(projectorView(room).bombRemainingMs, undefined);
+      assert.equal(room.modeView()!.bombEndsAt, undefined);
+    });
+
+    test(`${label}: after an explosion, the next student gets a hidden fuse of 5.5 to 9.5 s`, async () => {
+      const { room, clock } = setup(mode, 4, style.settings);
+      room.startSuddenDeath();
+      const holder = cur(room);
+      await clock.advance(room.bombRemaining());
+      assert.equal(pl(room, holder).alive, false);
+      assert.notEqual(cur(room), holder);
+      assert.equal(room.bombVisible(), false);
+      between(room.bombRemaining(), 5500, 9500, "fuse after an explosion");
+    });
+
+    test(`${label}: a correct word tops the fuse up to 4 s, and never down`, async () => {
+      const { room, clock } = setup(mode, 4, style.settings);
+      room.startSuddenDeath();
+      await clock.advance(room.bombRemaining() - 2000);
+      assert.equal(room.submit(cur(room), answerFor(room)).ok, true);
+      assert.equal(room.bombRemaining(), 4000);
+      assert.equal(room.bombVisible(), false, "never a visible countdown");
+      assert.equal(projectorView(room).bombRemainingMs, undefined);
+      assert.equal(room.modeView()!.bombEndsAt, undefined);
+      // With more than 4 s left, a word leaves the fuse alone.
+      const fresh = setup(mode, 4, style.settings);
+      fresh.room.startSuddenDeath();
+      await fresh.clock.advance(fresh.room.bombRemaining() - 6000);
+      assert.equal(fresh.room.submit(cur(fresh.room), answerFor(fresh.room)).ok, true);
+      assert.equal(fresh.room.bombRemaining(), 6000);
+    });
+
+    test(`${label}: Skip letters gives a fresh 4 to 8 s fuse`, () => {
+      const { room } = setup(mode, 4, style.settings);
+      room.startSuddenDeath();
+      room.skipPrompt();
+      assert.equal(room.bombVisible(), false);
+      between(room.bombRemaining(), 4000, 8000, "fuse after a skip");
+    });
+  }
+
+  test(`${mode}: a kick of the holder gives the next student a fresh 4 to 8 s fuse`, () => {
+    const { room } = setup(mode, 4);
+    room.startSuddenDeath();
+    room.kick(cur(room));
+    between(room.bombRemaining(), 4000, 8000, "fuse after a kick");
+  });
+
+  test(`${mode}: offline on turn: skipped after AWAY_MS, out, and the next student gets a 4 to 8 s fuse`, async () => {
+    const { room, clock } = setup(mode, 4);
+    room.startSuddenDeath();
+    const holder = cur(room);
+    room.disconnect(holder);
+    await clock.advance(5000);
+    assert.equal(pl(room, holder).alive, false, "one heart: out");
+    assert.notEqual(cur(room), holder);
+    between(room.bombRemaining(), 4000, 8000, "fuse after an offline skip");
+  });
+
+  test(`${mode}: ghosts get points but never come back`, async () => {
+    const { room, clock } = setup(mode, 5, { comeback: true, comebackStreak: 2, knockout: "ghost" });
+    const ghost = cur(room);
+    pl(room, ghost).lives = 1;
+    await clock.advance(61_000);
+    assert.equal(pl(room, ghost).alive, false);
+    room.startSuddenDeath();
+    assert.equal((room.activityView(ghost) as { comebackAvailable: boolean }).comebackAvailable, false);
+    const ghostWord = () => {
+      const own = new Set(room.ghostWordsOf(ghost));
+      const w = room.checker.examples(room.prompt()!, 80, () => 0.5).find((x) => !own.has(x));
+      assert.ok(w);
+      return w!;
+    };
+    const points = pl(room, ghost).ghostPoints;
+    assert.equal(room.submit(ghost, ghostWord()).ok, true);
+    assert.equal(room.submit(cur(room), answerFor(room)).ok, true);
+    assert.equal(room.submit(ghost, ghostWord()).ok, true);
+    assert.equal(pl(room, ghost).alive, false, "no comeback");
+    assert.equal(pl(room, ghost).ghostPoints, points + 2);
+  });
+}
