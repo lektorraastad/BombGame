@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Hub, MAX_ROOMS, IDLE_MS } from "../../src/server/hub.ts";
 import type { Conn, ConnHandle } from "../../src/server/hub.ts";
-import { passcodeMatches, AttemptLimiter, makeHostKey, hostKeyValid, HOST_KEY_MAX_AGE_MS } from "../../src/server/passcode.ts";
+import { passcodeMatches, AttemptLimiter, makeHostKey, hostKeyValid, HOST_KEY_MAX_AGE_MS, makeTeacherKey, teacherKeyValid, linkSecretUsable } from "../../src/server/passcode.ts";
 import { createPromptBank } from "../../src/engine/prompts.ts";
 import { makeDeps, makeTestChecker, fixturePrompts, fixtureBlocked } from "../engine/helpers.ts";
 
@@ -1448,6 +1448,40 @@ test("makeHostKey and hostKeyValid: a key is valid for its passcode only, and no
   assert.equal(hostKeyValid(key.slice(0, -1) + last, "test", now + 1000), false);
   assert.equal(hostKeyValid("", "test", now), false);
   assert.equal(hostKeyValid("v1.x.y", "test", now), false);
+});
+
+// ---- the teacher key ----
+
+const LINK_S = "a-link-secret-long-enough";
+
+test("teacher key: valid for a year with its own secret", () => {
+  const t = 1_000;
+  const key = makeTeacherKey(LINK_S, t, Buffer.alloc(16, 3));
+  assert.match(key, /^t1\.[0-9a-z]+\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}$/);
+  assert.equal(teacherKeyValid(key, LINK_S, t + HOST_KEY_MAX_AGE_MS - 1), true);
+  assert.equal(teacherKeyValid(key, LINK_S, t + HOST_KEY_MAX_AGE_MS + 1), false);
+});
+
+test("teacher key: another secret, a passcode key or a tampered mac is refused", () => {
+  const t = 1_000;
+  const key = makeTeacherKey(LINK_S, t, Buffer.alloc(16, 3));
+  assert.equal(teacherKeyValid(key, "another-link-secret-long", t), false);
+  assert.equal(teacherKeyValid(makeHostKey(LINK_S, t, Buffer.alloc(16, 3)), LINK_S, t), false);
+  const last = key.at(-1) === "A" ? "B" : "A";
+  assert.equal(teacherKeyValid(key.slice(0, -1) + last, LINK_S, t), false);
+  assert.equal(teacherKeyValid("", LINK_S, t), false);
+});
+
+test("a passcode key is never a teacher key and back", () => {
+  const t = 1_000;
+  assert.equal(hostKeyValid(makeTeacherKey(LINK_S, t, Buffer.alloc(16, 3)), LINK_S, t), false);
+});
+
+test("linkSecretUsable: only a string of at least 16 characters", () => {
+  assert.equal(linkSecretUsable(undefined), false);
+  assert.equal(linkSecretUsable(""), false);
+  assert.equal(linkSecretUsable("a".repeat(15)), false);
+  assert.equal(linkSecretUsable("a".repeat(16)), true);
 });
 
 test("create with remember returns a hostKey in welcome; without remember it doesn't", () => {
