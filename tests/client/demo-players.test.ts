@@ -114,3 +114,26 @@ test("loadBotWords reads /app/bot-words.txt", async () => {
   assert.deepEqual(urls, ["/app/bot-words.txt"]);
   await assert.rejects(loadBotWords((async () => ({ ok: false })) as any));
 });
+
+test("createPlayers calls the timers without the deps object as this (a browser throws Illegal invocation)", () => {
+  const { FakeSocket, made } = fakeSockets();
+  const handles = new Set<number>();
+  let next = 1;
+  const browserLike = {
+    setTimeout(this: unknown, fn: () => void, _ms: number) {
+      if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
+      handles.add(next);
+      return next++;
+    },
+    clearTimeout(this: unknown, h: number) {
+      if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
+      handles.delete(h);
+    },
+  };
+  const players = createPlayers({ WebSocket: FakeSocket as any, url: "ws://x", ...browserLike, random: () => 0, words: ["cat"] });
+  players.start("ABCD", 2, "normal", () => {});
+  assert.ok(handles.size > 0);
+  players.stop();
+  assert.equal(handles.size, 0);
+  assert.equal(made.length, 0);
+});

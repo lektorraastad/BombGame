@@ -20,8 +20,14 @@ export async function loadBotWords(fetchFn) {
   return (await res.text()).split("\n").map((w) => w.trim()).filter(Boolean);
 }
 
-/** @param {PlayersDeps} deps */
+/**
+ * Bare window functions are fine for the timers: they are called without the deps object as `this`
+ * (a browser throws "Illegal invocation" otherwise), and so are the ones handed on to the connection.
+ * @param {PlayersDeps} deps
+ */
 export function createPlayers(deps) {
+  const setT = (/** @type {() => void} */ fn, /** @type {number} */ ms) => deps.setTimeout.call(undefined, fn, ms);
+  const clearT = (/** @type {any} */ h) => deps.clearTimeout.call(undefined, h);
   /** @type {{ pid: string | null, close(): void }[]} */
   let bots = [];
   /** Every pending timer, so stop() sends nothing more. */
@@ -36,7 +42,7 @@ export function createPlayers(deps) {
   const report = () => onReport({ joined, failed: new Map(failed) });
 
   function later(/** @type {() => void} */ fn, /** @type {number} */ ms) {
-    const h = deps.setTimeout(() => {
+    const h = setT(() => {
       timers.delete(h);
       if (running) fn();
     }, Math.max(0, ms));
@@ -55,7 +61,7 @@ export function createPlayers(deps) {
     };
     bots.push(bot);
     const conn = createConnection(
-      { WebSocket: deps.WebSocket, url: deps.url, setTimeout: deps.setTimeout, clearTimeout: deps.clearTimeout },
+      { WebSocket: deps.WebSocket, url: deps.url, setTimeout: setT, clearTimeout: clearT },
       (/** @type {any} */ m) => {
         if (!running) return;
         if (m.t === "welcome") {
@@ -81,9 +87,9 @@ export function createPlayers(deps) {
   }
 
   return {
-    /** @param {string} code @param {number} n @param {"slow"|"normal"|"fast"} speed @param {(r: PlayersReport) => void} report */
-    start(code, n, speed, report) {
-      onReport = report;
+    /** @param {string} code @param {number} n @param {"slow"|"normal"|"fast"} speed @param {(r: PlayersReport) => void} callback */
+    start(code, n, speed, callback) {
+      onReport = callback;
       running = true;
       joined = 0;
       failed = new Map();
@@ -92,7 +98,7 @@ export function createPlayers(deps) {
     /** Cancels every pending timer and closes every connection. */
     stop() {
       running = false;
-      for (const h of timers) deps.clearTimeout(h);
+      for (const h of timers) clearT(h);
       timers.clear();
       for (const b of bots) b.close();
       bots = [];

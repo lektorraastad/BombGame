@@ -1,4 +1,3 @@
 node_modules/
 package-lock.json
 data/generated/counting-live.txt
-public/app/bot-words.txt
