@@ -111,7 +111,7 @@ function part(html: string, cls: string): string {
 }
 /** Each seat's classes and inner HTML, in order. Seats hold no nested <div>. */
 const seatsOf = (html: string) =>
-  [...html.matchAll(/<div class="(seat[^"]*)" style="[^"]*">(.*?)<\/div>/gs)].map((m) => ({ cls: m[1].split(" "), inner: m[2] }));
+  [...html.matchAll(/<div class="(seat[^"]*)" style="[^"]*"[^>]*>(.*?)<\/div>/gs)].map((m) => ({ cls: m[1].split(" "), inner: m[2] }));
 const nameOf = (inner: string) => inner.match(/class="name">([^<]*)</)?.[1];
 const LIT = { lit: true, arrow: { from: 0, to: 120, elapsedMs: 100 }, countdownMs: 12_000, fuse: { totalMs: 12_000, elapsedMs: 0 }, explosion: null };
 
@@ -582,4 +582,36 @@ test("the demo strip shows on the lobby, the game and the results, only for a de
     assert.ok(html.includes("Nothing is counted."), phase);
   }
   void clock;
+});
+
+// ---- the name box on the waiting screen ----
+
+test("lobby seats are buttons, and with a name box open that seat shows a box with the name and three buttons", () => {
+  const view = lobbyView(3);
+  const shut = renderProjector(view, ui());
+  assert.equal([...shut.matchAll(/data-seat="/g)].length, 3);
+  assert.ok(!shut.includes("data-name-box"));
+  const pid = view.players[1].id;
+  const name = view.players[1].nickname;
+  const open = renderProjector(view, ui({ nameBox: { pid, armed: false, error: "" } }));
+  assert.equal([...open.matchAll(/data-name-box/g)].length, 1);
+  assert.ok(new RegExp(`<input[^>]*data-name-input[^>]*maxlength="16"[^>]*aria-label="New name"[^>]*value="${name}"|<input[^>]*value="${name}"[^>]*data-name-input`).test(open));
+  assert.ok(open.includes(">Save<") && open.includes(">Remove<") && open.includes(">Close<"));
+  assert.ok(!open.includes("Really remove?"));
+  const armed = renderProjector(view, ui({ nameBox: { pid, armed: true, error: "" } }));
+  assert.ok(armed.includes(">Really remove?<") && !armed.includes(">Remove<"));
+  const err = renderProjector(view, ui({ nameBox: { pid, armed: false, error: "That name isn't allowed." } }));
+  assert.ok(err.includes("That name isn&#39;t allowed.") || err.includes("That name isn't allowed."));
+});
+
+test("the name box escapes the name and shows nothing but it; a box for a player who left is not drawn", () => {
+  const view = lobbyView(2);
+  view.players[0].nickname = `A"><img src=x>`;
+  const html = renderProjector(view, ui({ nameBox: { pid: view.players[0].id, armed: false, error: "" } }));
+  assert.ok(!html.includes("<img src=x>"));
+  const gone = renderProjector(view, ui({ nameBox: { pid: "nobody", armed: false, error: "" } }));
+  assert.ok(!gone.includes("data-name-box"));
+  const other = renderProjector(lobbyView(2), ui());
+  assert.ok(!/data-seat/.test(renderProjector({ ...lobbyView(2), phase: "playing", mode: { current: null, seats: [] } }, ui())));
+  assert.ok(other.includes("data-seat"));
 });

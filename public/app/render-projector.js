@@ -30,6 +30,7 @@ import { setupLine } from "./host-bar.js";
  *   lobbyHover?: boolean,                          // the mouse is over the lobby's bomb (the Start button): its fuse lights
  *   linkCopied?: boolean,                          // Copy link says "Copied" for a moment (host-page.js)
  *   linkFallback?: string | null,                  // the join link, in a box to copy by hand, when the clipboard refused
+ *   nameBox?: { pid: string, armed: boolean, error: string } | null,  // the lobby's name box: rename or remove one student (host-page.js)
  *   soundText?: string,                            // the lobby's sound button, e.g. "Sound: Normal"
  * }} ProjectorUi
  */
@@ -83,10 +84,11 @@ function screen(view, ui) {
  * In the lobby, `start` makes the bomb the Start button.
  * @param {any} view @param {ProjectorUi} ui @param {BombState} bomb @param {string} centre
  * @param {{ ready: boolean }} [start]
+ * @param {boolean} [seatButtons] the host's lobby: every seat is a button (and the name box can open)
  */
-function ring(view, ui, bomb, centre, start) {
+function ring(view, ui, bomb, centre, start, seatButtons) {
   // Past words are plain text here: tiles are for what is happening now.
-  const opts = { compact: false, bomb, centre, popElapsed: ui.popElapsed, aspect: ui.ringAspect, ...circleMoments(ui), start, pastWords: /** @type {const} */ ("text") };
+  const opts = { compact: false, bomb, centre, popElapsed: ui.popElapsed, aspect: ui.ringAspect, ...circleMoments(ui), start, pastWords: /** @type {const} */ ("text"), seatButtons, nameBox: ui.nameBox ?? null };
   return `<div class="p-ring">${renderCircle(view, opts)}</div>`;
 }
 
@@ -130,7 +132,7 @@ function lobby(view, ui) {
 ${renderLogo("large")}
 <p class="p-goto">Go to <strong>${site}</strong> and enter the code</p>
 <div class="p-code-row"><div class="p-code">${tiles(String(view.code ?? ""))}</div>${copyLink(ui)}</div>
-${ring({ ...view, players }, ui, bomb, centre, { ready })}
+${ring({ ...view, players }, ui, bomb, centre, { ready }, true)}
 <div class="p-corner left">${segmented("Mode", "data-mode", MODES, setup.mode)}<div class="p-setup">${segmented("Setup", "data-preset", PRESETS, setup.preset)}<p class="p-setup-line">${esc(setupLine(view.setup))}</p></div></div>
 <div class="p-corner right">${locked}<div class="p-corner-row"><p class="p-count">${count}</p><button type="button" data-more>⚙ More settings</button><button type="button" data-sound>${esc(ui.soundText ?? "Sound: Normal")}</button></div></div>
 </main>`;

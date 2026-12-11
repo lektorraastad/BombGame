@@ -722,3 +722,25 @@ test("the announcement's fade lasts SUDDEN_ANNOUNCE_MS, only with motion allowed
   assert.equal(CSS.indexOf("animation: sd-announce", at + 1), -1, "only once");
   assert.ok(CSS.slice(CSS.lastIndexOf("@media", at), at).startsWith("@media (prefers-reduced-motion: no-preference)"));
 });
+
+// ---- seat buttons (the host's waiting screen) ----
+
+test("seatButtons: each seat is a button carrying its player id and an escaped label; without it, none", () => {
+  const nasty = `A"<b>`;
+  const view = { phase: "lobby", players: [player("p1", { nickname: "Mia" }), player("p2", { nickname: nasty })], mode: null };
+  const on = draw(view, { seatButtons: true });
+  const tags = [...on.matchAll(/<div class="seat[^"]*"[^>]*>/g)].map((m) => m[0]);
+  assert.equal(tags.length, 2);
+  assert.ok(tags.every((t) => t.includes('role="button"') && t.includes('tabindex="0"')));
+  assert.ok(tags[0].includes('data-seat="p1"') && tags[0].includes('aria-label="Change Mia"'));
+  assert.ok(tags[1].includes(`data-seat="p2"`) && tags[1].includes(`aria-label="Change ${esc(nasty)}"`));
+  assert.ok(!on.includes(nasty), "the raw name never appears");
+  const off = draw(view);
+  assert.ok(!off.includes("data-seat") && !off.includes('role="button"'));
+});
+
+test("seatButtons: a player id with a quote is escaped", () => {
+  const view = { phase: "lobby", players: [player(`x"y`)], mode: null };
+  const html = draw(view, { seatButtons: true });
+  assert.ok(html.includes(`data-seat="${esc(`x"y`)}"`) && !html.includes(`data-seat="x"y"`));
+});

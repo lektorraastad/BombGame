@@ -169,8 +169,40 @@ let linkCopied = false;
 let linkFallbackOpen = false;
 /** @type {any} */ let linkTimer = null;
 
+// The waiting screen's name box (a click on a seat): which seat, whether Remove is armed, the error
+// line, and the typed text and cursor, which a redraw would otherwise lose. A name box lives only in
+// the lobby of the room being hosted: showStart() and every view without its student close it.
+/** @type {{ pid: string, armed: boolean, error: string } | null} */ let nameBox = null;
+/** @type {string | null} */ let nameText = null;
+let nameSel = [0, 0];
+let nameFocus = false;
+let renamePending = false;
+/** @type {any} */ let nameTimer = null;
+/** How long Remove says "Really remove?" (as the control window's Kick). */
+const KICK_CONFIRM_MS = 3000;
+
+/** Shut the name box. @param {boolean} [refocus] give the focus back to its seat (for the keyboard) */
+function closeNameBox(refocus = false) {
+  const pid = nameBox?.pid;
+  if (nameTimer !== null) clearTimeout(nameTimer);
+  nameTimer = null;
+  nameBox = null;
+  nameText = null;
+  nameFocus = false;
+  renamePending = false;
+  if (!view) return;
+  draw();
+  if (refocus && pid) /** @type {HTMLElement | null} */ ($("projector").querySelector(`[data-seat="${CSS.escape(pid)}"]`))?.focus();
+}
+
 /** @param {string} text */
 function showStart(text) {
+  nameBox = null;
+  nameText = null;
+  nameFocus = false;
+  renamePending = false;
+  if (nameTimer !== null) clearTimeout(nameTimer);
+  nameTimer = null;
   if (linkTimer !== null) clearTimeout(linkTimer);
   linkTimer = null;
   linkCopied = false;
@@ -424,11 +456,20 @@ function onMessage(msg) {
       void startPlayers();
     }
     if (view.phase === "lobby") lobbyChoices(view);
+    // The box shuts when its student has left, or the game has started.
+    if (nameBox && (view.phase !== "lobby" || !(Array.isArray(view.players) ? view.players : []).some((/** @type {any} */ p) => p.id === nameBox?.pid))) closeNameBox();
     document.documentElement.dataset.theme = themeOf(view);
     countdown.update(view);
     motion.view(view);
     sounds.view(view);
     if (view.phase !== "playing" && view.phase !== "paused") disarmEnd();
+    draw();
+  } else if (msg.t === "result") {
+    // Only the answer to a rename from the name box matters here (the game bar and the lobby corners need none).
+    if (!renamePending || !nameBox) return;
+    renamePending = false;
+    if (msg.ok) return closeNameBox(true);
+    nameBox = { ...nameBox, error: NAME_REFUSED };
     draw();
   } else if (msg.t === "error") {
     // While hosting, only a closed room ends the page; anything else (such as "already-running")
@@ -496,7 +537,9 @@ function focusedButton() {
     if (v !== null) return `[${attr}="${CSS.escape(v)}"]`;
   }
   if (act.hasAttribute("data-link-fallback")) return "[data-link-fallback]";
-  for (const attr of ["data-start", "data-more", "data-sound", "data-copy-link", "data-demo-join", "data-demo-leave"]) if (act.hasAttribute(attr)) return `[${attr}]`;
+  const seat = act.getAttribute("data-seat");
+  if (seat !== null) return `[data-seat="${CSS.escape(seat)}"]`;
+  for (const attr of ["data-start", "data-more", "data-sound", "data-copy-link", "data-demo-join", "data-demo-leave", "data-name-save", "data-name-remove", "data-name-close"]) if (act.hasAttribute(attr)) return `[${attr}]`;
   return null;
 }
 
@@ -514,11 +557,19 @@ function draw(again = true) {
     examples: motion.examplesShown(shown) ? shown.examples : null,
     examplesPrompt: motion.examplesShown(shown) ? shown.examplesPrompt ?? null : null,
     lobbyHover, soundText: SOUND_TEXT[soundLevel],
+    nameBox,
     linkCopied, linkFallback: linkFallbackOpen && view.code ? joinLink(location.origin, String(view.code)) : null,
   };
   /** @param {number | undefined} maxWords */
   const paint = (maxWords) => void ($("projector").innerHTML = renderProjector(shown, { ...ui, maxWords }));
-  const keep = focusedButton();
+  // The name box's text box: keep its text, cursor and focus (a view or an animation can redraw while the host types).
+  const nameIn = /** @type {HTMLInputElement | null} */ ($("projector").querySelector("[data-name-input]"));
+  if (nameIn && nameBox) {
+    nameText = nameIn.value;
+    nameSel = [nameIn.selectionStart ?? nameIn.value.length, nameIn.selectionEnd ?? nameIn.value.length];
+    nameFocus = document.activeElement === nameIn;
+  }
+  const keep = nameFocus ? null : focusedButton();
   // A keyboard focus is shown on the new button too (its ring); a clicked button's is not.
   const keepRing = keep !== null && document.activeElement?.matches(":focus-visible") === true;
   const wasPainting = painting;
@@ -526,6 +577,15 @@ function draw(again = true) {
   try {
     paint(wallFit.maxWords);
     if (shown.phase === "results" && shown.results?.step === "words") fitWall(paint, Array.isArray(shown.results.words) ? shown.results.words : []);
+    const input = /** @type {HTMLInputElement | null} */ ($("projector").querySelector("[data-name-input]"));
+    if (input && nameBox) {
+      if (nameText !== null) input.value = nameText;
+      if (nameFocus) {
+        input.focus();
+        if (nameText === null) input.select();
+        else input.setSelectionRange(nameSel[0], nameSel[1]);
+      }
+    }
     if (keep) /** @type {HTMLElement | null} */ ($("projector").querySelector(keep))?.focus(/** @type {any} */ ({ focusVisible: keepRing }));
     if (keep === "[data-link-fallback]") /** @type {HTMLInputElement | null} */ ($("projector").querySelector(keep))?.select();
   } finally {
@@ -574,6 +634,83 @@ $("projector").addEventListener("click", (ev) => {
   if (el.hasAttribute("data-more")) return openOverlay();
   if (el.hasAttribute("data-sound")) return cycleSound();
   if (el.hasAttribute("data-copy-link")) return copyLink();
+  if (el.hasAttribute("data-name-save")) return saveName();
+  if (el.hasAttribute("data-name-remove")) return removeName();
+  if (el.hasAttribute("data-name-close")) return closeNameBox(true);
+});
+
+// ---- the waiting screen's name box: click a name to rename or remove it ----
+
+const NAME_REFUSED = "That name isn't allowed.";
+
+/** Open the box at a seat: the press itself opens it, so a redraw between press and release can't lose the click. @param {string} pid */
+function openNameBox(pid) {
+  if (!view || view.phase !== "lobby") return;
+  if (nameTimer !== null) clearTimeout(nameTimer);
+  nameTimer = null;
+  renamePending = false;
+  nameBox = { pid, armed: false, error: "" };
+  nameText = null;
+  nameFocus = true;
+  draw();
+}
+
+function saveName() {
+  if (!nameBox) return;
+  const input = /** @type {HTMLInputElement | null} */ ($("projector").querySelector("[data-name-input]"));
+  const nickname = (input?.value ?? nameText ?? "").trim();
+  if (!nickname) {
+    nameBox = { ...nameBox, error: NAME_REFUSED };
+    return draw();
+  }
+  renamePending = send({ t: "cmd", cmd: "rename", pid: nameBox.pid, nickname });
+}
+
+/** Remove: the first click asks again, a second within 3 seconds removes the student. */
+function removeName() {
+  if (!nameBox) return;
+  if (nameTimer !== null) clearTimeout(nameTimer);
+  nameTimer = null;
+  if (nameBox.armed) {
+    send({ t: "cmd", cmd: "kick", pid: nameBox.pid });
+    return closeNameBox();
+  }
+  nameBox = { ...nameBox, armed: true };
+  nameTimer = setTimeout(() => {
+    nameTimer = null;
+    if (nameBox) nameBox = { ...nameBox, armed: false };
+    draw();
+  }, KICK_CONFIRM_MS);
+  draw();
+}
+
+$("projector").addEventListener("pointerdown", (ev) => {
+  const seat = /** @type {HTMLElement} */ (ev.target).closest("[data-seat]");
+  if (!(seat instanceof HTMLElement) || !seat.dataset.seat) return;
+  // The press opens the box; the rest of this press (focus, click) must not undo it.
+  ev.preventDefault();
+  openNameBox(seat.dataset.seat);
+});
+$("projector").addEventListener("keydown", (ev) => {
+  const t = /** @type {HTMLElement} */ (ev.target);
+  if (t.hasAttribute("data-seat") && (ev.key === "Enter" || ev.key === " ")) {
+    ev.preventDefault();
+    return openNameBox(t.dataset.seat ?? "");
+  }
+  if (!nameBox) return;
+  if (ev.key === "Escape") {
+    ev.preventDefault();
+    ev.stopPropagation();
+    return closeNameBox(true);
+  }
+  if (ev.key === "Enter" && t.hasAttribute("data-name-input")) {
+    ev.preventDefault();
+    saveName();
+  }
+});
+$("projector").addEventListener("input", (ev) => {
+  const t = /** @type {HTMLInputElement} */ (ev.target);
+  if (t.hasAttribute?.("data-name-input")) nameText = t.value;
 });
 
 /** Copy link: "Copied" for a moment, or the link in a box when the clipboard refuses (as Copy words). */

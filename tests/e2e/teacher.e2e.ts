@@ -625,4 +625,146 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     assert.equal(await page.locator("#tell-form button[type=submit]").isDisabled(), false);
   });
 
+  // ---- a click on a name on the waiting screen ----
+  const sockets: WebSocket[] = [];
+  afterEach(() => {
+    for (const ws of sockets.splice(0)) ws.close();
+  });
+
+  /** A room made with the host link, its host page and code. */
+  async function waitingRoom(): Promise<{ host: any; code: string }> {
+    const host = await newPage(`/host#${DEV_LINK_SECRET}`, "domcontentloaded");
+    await host.click("#welcome-create");
+    await host.click("#createbtn");
+    await host.locator(".p-code").waitFor({ timeout: WAIT });
+    return { host, code: ((await host.locator(".p-code").textContent()) ?? "").trim() };
+  }
+  /** A student who joins over a raw connection (no page), resolved when the server has welcomed them. */
+  async function joinSocket(code: string, nickname: string): Promise<void> {
+    const ws = new WebSocket(server.url.replace(/^http/, "ws") + "/api/ws");
+    sockets.push(ws);
+    await new Promise<void>((resolve, reject) => {
+      ws.addEventListener("message", (ev) => {
+        const m = JSON.parse(String(ev.data));
+        if (m.t === "welcome") resolve();
+        else if (m.t === "error") reject(new Error(`${nickname}: ${m.reason}`));
+      });
+      ws.addEventListener("error", () => reject(new Error(`${nickname}: could not connect`)));
+      ws.addEventListener("open", () => ws.send(JSON.stringify({ t: "join", code, token: crypto.randomUUID(), nickname })));
+    });
+  }
+  /** A student on a real page. */
+  async function joinPage(code: string, nickname: string): Promise<any> {
+    const page = await newPage(`/?code=${code}`);
+    await page.fill("#nick", nickname);
+    await page.click("#joinbtn");
+    await page.locator("#game").waitFor({ state: "visible", timeout: WAIT });
+    return page;
+  }
+  /** Press a name the way a hand does: down and up at its middle (read and pressed at once, as seats move while students join). */
+  async function pressSeat(host: any, name: string): Promise<void> {
+    for (let i = 0; i < 8; i++) {
+      const at = await host.evaluate((n: string) => {
+        const seat = [...document.querySelectorAll("#projector [data-seat]")].find((s) => s.querySelector(".name")?.textContent === n);
+        const r = seat?.getBoundingClientRect();
+        return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null;
+      }, name);
+      if (at) {
+        await host.mouse.click(at.x, at.y);
+        if (await host.locator("[data-name-box]").waitFor({ timeout: 700 }).then(() => true, () => false)) return;
+      }
+      await host.waitForTimeout(100);
+    }
+    assert.fail(`the box did not open for ${name}`);
+  }
+
+  test("a click on a name while players join is not lost", async () => {
+    const { host, code } = await waitingRoom();
+    await joinSocket(code, "Bot0");
+    await host.locator("#projector [data-seat]").first().waitFor({ timeout: WAIT });
+    // Nine more join 150 ms apart while the host clicks and types.
+    const joining = (async () => {
+      for (let i = 1; i < 10; i++) {
+        await joinSocket(code, `Bot${i}`);
+        await new Promise((r) => setTimeout(r, 150));
+      }
+    })();
+    await pressSeat(host, "Bot0");
+    const input = host.locator("[data-name-input]");
+    await host.waitForFunction(() => document.activeElement?.hasAttribute("data-name-input"), null, { timeout: WAIT });
+    await host.keyboard.type("Sam");
+    await joining;
+    await host.waitForFunction(() => document.querySelectorAll("#projector [data-seat]").length === 10, null, { timeout: WAIT });
+    // The box, its text and its focus survived the views that came in while typing.
+    assert.equal(await input.inputValue(), "Sam");
+    assert.equal(await host.evaluate(() => document.activeElement?.hasAttribute("data-name-input")), true);
+    await host.click("[data-name-save]");
+    await host.locator('#projector [data-seat] .name', { hasText: /^Sam$/ }).waitFor({ timeout: WAIT });
+    await host.locator("[data-name-box]").waitFor({ state: "detached", timeout: WAIT });
+  });
+
+  test("Enter saves and Esc shuts the box; a seat opens from the keyboard", async () => {
+    const { host, code } = await waitingRoom();
+    await joinSocket(code, "Ann");
+    await joinSocket(code, "Ben");
+    await host.waitForFunction(() => document.querySelectorAll("#projector [data-seat]").length === 2, null, { timeout: WAIT });
+    const seat = host.locator('#projector [data-seat]:has(.name:text-is("Ann"))');
+    await seat.focus();
+    await host.keyboard.press("Enter");
+    await host.locator("[data-name-box]").waitFor({ timeout: WAIT });
+    assert.equal(await host.locator("[data-name-input]").inputValue(), "Ann");
+    await host.keyboard.press("Escape");
+    await host.locator("[data-name-box]").waitFor({ state: "detached", timeout: WAIT });
+    await host.keyboard.press("Space");
+    await host.locator("[data-name-box]").waitFor({ timeout: WAIT });
+    await host.keyboard.type("Anna");
+    await host.keyboard.press("Enter");
+    await host.locator('#projector [data-seat] .name', { hasText: /^Anna$/ }).waitFor({ timeout: WAIT });
+  });
+
+  test("Remove takes two clicks", async () => {
+    const { host, code } = await waitingRoom();
+    await joinSocket(code, "Ann");
+    const ben = await joinPage(code, "Ben");
+    await host.waitForFunction(() => document.querySelectorAll("#projector [data-seat]").length === 2, null, { timeout: WAIT });
+    await pressSeat(host, "Ben");
+    await host.click("[data-name-remove]");
+    await host.locator("[data-name-remove]", { hasText: "Really remove?" }).waitFor({ timeout: WAIT });
+    assert.equal(await host.locator('#projector [data-seat]:has(.name:text-is("Ben"))').count(), 1, "one click removes nobody");
+    await host.click("[data-name-remove]");
+    await host.locator('#projector [data-seat]:has(.name:text-is("Ben"))').waitFor({ state: "detached", timeout: WAIT });
+    await host.locator("[data-name-box]").waitFor({ state: "detached", timeout: WAIT });
+    await ben.locator("h1", { hasText: "You were removed from the game" }).waitFor({ timeout: WAIT });
+  });
+
+  test("a refused name shows in the box", async () => {
+    const { host, code } = await waitingRoom();
+    await joinSocket(code, "Ann");
+    await joinSocket(code, "Ben");
+    await host.waitForFunction(() => document.querySelectorAll("#projector [data-seat]").length === 2, null, { timeout: WAIT });
+    await pressSeat(host, "Ann");
+    await host.fill("[data-name-input]", "fitte");
+    await host.click("[data-name-save]");
+    await host.locator(".name-error", { hasText: "That name isn't allowed." }).waitFor({ timeout: WAIT });
+    assert.equal(await host.locator("[data-name-input]").inputValue(), "fitte", "what was typed stays");
+    assert.equal(await host.locator('#projector [data-seat] .name', { hasText: /^Ann$/ }).count(), 1);
+  });
+
+  test("the box shuts when its student is removed another way", async () => {
+    const { host, code } = await waitingRoom();
+    await joinSocket(code, "Ann");
+    await joinSocket(code, "Ben");
+    await host.waitForFunction(() => document.querySelectorAll("#projector [data-seat]").length === 2, null, { timeout: WAIT });
+    await pressSeat(host, "Ben");
+    // The control window kicks Ben, over a connection of its own.
+    const pid = await host.locator('#projector [data-seat]:has(.name:text-is("Ben"))').getAttribute("data-seat");
+    const ws = new WebSocket(server.url.replace(/^http/, "ws") + "/api/ws");
+    sockets.push(ws);
+    ws.addEventListener("open", () => ws.send(JSON.stringify({ t: "control", code, token: crypto.randomUUID(), passcode: PASSCODE })));
+    ws.addEventListener("message", (ev) => {
+      if (JSON.parse(String(ev.data)).t === "view") ws.send(JSON.stringify({ t: "cmd", cmd: "kick", pid }));
+    });
+    await host.locator("[data-name-box]").waitFor({ state: "detached", timeout: WAIT });
+  });
+
 });
