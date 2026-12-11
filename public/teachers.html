@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en" data-theme="workshop">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wordfire: for teachers</title>
+  <link rel="stylesheet" href="/app/themes.css">
+  <link rel="stylesheet" href="/app/style.css">
+  <link rel="stylesheet" href="/app/teachers.css">
+</head>
+<body class="teachersbody">
+  <div class="teachers">
+    <header class="t-top">
+      <span id="teachers-logo"></span>
+      <a class="t-back" href="/host">Back to the host page</a>
+    </header>
+    <h1>For teachers</h1>
+    <p class="t-lead">Everything you need to run Wordfire in a lesson. Students never need this page.</p>
+    <p class="t-lead">Something wrong in a lesson right now? <a class="t-spark" href="#wrong">Go to the quick fixes</a></p>
+
+    <main>
+      <section id="before" class="part" aria-labelledby="before-h">
+        <h2 id="before-h">Before your first lesson</h2>
+        <div class="part-body">
+          <h3>Which mode for my class</h3>
+          <table class="mode-table">
+            <thead><tr><th scope="col">Mode</th><th scope="col">How it plays</th><th scope="col">Good for</th><th scope="col">A game takes</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Classic</th><td data-label="How it plays">The bomb goes round the circle, one student at a time.</td><td data-label="Good for">Half a class, up to about 15.</td><td data-label="A game takes">About 15 minutes with 12 to 15 students.</td></tr>
+              <tr><th scope="row">Random</th><td data-label="How it plays">Like Classic, but nobody knows who is next.</td><td data-label="Good for">Half a class. Everyone stays alert.</td><td data-label="A game takes">About the same as Classic.</td></tr>
+              <tr><th scope="row">Everyone at once</th><td data-label="How it plays">Everyone answers the same letters each round.</td><td data-label="Good for">A full class, up to 32.</td><td data-label="A game takes">It varies depending on student skill.</td></tr>
+            </tbody>
+          </table>
+          <p>A full class in Classic takes 20 to 25 minutes. If the lesson is nearly over, Sudden death ends the game in a few minutes. For a new or weaker class, pick Gentle: easier letters, 3 lives and more time.</p>
+
+          <h3>What to say to the class</h3>
+          <p id="say-text" class="say-text">We're playing Wordfire. The bomb shows some letters, like ING. Type an English word with those letters in it, like sing or morning, and press Enter before the bomb goes off. If it goes off on your turn, you lose a heart. Lose them all and you become a ghost. Keep typing: three right answers in a row bring you back. A word can only be used once. Made a typo? Press Esc and try again.</p>
+          <button type="button" class="t-button" data-copy-say>Copy the text</button>
+
+          <details id="checklist" class="fold">
+            <summary><span class="choice-name">A two-minute checklist</span><span class="choice-toggle"><span class="when-closed">Show</span><span class="when-open">Hide</span></span><span class="choice-line">Three things to do before the class comes in.</span></summary>
+            <ol class="t-steps">
+              <li>Open your host link on the computer you teach from.</li>
+              <li>Try the demo, and play one round as a student.</li>
+              <li>Pick a mode from the table above.</li>
+            </ol>
+          </details>
+          <details id="students-see" class="fold">
+            <summary><span class="choice-name">What the students see</span><span class="choice-toggle"><span class="when-closed">Show</span><span class="when-open">Hide</span></span><span class="choice-line">Four pictures of the laptop screens.</span></summary>
+            <div class="shots">
+              <figure><img src="/teachers/students-join.png" width="800" height="450" alt="The join page: a room code box, a nickname box and the Join button"><figcaption>The join page</figcaption></figure>
+              <figure><img src="/teachers/students-emoji.png" width="800" height="450" alt="Picking an emoji from the circle round the bomb"><figcaption>Picking an emoji</figcaption></figure>
+              <figure><img src="/teachers/students-turn.png" width="800" height="450" alt="A student's screen on their turn, with the text box glowing"><figcaption>Your turn</figcaption></figure>
+              <figure><img src="/teachers/students-ghost.png" width="800" height="450" alt="A student's screen as a ghost, in a night sky"><figcaption>Playing as a ghost</figcaption></figure>
+            </div>
+          </details>
+          <details id="settings" class="fold">
+            <summary><span class="choice-name">The settings</span><span class="choice-toggle"><span class="when-closed">Show</span><span class="when-open">Hide</span></span><span class="choice-line">Gentle, Normal and Fast, and what is under More settings.</span></summary>
+            <p class="t-lines"><b>Gentle:</b> mostly easy letters, 3 lives, 15 to 40 seconds a turn.<br><b>Normal:</b> mixed letters, 2 lives, 10 to 30 seconds.<br><b>Fast:</b> mixed letters, 2 lives, 6 to 20 seconds.</p>
+            <p>More settings has the rest: difficulty, the timer, lives, bonus letters, what knocked-out students do, live typing and the colours.</p>
+          </details>
+        </div>
+      </section>
+
+      <section id="wrong" class="part" aria-labelledby="wrong-h">
+        <h2 id="wrong-h">If something goes wrong</h2>
+        <div class="part-body">
+          <div class="fix"><h3>Students can't get in</h3><p>Check the address (no /host at the end) and the code. If several are stuck, run the network check further down on a student laptop.</p></div>
+          <div class="fix"><h3>The projector tab closed</h3><p>Open the host page again and click Reconnect to a running room. The code is still on the students' screens, and the game carries on.</p></div>
+          <div class="fix"><h3>It says the room has closed</h3><p>A room closes after 30 minutes with nothing happening, or when the game is updated. Create a new room and give the class the new code.</p></div>
+          <div class="fix"><h3>A rude name</h3><p>Open More settings, then click Rename or Kick beside the name. After a kick, click Lock room so they can't come straight back.</p></div>
+          <div class="fix"><h3>A student dropped off</h3><p>They come back as the same player when their page reloads. In Classic and Random the bomb waits 5 seconds, then moves on and they lose a heart.</p></div>
+          <div class="fix"><h3>The lesson is nearly over</h3><p>Click Sudden death (Classic and Random). It takes about 3 minutes with 15 students still in, and 6 to 8 with 25.</p></div>
+          <details id="phone" class="fold">
+            <summary><span class="choice-name">Control the game from your phone</span><span class="choice-toggle"><span class="when-closed">Show</span><span class="when-open">Hide</span></span><span class="choice-line">Pause, skip and kick without walking to the computer.</span></summary>
+            <p>Open your host link once on your phone. After that, go to wordfire.netlify.app/control and type the room code.</p>
+          </details>
+        </div>
+      </section>
+
+      <section id="after" class="part" aria-labelledby="after-h">
+        <h2 id="after-h">After a game</h2>
+        <div class="part-body">
+          <details id="words-played" class="fold">
+            <summary><span class="choice-name">Use the words you played</span><span class="choice-toggle"><span class="when-closed">Show</span><span class="when-open">Hide</span></span><span class="choice-line">Copy the word wall into a worksheet or Quizlet.</span></summary>
+            <p>After a game the big screen shows Words we played: every word the class saw, in alphabetical order, with no names. Copy words in the control panel copies them, one per line.</p>
+            <ul class="t-list">
+              <li>Pick five words and write a sentence with each.</li>
+              <li>Sort the words into nouns, verbs and adjectives.</li>
+              <li>Find the longest word and explain it to a partner.</li>
+            </ul>
+          </details>
+          <details id="weaker" class="fold">
+            <summary><span class="choice-name">Keeping weaker students in</span><span class="choice-toggle"><span class="when-closed">Show</span><span class="when-open">Hide</span></span><span class="choice-line">Gentle, ghosts and comebacks.</span></summary>
+            <p>Gentle gives easier letters, 3 lives and more time. Students who are knocked out play on as ghosts, and three right answers in a row bring them back.</p>
+          </details>
+        </div>
+      </section>
+
+      <section id="school" class="part" aria-labelledby="school-h">
+        <h2 id="school-h">For your school</h2>
+        <div class="part-body">
+          <div id="stores">
+            <h3>What Wordfire stores</h3>
+            <p>No accounts and no logins. Students type a name, and it is gone when the room closes.</p>
+            <p>Wordfire keeps anonymous counts of answers and refused words to improve the letters. Never who typed what, in which room or when. A word only shows in the counts after it has been typed in at least 3 different rooms. Practice rooms and games with fewer than 4 players are never counted.</p>
+            <p>Messages sent with the form at the bottom of this page are stored by Netlify, which hosts the site, and emailed to Roy. Netlify checks each message for spam and keeps the sender's network address (IP) with it. Please don't write student names in them.</p>
+          </div>
+          <div id="netcheck">
+            <h3>Check your school network</h3>
+            <p>Use a school laptop on the school network, with a student account if you can.</p>
+            <button type="button" class="t-button" id="netcheck-run">Run the check</button>
+            <div id="netcheck-result" role="status" aria-live="polite"></div>
+          </div>
+          <details id="which-words" class="fold">
+            <summary><span class="choice-name">Which words count</span><span class="choice-toggle"><span class="when-closed">Show</span><span class="when-open">Hide</span></span><span class="choice-line">What is accepted, and what is blocked.</span></summary>
+            <p>British and American spellings both count. So do countries, nationalities and languages, well-known cities, holidays, and brands and apps. First names don't count. Rude words in English and Norwegian are blocked, as answers and as names.</p>
+          </details>
+          <details id="credits" class="fold">
+            <summary><span class="choice-name">Who made it, and credits</span><span class="choice-toggle"><span class="when-closed">Show</span><span class="when-open">Hide</span></span><span class="choice-line">A teacher's project. The code is public.</span></summary>
+            <p>Wordfire is made by Roy, an English teacher in Norway, with help from Claude, an AI assistant. It runs on Netlify, and the code is public on GitHub.</p>
+            <p id="credits-lists" class="t-small"></p>
+          </details>
+        </div>
+      </section>
+
+      <section id="tell" class="part" aria-labelledby="tell-h">
+        <h2 id="tell-h">Tell Roy</h2>
+        <div class="part-body">
+          <p>Roy reads everything. A word that was refused but should count goes straight onto his list. Please don't write student names.</p>
+          <form id="tell-form" name="tell-roy" method="POST" action="/teachers.html" data-netlify="true" netlify-honeypot="bot-field" autocomplete="off">
+            <input type="hidden" name="form-name" value="tell-roy">
+            <div class="t-trap" aria-hidden="true"><label for="tell-bot-field">Leave this empty</label><input type="text" id="tell-bot-field" name="bot-field" tabindex="-1" autocomplete="off"></div>
+            <label for="tell-word">A word that should count</label>
+            <input type="text" id="tell-word" name="word" maxlength="200">
+            <label for="tell-message">Anything else</label>
+            <textarea id="tell-message" name="message" rows="5" maxlength="5000"></textarea>
+            <label for="tell-from">Your name or school (if you like)</label>
+            <input type="text" id="tell-from" name="from" maxlength="200">
+            <button type="submit" class="t-button">Send to Roy</button>
+            <p id="tell-status" class="t-status" role="status" aria-live="polite"></p>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script type="module" src="/app/teachers-page.js"></script>
+</body>
+</html>

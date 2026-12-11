@@ -42,6 +42,41 @@ export function hostKeyValid(key: string, passcode: string, now: number): boolea
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
+/** The host link's secret must be at least this long, or the link is off. */
+export const LINK_SECRET_MIN = 16;
+
+export function linkSecretUsable(secret: string | undefined): secret is string {
+  return typeof secret === "string" && secret.length >= LINK_SECRET_MIN;
+}
+
+let cachedLinkSecret: { linkSecret: string; secret: Buffer } | null = null;
+
+/** Like the host key's secret, but from HOST_LINK_SECRET with its own salt: changing it ends teacher keys only. */
+function teacherKeySecret(linkSecret: string): Buffer {
+  if (cachedLinkSecret?.linkSecret !== linkSecret) cachedLinkSecret = { linkSecret, secret: scryptSync(linkSecret, "wordfire teacher key", 32) };
+  return cachedLinkSecret.secret;
+}
+
+function teacherKeyMac(linkSecret: string, text: string): string {
+  return createHmac("sha256", teacherKeySecret(linkSecret)).update(text, "utf8").digest("base64url");
+}
+
+/** A stateless key for a colleague's computer: t1.<issued, base 36>.<random>.<mac>. */
+export function makeTeacherKey(secret: string, now: number, random: Buffer): string {
+  const text = `t1.${now.toString(36)}.${random.toString("base64url")}`;
+  return `${text}.${teacherKeyMac(secret, text)}`;
+}
+
+export function teacherKeyValid(key: string, secret: string, now: number): boolean {
+  const parts = key.split(".");
+  if (parts.length !== 4 || parts[0] !== "t1" || !/^[0-9a-z]+$/.test(parts[1])) return false;
+  const issued = parseInt(parts[1], 36);
+  if (!Number.isFinite(issued) || issued > now + HOST_KEY_SKEW_MS || now - issued > HOST_KEY_MAX_AGE_MS) return false;
+  const given = Buffer.from(parts[3], "utf8");
+  const expected = Buffer.from(teacherKeyMac(secret, parts.slice(0, 3).join(".")), "utf8");
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
 const WINDOW_MS = 60_000;
 const MAX_PER_KEY = 5;
 const MAX_IN_ALL = 30;

@@ -24,7 +24,7 @@ The page checks the passcode by opening a control connection to the room (the sa
 Each bot is an ordinary student connection with the same messages a laptop sends (`join`, `typing`, `submit`). It uses `public/app/net.js`, so it reconnects after Netlify's 30-minute limit.
 
 - **Names:** "Bot Ada", "Bot Ben" and so on, so they're never mixed up with students. Each bot gets an emoji the usual way.
-- **Words:** from a copy of the known words (`public/bots/words.txt`, written by `npm run build:words`). A bot never repeats its own word. When a word is refused, the bot tries another one once.
+- **Words:** from a copy of the known words (`public/app/bot-words.txt`, written by `npm run build:words`). A bot never repeats its own word. When a word is refused, the bot tries another one once.
 - **Its turn:** after a short wait it types its first letters, then answers. About one turn in five it gives up after a few letters and lets the bomb go off, so hearts are lost and some bots go out.
 - **Answering silently:** when it isn't its turn and silent answers are on, a bot sometimes answers silently, as students do. A ghost bot sometimes answers as a ghost.
 - **Speeds** (wait before answering on its turn, and the chance of a silent or ghost answer per prompt):

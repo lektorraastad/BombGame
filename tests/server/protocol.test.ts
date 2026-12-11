@@ -134,3 +134,14 @@ test("stats takes a passcode or a host key; statsReset takes the typed passcode 
   bad(JSON.stringify({ t: "statsReset" }));
   bad(JSON.stringify({ t: "statsReset", passcode: ["p"] }));
 });
+
+test("create settings keep only mode, preset and theme (strings of at most 20); other keys or types make the message null", () => {
+  const settings = { mode: "random", preset: "gentle", theme: "enamel" };
+  ok({ t: "create", passcode: "p", token: "t", settings });
+  ok({ t: "create", token: "t", hostKey: "k", settings: { mode: "classic" } });
+  bad(JSON.stringify({ t: "create", passcode: "p", token: "t", settings: { lives: 9 } }));
+  bad(JSON.stringify({ t: "create", passcode: "p", token: "t", settings: { mode: 3 } }));
+  bad(JSON.stringify({ t: "create", passcode: "p", token: "t", settings: { mode: "x".repeat(21) } }));
+  bad(JSON.stringify({ t: "create", token: "t", hostKey: "k", settings: "classic" }));
+  bad(JSON.stringify({ t: "create", passcode: "p", token: "t", settings: [] }));
+});

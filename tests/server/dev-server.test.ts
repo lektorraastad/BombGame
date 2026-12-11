@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { connect as tcpConnect, type Socket } from "node:net";
 import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
-import { startDevServer } from "../../scripts/dev-server.ts";
+import { startDevServer, startLine, DEV_LINK_SECRET } from "../../scripts/dev-server.ts";
 import { health, wordsErrorKind } from "../../src/server/health.ts";
 
 delete process.env.HOST_PASSCODE; // the dev server then uses "test"
@@ -81,10 +81,14 @@ test("serves the join page and the check page", async () => {
   const root = await fetch(server.url + "/");
   assert.equal(root.status, 200);
   assert.match(root.headers.get("content-type") ?? "", /^text\/html/);
-  // Students would hammer the passcode, so the join page doesn't link to /host. Roy finds it in the README.
+  // The "Host a game" link is in the page but hidden; the page shows it only on a computer with a host key.
   const joinPage = await root.text();
-  assert.doesNotMatch(joinPage, /href="\/host"/);
-  assert.doesNotMatch(joinPage, /Host a game/);
+  assert.match(joinPage, /<a id="hostgame"[^>]*href="\/host"[^>]*\bhidden\b/);
+
+  const teachers = await fetch(server.url + "/teachers");
+  assert.equal(teachers.status, 200);
+  assert.match(teachers.headers.get("content-type") ?? "", /^text\/html/);
+  assert.match(await teachers.text(), /For teachers/);
 
   const check = await fetch(server.url + "/check/");
   assert.equal(check.status, 200);
@@ -115,6 +119,7 @@ test("health reports word counts", async () => {
   assert.deepEqual(body.words, summary.counts);
   assert.equal(typeof body.rooms, "number");
   assert.equal(body.counting, "test");
+  assert.equal(body.hostLink, "on");
   assert.equal(typeof body.startedAt, "number");
   assert.ok(body.startedAt <= Date.now());
 });
@@ -123,7 +128,8 @@ test("health without words is a 500 with words-not-loaded and the error kind", (
   assert.deepEqual(health(null, 3, 1000, "ENOENT"), { status: 500, body: { ok: false, error: "words-not-loaded", kind: "ENOENT" } });
   assert.deepEqual(health(null, 3, 1000), { status: 500, body: { ok: false, error: "words-not-loaded", kind: "unknown" } });
   const counts = { dictionary: 1, known: 2, beginner: 5, blockedWords: 3, blockedNames: 4 };
-  assert.deepEqual(health(counts, 3, 1000), { status: 200, body: { ok: true, words: counts, rooms: 3, startedAt: 1000, counting: "off" } });
+  assert.deepEqual(health(counts, 3, 1000), { status: 200, body: { ok: true, words: counts, rooms: 3, startedAt: 1000, counting: "off", hostLink: "off" } });
+  assert.equal((health(counts, 3, 1000, "unknown", "off", "on").body as { hostLink: string }).hostLink, "on");
 });
 
 test("wordsErrorKind names the kind of failure, never a path or file contents", () => {
@@ -363,4 +369,38 @@ test("an upgrade to any other path is refused", async () => {
     );
   });
   assert.match(res, /^HTTP\/1\.1 404/);
+});
+
+test("the start line names the dev link secret but never a real one", () => {
+  assert.ok(startLine("http://x", {}).includes(`/host#${DEV_LINK_SECRET}`));
+  assert.ok(startLine("http://x", { HOST_LINK_SECRET: "" }).includes(`/host#${DEV_LINK_SECRET}`));
+  const real = "a-real-secret-that-must-not-print";
+  assert.ok(!startLine("http://x", { HOST_LINK_SECRET: real }).includes(real));
+});
+
+test("/api/check/ping answers ok", async () => {
+  const res = await fetch(server.url + "/api/check/ping");
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).ok, true);
+});
+
+test("/api/check/ws says hello and answers a ping with a pong", async () => {
+  const ws = new WebSocket(server.url.replace(/^http/, "ws") + "/api/check/ws");
+  const msgs: any[] = [];
+  const waitFor = (type: string) =>
+    new Promise<any>((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error("no " + type)), 5000);
+      const check = () => {
+        const m = msgs.find((x) => x.type === type);
+        if (m) { clearTimeout(t); resolve(m); }
+      };
+      ws.addEventListener("message", check);
+      check();
+    });
+  ws.addEventListener("message", (ev) => msgs.push(JSON.parse(String(ev.data))));
+  await waitFor("hello");
+  ws.send(JSON.stringify({ type: "ping", id: 7 }));
+  const pong = await waitFor("pong");
+  assert.equal(pong.id, 7);
+  ws.close();
 });

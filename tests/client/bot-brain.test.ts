@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SPEEDS, BOT_NAMES, FAIL_RATE, fits, pickWord, createBrain, joinErrorText } from "../../public/bots/bot-brain.js";
+import { SPEEDS, BOT_NAMES, FAIL_RATE, fits, pickWord, createBrain, joinErrorText } from "../../public/app/bot-brain.js";
 
 const WORDS = ["ant", "and", "band", "hand", "sand", "candle", "cat", "dog"];
 /** A random() that always returns r. */

@@ -5,19 +5,27 @@ import { createCountdown, URGENT_MS } from "./countdown.js";
 import { createSound, createSoundDriver, nextLevel, readLevel } from "./sound.js";
 import { renderProjector } from "./render-projector.js";
 import { reasonText } from "./render-player.js";
-import { CREDITS } from "./credits.js";
 import { mountPanel } from "./panel-page.js";
 import { themeOf } from "./theme.js";
 import { BOMB_CSS } from "./bomb.js";
 import { createMotion } from "./motion.js";
 import { finaleCues } from "./finale.js";
 import { renderLogo } from "./logo.js";
-import { cleanCode, codeSlots, joinExample } from "./join-form.js";
-import { safeStore, readHostKey, saveHostKey, forgetHostKey, readChoices, rememberChoices, choicesMessage, readPractice, rememberPractice } from "./host-memory.js";
+import { cleanCode, codeSlots, joinExample, joinLink } from "./join-form.js";
+import { safeStore, readHostKey, saveHostKey, forgetHostKey, readChoices, rememberChoices, createChoices, forgetPractice } from "./host-memory.js";
+import { claimLink, linkSecretFrom } from "./host-link.js";
+import { chooseCard, modeLine, createSetupLine, linkMessage } from "./host-cards.js";
+import { createPlayers, loadBotWords } from "./demo-players.js";
 import { renderHostBar, barShown, barFocusAfter, END_CONFIRM_MS } from "./host-bar.js";
 
 const HOST_TOKEN = "bomb.hostToken";
 const HOST_CODE = "bomb.hostCode";
+/** The demo room's computer players, and how long they take to answer. */
+const DEMO_PLAYERS = 8;
+/** A random id kept once per browser: a new demo closes this computer's earlier one. */
+const DEMO_ID_STORE = "wordfire.demoId";
+/** Set in this tab while its room is a demo, so a refresh can close it. */
+const DEMO_FLAG = "bomb.demo";
 /** The browser's storage, safe even when it is blocked. */
 const store = safeStore(() => localStorage);
 
@@ -39,6 +47,27 @@ const deps = () => ({
   url: location.origin.replace(/^http/, "ws") + "/api/ws",
   setTimeout: (/** @type {() => void} */ fn, /** @type {number} */ ms) => setTimeout(fn, ms),
   clearTimeout: (/** @type {any} */ h) => clearTimeout(h),
+});
+
+// The shared host link (/host#secret): first thing, so the secret leaves the address bar at once.
+// The key it gives is kept like a remembered computer's; the secret itself is never kept.
+/** True once this visit's link made this computer remembered (it held no key before): the welcome shows. */
+let justLinked = false;
+/** The link is being checked: the host link card says so until the answer is in. */
+const pageHash = /** @type {any} */ (window).__wordfireHash ?? location.hash; // host.html moved it out of the address bar
+const linkPending = linkSecretFrom(pageHash) !== null;
+const hadKey = readHostKey(store) !== null;
+const linking = claimLink({
+  hash: pageHash,
+  replaceUrl: (url) => history.replaceState(null, "", url),
+  path: location.pathname,
+  store,
+  // A connection of its own, closed as soon as it has answered.
+  connect: (hello, onMessage) => {
+    const c = createConnection(deps(), onMessage, () => {});
+    c.setHello(hello);
+    return c;
+  },
 });
 
 /** @param {string} reason */
@@ -73,10 +102,11 @@ $("joinbomb").innerHTML = joinExample();
 
 const passBox = /** @type {HTMLInputElement} */ ($("passcode"));
 const rememberBox = /** @type {HTMLInputElement} */ ($("remember"));
-/** Practice room (not counted): this computer remembers the tick. */
+/** Practice room (not counted): never remembered. */
 const practiceBox = /** @type {HTMLInputElement} */ ($("practice"));
-practiceBox.checked = readPractice(store);
-practiceBox.addEventListener("change", () => rememberPractice(store, practiceBox.checked));
+// The Practice room tick is never remembered: it starts unticked, and the old stored value goes.
+practiceBox.checked = false;
+forgetPractice(store);
 const rejoinCode = /** @type {HTMLInputElement} */ ($("rejoincode"));
 const rejoinPass = /** @type {HTMLInputElement} */ ($("rejoinpass"));
 /** The reconnect form's own Remember me: Create a room's box is hidden while this form is open. */
@@ -84,24 +114,49 @@ const rejoinRemember = /** @type {HTMLInputElement} */ ($("rejoinremember"));
 
 /** Which start-page form sent the last hello, so its error shows under it. @type {"create" | "rejoin"} */
 let startForm = "create";
-/** Whether the last welcome came from Create a room: then the first lobby view gets the remembered choices. */
-let fromCreate = false;
 
-/** Shows the card's state for this computer: the passcode box, or "Welcome back" when it is remembered. */
-function showSignIn() {
+/** What the start page shows: which card, and its parts. */
+let passcodeOpen = false;
+let rejoinOpen = false;
+let stepsOpen = false;
+/** The Create card's Mode, Setup and theme: this computer's last ones, or Classic and Normal. */
+let choices = createChoices(readChoices(store));
+
+const CARDS = ["welcome", "create", "link-needed", "rejoin"];
+/** @type {Record<string, string>} */
+const CARD_IDS = { welcome: "card-welcome", create: "card-create", "link-needed": "card-link", rejoin: "card-rejoin" };
+const LEFT_LINE = "Open this page on the screen the class can see.";
+const WELCOME_LINE = "A word game for English lessons. Students play on their laptops, and you run it from the big screen.";
+
+/** Shows the one card for this computer's state, with the Create card's choices painted. */
+function render() {
   const remembered = readHostKey(store) !== null;
+  const card = chooseCard({ hasKey: remembered, justLinked, passcodeOpen, rejoinOpen, stepsOpen });
+  for (const name of CARDS) $(CARD_IDS[name]).hidden = name !== card;
+  $("join-line").textContent = card === "welcome" ? WELCOME_LINE : LEFT_LINE;
+  // "You're in" is only true right after the host link; reached from "How a lesson works" it is just the steps.
+  $("welcome-title").textContent = justLinked ? "You're in" : "How a lesson works";
+  $("welcome-tick").style.display = justLinked ? "" : "none";
+  $("welcome-note").hidden = !justLinked;
   $("signin-first").hidden = remembered;
   $("signin-back").hidden = !remembered;
   $("rejoinpass-row").hidden = remembered;
-  $("join-link").hidden = remembered;
-  $("forget-link").hidden = !remembered;
+  for (const b of document.querySelectorAll("[data-create-mode]")) b.setAttribute("aria-pressed", String(/** @type {HTMLElement} */ (b).dataset.createMode === choices.mode));
+  for (const b of document.querySelectorAll("[data-create-preset]")) b.setAttribute("aria-pressed", String(/** @type {HTMLElement} */ (b).dataset.createPreset === choices.preset));
+  $("mode-line").textContent = modeLine(choices.mode);
+  $("setup-line").textContent = createSetupLine(choices.mode, choices.preset);
 }
 
-/** Opens or closes the reconnect form in the card, in place of Create a room. @param {boolean} open */
+/** Shows the text under the start card's button, or under the host link card when that is the card. @param {string} text */
+function setStartError(text) {
+  $("createerror").textContent = text;
+  $("linkerror").textContent = text;
+}
+
+/** Opens or closes the reconnect card, in place of the others. @param {boolean} open */
 function showRejoin(open) {
-  $("createform").hidden = open;
-  $("rejoinform").hidden = !open;
-  $("reconnect-link").textContent = open ? "Back to Create a room" : "Reconnect to a running room";
+  rejoinOpen = open;
+  render();
   if (open) rejoinCode.focus();
   paintCode();
 }
@@ -111,9 +166,54 @@ function paintCode() {
   $("rejoin-slots").innerHTML = codeSlots(rejoinCode.value, document.activeElement === rejoinCode);
 }
 
+/** How long Copy link says "Copied". */
+const COPIED_MS = 2000;
+// Copy link on the waiting screen: "Copied" for a moment, or the link in a box when the clipboard refuses.
+// Both belong to one room: showStart() clears them when the room ends.
+let linkCopied = false;
+let linkFallbackOpen = false;
+/** @type {any} */ let linkTimer = null;
+
+// The waiting screen's name box (a click on a seat): which seat, whether Remove is armed, the error
+// line, and the typed text and cursor, which a redraw would otherwise lose. A name box lives only in
+// the lobby of the room being hosted: showStart() and every view without its student close it.
+/** @type {{ pid: string, armed: boolean, error: string } | null} */ let nameBox = null;
+/** @type {string | null} */ let nameText = null;
+let nameSel = [0, 0];
+let nameFocus = false;
+let renamePending = false;
+/** @type {any} */ let nameTimer = null;
+/** How long Remove says "Really remove?" (as the control window's Kick). */
+const KICK_CONFIRM_MS = 3000;
+
+/** Shut the name box. @param {boolean} [refocus] give the focus back to its seat (for the keyboard) */
+function closeNameBox(refocus = false) {
+  const pid = nameBox?.pid;
+  if (nameTimer !== null) clearTimeout(nameTimer);
+  nameTimer = null;
+  nameBox = null;
+  nameText = null;
+  nameFocus = false;
+  renamePending = false;
+  if (!view) return;
+  draw();
+  if (refocus && pid) /** @type {HTMLElement | null} */ ($("projector").querySelector(`[data-seat="${CSS.escape(pid)}"]`))?.focus();
+}
+
 /** @param {string} text */
 function showStart(text) {
+  nameBox = null;
+  nameText = null;
+  nameFocus = false;
+  renamePending = false;
+  if (nameTimer !== null) clearTimeout(nameTimer);
+  nameTimer = null;
+  if (linkTimer !== null) clearTimeout(linkTimer);
+  linkTimer = null;
+  linkCopied = false;
+  linkFallbackOpen = false;
   hosting = false;
+  demoBusy = false;
   view = null;
   closeOverlay();
   document.documentElement.dataset.theme = "workshop";
@@ -123,8 +223,8 @@ function showStart(text) {
   $("start").hidden = false;
   $("projector").hidden = true;
   $("netstatus").hidden = true;
-  showSignIn();
-  $("createerror").textContent = startForm === "create" ? text : "";
+  render();
+  setStartError(startForm === "create" ? text : "");
   $("rejoinerror").textContent = startForm === "rejoin" ? text : "";
   /** @type {HTMLButtonElement} */ ($("createbtn")).disabled = false;
   /** @type {HTMLButtonElement} */ ($("rejoinbtn")).disabled = false;
@@ -134,6 +234,11 @@ function showStart(text) {
 function forgetRoom() {
   sessionStorage.removeItem(HOST_TOKEN);
   sessionStorage.removeItem(HOST_CODE);
+  sessionStorage.removeItem(DEMO_FLAG);
+  demoBusy = false;
+  demoClosing = false;
+  players?.stop();
+  players = null;
   conn?.close();
   conn = null;
 }
@@ -162,14 +267,96 @@ $("createform").addEventListener("submit", (ev) => {
   ev.preventDefault();
   startForm = "create";
   const cred = credentials(passBox.value, rememberBox.checked);
-  if (!cred) return void ($("createerror").textContent = "Type the host passcode");
-  $("createerror").textContent = "Connecting…";
+  if (!cred) return void setStartError("Type the host passcode");
+  setStartError("Connecting…");
   /** @type {HTMLButtonElement} */ ($("createbtn")).disabled = true;
-  fromCreate = true;
   // A practice room's games are never counted (set once, when the room is made).
   const practice = practiceBox.checked ? { practice: true } : {};
-  connect({ t: "create", token: tabToken("bomb.token"), ...cred, ...practice });
+  connect({ t: "create", token: tabToken("bomb.token"), ...cred, ...practice, settings: { ...choices } });
 });
+
+// ---- the demo: a practice room with computer players that live in this tab ----
+
+/** @type {ReturnType<typeof createPlayers> | null} */
+let players = null;
+/** A demo is being made (words loading, or waiting for the room): a second click does nothing. */
+let demoBusy = false;
+/** The page reloaded into a demo: it closes the room as soon as it is back in it. */
+let demoClosing = false;
+
+/** This browser's demo id, made once. */
+function demoId() {
+  let id = store.getItem(DEMO_ID_STORE);
+  if (!id) {
+    id = crypto.randomUUID();
+    store.setItem(DEMO_ID_STORE, id);
+  }
+  return id;
+}
+
+/** "Try the demo", from the welcome or the Create card: the Mode and Setup chosen there are not used. */
+async function startDemo() {
+  if (demoBusy) return;
+  startForm = "create";
+  const cred = credentials(passBox.value, rememberBox.checked);
+  justLinked = false;
+  stepsOpen = false; // a card with a message line shows: the Create card, or the passcode box
+  /** @type {HTMLDetailsElement} */ ($("steps")).open = false;
+  render();
+  if (!cred) return void setStartError("Type the host passcode");
+  demoBusy = true;
+  setStartError("Starting the demo…");
+  /** @type {string[]} */
+  let words;
+  try {
+    words = await loadBotWords(fetch);
+  } catch {
+    demoBusy = false;
+    return void setStartError("Couldn't start the demo. Refresh the page and try again.");
+  }
+  demoWords = words;
+  connect({ t: "create", token: tabToken("bomb.token"), ...cred, demo: true, demoId: demoId() });
+}
+/** @type {string[]} */
+let demoWords = [];
+
+let playersStarting = false;
+
+/** The eight players join once the room exists; a reconnect finds them already there. */
+async function startPlayers() {
+  if (players || playersStarting) return;
+  if (demoWords.length === 0) {
+    // A demo reattached by Reconnect: this page has not loaded the words yet.
+    playersStarting = true;
+    try {
+      demoWords = await loadBotWords(fetch);
+    } catch {
+      return;
+    } finally {
+      playersStarting = false;
+    }
+    if (players || !hosting) return;
+  }
+  players = createPlayers({
+    WebSocket,
+    url: location.origin.replace(/^http/, "ws") + "/api/ws",
+    setTimeout: (fn, ms) => setTimeout(fn, ms),
+    clearTimeout: (h) => clearTimeout(h),
+    random: Math.random,
+    words: demoWords,
+  });
+  players.start(code, DEMO_PLAYERS, "normal", () => {});
+}
+
+/** Leave the demo: the server closes the room, the players go, and the Create card shows. */
+function leaveDemo() {
+  send({ t: "cmd", cmd: "closeDemo" });
+  forgetRoom();
+  showStart("");
+}
+
+$("welcome-demo").addEventListener("click", () => void startDemo());
+onLink("create-demo", () => void startDemo());
 
 // A projector tab that was closed or crashed: reattach to the running room with its code and the
 // passcode (or the remembered key).
@@ -188,26 +375,74 @@ $("rejoinform").addEventListener("submit", (ev) => {
   if (!cred) return void ($("rejoinerror").textContent = "Type the host passcode");
   $("rejoinerror").textContent = "Connecting…";
   /** @type {HTMLButtonElement} */ ($("rejoinbtn")).disabled = true;
-  fromCreate = false;
   connect({ t: "host", code: roomCode, token: tabToken("bomb.token"), ...cred });
 });
 
-$("reconnect-link").addEventListener("click", (ev) => {
-  ev.preventDefault();
-  showRejoin($("rejoinform").hidden);
+/** Link clicks on the cards: they change what shows, never reload the page. @param {string} id @param {() => void} fn */
+function onLink(id, fn) {
+  $(id).addEventListener("click", (ev) => {
+    ev.preventDefault();
+    fn();
+  });
+}
+onLink("reconnect-link", () => showRejoin(true));
+onLink("reconnect-link-3", () => showRejoin(true));
+onLink("rejoin-back", () => showRejoin(false));
+onLink("havepass", () => {
+  passcodeOpen = true;
+  setStartError("");
+  render();
+  passBox.focus();
 });
-$("forget-link").addEventListener("click", (ev) => {
-  ev.preventDefault();
+onLink("create-steps", () => {
+  stepsOpen = true;
+  /** @type {HTMLDetailsElement} */ ($("steps")).open = true;
+  render();
+});
+/** Forget this computer: its key goes, and the host link card shows. */
+function forgetComputer() {
   forgetHostKey(store);
-  showSignIn();
-  $("createerror").textContent = "";
+  justLinked = false;
+  stepsOpen = false;
+  /** @type {HTMLDetailsElement} */ ($("steps")).open = false;
+  passcodeOpen = false;
+  render();
+  setStartError("");
   $("rejoinerror").textContent = "";
+}
+onLink("forget-link", forgetComputer);
+onLink("welcome-forget", forgetComputer);
+// "Create a room" on the welcome only swaps the card for the Create screen: it creates nothing yet.
+$("welcome-create").addEventListener("click", () => {
+  justLinked = false;
+  stepsOpen = false;
+  /** @type {HTMLDetailsElement} */ ($("steps")).open = false;
+  render();
+  /** @type {HTMLElement} */ ($("createbtn")).focus();
+});
+// Mode and Setup on the Create card.
+$("card-create").addEventListener("click", (ev) => {
+  const el = /** @type {HTMLElement} */ (ev.target).closest("button");
+  if (!el) return;
+  const mode = el.dataset.createMode;
+  const preset = el.dataset.createPreset;
+  if (mode === "classic" || mode === "random" || mode === "everyone") choices = { ...choices, mode };
+  else if (preset === "gentle" || preset === "normal" || preset === "fast") choices = { ...choices, preset };
+  else return;
+  render();
 });
 
 /** @param {any} msg */
 function onMessage(msg) {
   if (msg.t === "welcome") {
     code = msg.code;
+    if (demoClosing) {
+      // A refresh of a demo: the computer players were in the old page, so the room is closed.
+      demoClosing = false;
+      conn?.send({ t: "cmd", cmd: "closeDemo" });
+      forgetRoom();
+      return showStart("");
+    }
     if (typeof msg.hostKey === "string" && msg.hostKey) saveHostKey(store, msg.hostKey);
     if (msg.hostToken) {
       sessionStorage.setItem(HOST_TOKEN, msg.hostToken);
@@ -218,18 +453,30 @@ function onMessage(msg) {
     passBox.value = "";
     rejoinPass.value = "";
     hosting = true;
+    demoBusy = false;
     $("start").hidden = true;
     $("projector").hidden = false;
   } else if (msg.t === "view") {
     view = msg.view;
-    // A new room's first lobby view still has today's default theme while the remembered choices are
-    // on their way: the page takes the remembered theme at once, rather than flash Workshop first.
-    const sent = view.phase === "lobby" ? lobbyChoices(view) : null;
-    document.documentElement.dataset.theme = sent?.theme ?? themeOf(view);
+    if (view.demo === true) {
+      if (sessionStorage.getItem(DEMO_FLAG) === null) sessionStorage.setItem(DEMO_FLAG, "1");
+      void startPlayers();
+    }
+    if (view.phase === "lobby") lobbyChoices(view);
+    // The box shuts when its student has left, or the game has started.
+    if (nameBox && (view.phase !== "lobby" || !(Array.isArray(view.players) ? view.players : []).some((/** @type {any} */ p) => p.id === nameBox?.pid))) closeNameBox();
+    document.documentElement.dataset.theme = themeOf(view);
     countdown.update(view);
     motion.view(view);
     sounds.view(view);
     if (view.phase !== "playing" && view.phase !== "paused") disarmEnd();
+    draw();
+  } else if (msg.t === "result") {
+    // Only the answer to a rename from the name box matters here (the game bar and the lobby corners need none).
+    if (!renamePending || !nameBox) return;
+    renamePending = false;
+    if (msg.ok) return closeNameBox(true);
+    nameBox = { ...nameBox, error: NAME_REFUSED };
     draw();
   } else if (msg.t === "error") {
     // While hosting, only a closed room ends the page; anything else (such as "already-running")
@@ -239,7 +486,11 @@ function onMessage(msg) {
     if (msg.reason === "bad-host-key") {
       // A key from another passcode, or older than a year: this computer signs in again.
       forgetHostKey(store);
-      return showStart(reasonText(msg.reason));
+      rejoinOpen = false;
+      passcodeOpen = false;
+      showStart("");
+      // The host link card's own line (showStart only fills the Create card's error).
+      return void ($("linkerror").textContent = "This computer's host link has stopped working. Ask for the new one.");
     }
     if (!hosting && startForm === "rejoin" && msg.reason === "no-room") return showStart("No running room has that code. Check the code, or create a new room.");
     showStart(hosting || msg.reason === "no-room" ? "That room has closed. Create a new one." : createErrorText(msg.reason));
@@ -247,21 +498,13 @@ function onMessage(msg) {
 }
 
 /**
- * The remembered mode, setup and theme: a new room gets them with its first lobby view (only after
- * Create a room, never after a reconnect or refresh), and every lobby view keeps them up to date.
- * Returns the choices it sent to the room, or null.
+ * Every lobby view keeps the remembered mode, setup and theme up to date. (A new room already
+ * has them: they travel with Create.)
  * @param {any} v
  */
 function lobbyChoices(v) {
-  if (fromCreate) {
-    fromCreate = false;
-    const choices = readChoices(store);
-    const msg = choicesMessage(choices);
-    // The room still has today's defaults: they are not stored over the choices being sent.
-    if (msg && conn?.send(msg)) return choices;
-  }
-  if (v.setup) rememberChoices(store, v.setup, themeOf(v));
-  return null;
+  // A demo always starts Classic and Normal and never changes what this computer remembers.
+  if (v.setup && v.demo !== true) rememberChoices(store, v.setup, themeOf(v));
 }
 
 /** @param {string} s */
@@ -300,7 +543,10 @@ function focusedButton() {
     const v = act.getAttribute(attr);
     if (v !== null) return `[${attr}="${CSS.escape(v)}"]`;
   }
-  for (const attr of ["data-start", "data-more", "data-sound"]) if (act.hasAttribute(attr)) return `[${attr}]`;
+  if (act.hasAttribute("data-link-fallback")) return "[data-link-fallback]";
+  const seat = act.getAttribute("data-seat");
+  if (seat !== null) return `[data-seat="${CSS.escape(seat)}"]`;
+  for (const attr of ["data-start", "data-more", "data-sound", "data-copy-link", "data-demo-join", "data-demo-leave", "data-name-save", "data-name-remove", "data-name-close"]) if (act.hasAttribute(attr)) return `[${attr}]`;
   return null;
 }
 
@@ -311,17 +557,27 @@ function draw(again = true) {
   const countdownMs = countdown.remainingMs();
   const bomb = motion.bombState(countdownMs, shown.phase === "playing" && !shown.paused);
   const ui = {
-    countdownMs, credits: CREDITS, site: location.host, bomb, popElapsed: motion.popElapsed, ringAspect,
+    countdownMs, site: location.host, bomb, popElapsed: motion.popElapsed, ringAspect,
     word: motion.word(), refused: motion.refused(), hearts: motion.hearts(), heartUps: motion.heartUps(), sparks: motion.sparks(), win: motion.win(),
     suddenAnnounce: motion.suddenAnnounce(),
     finale: motion.finale(),
     examples: motion.examplesShown(shown) ? shown.examples : null,
     examplesPrompt: motion.examplesShown(shown) ? shown.examplesPrompt ?? null : null,
     lobbyHover, soundText: SOUND_TEXT[soundLevel],
+    nameBox,
+    linkCopied, linkFallback: linkFallbackOpen && view.code ? joinLink(location.origin, String(view.code)) : null,
   };
   /** @param {number | undefined} maxWords */
   const paint = (maxWords) => void ($("projector").innerHTML = renderProjector(shown, { ...ui, maxWords }));
-  const keep = focusedButton();
+  // The name box's text box: keep its text, cursor and focus (a view or an animation can redraw while the host types).
+  const nameIn = /** @type {HTMLInputElement | null} */ ($("projector").querySelector("[data-name-input]"));
+  // Only the text of this seat's own box: after a press on another seat the old box's input is not read.
+  if (nameIn && nameBox && nameIn.dataset.namePid === nameBox.pid) {
+    nameText = nameIn.value;
+    nameSel = [nameIn.selectionStart ?? nameIn.value.length, nameIn.selectionEnd ?? nameIn.value.length];
+    nameFocus = document.activeElement === nameIn;
+  }
+  const keep = nameFocus ? null : focusedButton();
   // A keyboard focus is shown on the new button too (its ring); a clicked button's is not.
   const keepRing = keep !== null && document.activeElement?.matches(":focus-visible") === true;
   const wasPainting = painting;
@@ -329,7 +585,17 @@ function draw(again = true) {
   try {
     paint(wallFit.maxWords);
     if (shown.phase === "results" && shown.results?.step === "words") fitWall(paint, Array.isArray(shown.results.words) ? shown.results.words : []);
+    const input = /** @type {HTMLInputElement | null} */ ($("projector").querySelector("[data-name-input]"));
+    if (input && nameBox) {
+      if (nameText !== null) input.value = nameText;
+      if (nameFocus) {
+        input.focus();
+        if (nameText === null) input.select();
+        else input.setSelectionRange(nameSel[0], nameSel[1]);
+      }
+    }
     if (keep) /** @type {HTMLElement | null} */ ($("projector").querySelector(keep))?.focus(/** @type {any} */ ({ focusVisible: keepRing }));
+    if (keep === "[data-link-fallback]") /** @type {HTMLInputElement | null} */ ($("projector").querySelector(keep))?.select();
   } finally {
     painting = wasPainting;
   }
@@ -362,9 +628,12 @@ const send = (msg) => conn?.send(msg) ?? false;
 $("projector").addEventListener("click", (ev) => {
   const el = /** @type {HTMLElement} */ (ev.target).closest("button");
   if (!el || !view) return;
+  if (ev.detail > 0 && el.matches("[data-name-save], [data-name-remove], [data-name-close]")) return; // done on the press
+  if (el.hasAttribute("data-demo-join")) return void window.open(joinLink(location.origin, code), "_blank");
+  if (el.hasAttribute("data-demo-leave")) return leaveDemo();
   if (el.matches("[data-start]")) {
     if (el.matches(":disabled")) return;
-    if (view.setup) rememberChoices(store, view.setup, themeOf(view));
+    if (view.setup && view.demo !== true) rememberChoices(store, view.setup, themeOf(view));
     return void send({ t: "cmd", cmd: "start" });
   }
   const mode = el.dataset.mode;
@@ -373,7 +642,119 @@ $("projector").addEventListener("click", (ev) => {
   if (preset) return void send({ t: "cmd", cmd: "settings", settings: { preset } });
   if (el.hasAttribute("data-more")) return openOverlay();
   if (el.hasAttribute("data-sound")) return cycleSound();
+  if (el.hasAttribute("data-copy-link")) return copyLink();
+  if (el.hasAttribute("data-name-save")) return saveName();
+  if (el.hasAttribute("data-name-remove")) return removeName();
+  if (el.hasAttribute("data-name-close")) return closeNameBox(true);
 });
+
+// ---- the waiting screen's name box: click a name to rename or remove it ----
+
+const NAME_REFUSED = "That name isn't allowed.";
+
+/** Open the box at a seat: the press itself opens it, so a redraw between press and release can't lose the click. @param {string} pid */
+function openNameBox(pid) {
+  if (!view || view.phase !== "lobby") return;
+  if (nameTimer !== null) clearTimeout(nameTimer);
+  nameTimer = null;
+  renamePending = false;
+  nameBox = { pid, armed: false, error: "" };
+  nameText = null;
+  nameFocus = true;
+  draw();
+}
+
+function saveName() {
+  if (!nameBox) return;
+  const input = /** @type {HTMLInputElement | null} */ ($("projector").querySelector("[data-name-input]"));
+  const nickname = (input?.value ?? nameText ?? "").trim();
+  if (!nickname) {
+    nameBox = { ...nameBox, error: NAME_REFUSED };
+    return draw();
+  }
+  renamePending = send({ t: "cmd", cmd: "rename", pid: nameBox.pid, nickname });
+}
+
+/** Remove: the first click asks again, a second within 3 seconds removes the student. */
+function removeName() {
+  if (!nameBox) return;
+  if (nameTimer !== null) clearTimeout(nameTimer);
+  nameTimer = null;
+  if (nameBox.armed) {
+    send({ t: "cmd", cmd: "kick", pid: nameBox.pid });
+    return closeNameBox();
+  }
+  nameBox = { ...nameBox, armed: true };
+  nameTimer = setTimeout(() => {
+    nameTimer = null;
+    if (nameBox) nameBox = { ...nameBox, armed: false };
+    draw();
+  }, KICK_CONFIRM_MS);
+  draw();
+}
+
+$("projector").addEventListener("pointerdown", (ev) => {
+  if (ev.button !== 0) return;
+  // The box's buttons act on the press too (a redraw between press and release would lose the click);
+  // the click that follows a mouse press (detail > 0) is then skipped. A keyboard click (detail 0) still works.
+  const act = /** @type {HTMLElement} */ (ev.target).closest("[data-name-save], [data-name-remove], [data-name-close]");
+  if (act) {
+    ev.preventDefault();
+    return act.hasAttribute("data-name-save") ? saveName() : act.hasAttribute("data-name-remove") ? removeName() : closeNameBox(true);
+  }
+  const seat = /** @type {HTMLElement} */ (ev.target).closest("[data-seat]");
+  if (!(seat instanceof HTMLElement) || !seat.dataset.seat) return;
+  // The press opens the box; the rest of this press (focus, click) must not undo it.
+  ev.preventDefault();
+  openNameBox(seat.dataset.seat);
+});
+$("projector").addEventListener("keydown", (ev) => {
+  const t = /** @type {HTMLElement} */ (ev.target);
+  if (t.hasAttribute("data-seat") && (ev.key === "Enter" || ev.key === " ")) {
+    ev.preventDefault();
+    return openNameBox(t.dataset.seat ?? "");
+  }
+  if (!nameBox) return;
+  if (ev.key === "Escape") {
+    ev.preventDefault();
+    ev.stopPropagation();
+    return closeNameBox(true);
+  }
+  if (ev.key === "Enter" && t.hasAttribute("data-name-input")) {
+    ev.preventDefault();
+    saveName();
+  }
+});
+$("projector").addEventListener("input", (ev) => {
+  const t = /** @type {HTMLInputElement} */ (ev.target);
+  if (t.hasAttribute?.("data-name-input")) nameText = t.value;
+});
+
+/** Copy link: "Copied" for a moment, or the link in a box when the clipboard refuses (as Copy words). */
+function copyLink() {
+  if (!view) return;
+  const link = joinLink(location.origin, String(view.code ?? ""));
+  const refused = () => {
+    linkFallbackOpen = true;
+    draw();
+    const box = /** @type {HTMLInputElement | null} */ ($("projector").querySelector("[data-link-fallback]"));
+    box?.focus();
+    box?.select();
+  };
+  const clip = navigator.clipboard;
+  if (!clip || typeof clip.writeText !== "function") return refused();
+  clip.writeText(link).then(() => {
+    linkCopied = true;
+    linkFallbackOpen = false;
+    if (linkTimer !== null) clearTimeout(linkTimer);
+    linkTimer = setTimeout(() => {
+      linkTimer = null;
+      linkCopied = false;
+      draw();
+    }, COPIED_MS);
+    draw();
+  }, refused);
+}
 
 /** Redraws when the mouse or the focus moves on or off the bomb. */
 function updateLobbyHover() {
@@ -649,15 +1030,28 @@ function cycleSound() {
   draw();
 }
 
-// The card's state for this computer, and a refresh rejoins the room this tab is hosting.
-showSignIn();
+// The card for this computer, and a refresh rejoins the room this tab is hosting.
+if (sessionStorage.getItem(HOST_CODE) && !hadKey) passcodeOpen = true; // it was made with the passcode
+render();
 paintCode();
+if (linkPending) $("linkerror").textContent = "Opening your host link…";
+linking.then((result) => {
+  document.body.dataset.link = result; // for the tests: the answer is in
+  if (linkPending) $("linkerror").textContent = "";
+  if (result === "linked") {
+    justLinked = !hadKey;
+    render();
+  } else if (linkMessage(result) !== "") {
+    setStartError(linkMessage(result)); // "off" and "none" say nothing, and never clear another message
+  }
+});
 {
   const storedCode = sessionStorage.getItem(HOST_CODE);
   const storedToken = sessionStorage.getItem(HOST_TOKEN);
   if (storedCode && storedToken) {
     code = storedCode;
-    $("createerror").textContent = "Reconnecting to your room…";
+    demoClosing = sessionStorage.getItem(DEMO_FLAG) !== null;
+    setStartError("Reconnecting to your room…");
     connect({ t: "host", code: storedCode, token: tabToken("bomb.token"), hostToken: storedToken });
   }
 }

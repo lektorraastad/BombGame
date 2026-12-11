@@ -4,6 +4,7 @@ import { renderControl, kickClick } from "./render-control.js";
 import { reasonText } from "./render-player.js";
 import { themeOf } from "./theme.js";
 import { END_CONFIRM_MS } from "./host-bar.js";
+import { joinLink } from "./join-form.js";
 
 const KICK_CONFIRM_MS = 3000;
 /** A bar button whose press swaps it for its partner: the focus follows to the partner. */
@@ -30,10 +31,16 @@ export function mountPanel(root, opts) {
   let message = "";
   // Whether "More settings" is open. The panel redraws on every view, so the fold's state lives here.
   let moreOpen = false;
+  // Whether the "Settings (locked during a game)" fold is open, kept the same way.
+  let settingsOpen = false;
   // Copy words: "Copied" for a moment, or the words in a box when the clipboard refuses.
   let copied = false;
   /** @type {any} */ let copiedTimer = null;
   let copyFallback = false;
+  // Copy link, the same way.
+  let linkCopied = false;
+  /** @type {any} */ let linkTimer = null;
+  let linkFallback = false;
 
   function draw() {
     if (!view) return;
@@ -48,9 +55,12 @@ export function mountPanel(root, opts) {
     // Roy opens and closes the fold with the browser's own <details>: read it before it is replaced.
     const fold = /** @type {HTMLDetailsElement | null} */ (root.querySelector("details.more"));
     if (fold) moreOpen = fold.open;
+    const lockedFold = /** @type {HTMLDetailsElement | null} */ (root.querySelector("details.locked-settings"));
+    if (lockedFold) settingsOpen = lockedFold.open;
     const keepBox = act && root.contains(act) && act.matches("[data-copy-fallback]");
-    root.innerHTML = renderControl(view, { overlay: opts.overlay, confirmKick, renaming, message, moreOpen, copied, copyFallback, endArmed, sdArmed });
+    root.innerHTML = renderControl(view, { overlay: opts.overlay, confirmKick, renaming, message, moreOpen, settingsOpen, copied, copyFallback, linkCopied, linkFallback, origin: location.origin, endArmed, sdArmed });
     if (keepBox) selectFallback();
+    if (act && root.contains(act) && act.matches("[data-link-fallback]")) selectLinkBox();
     if (keepBtn) {
       const again = /** @type {HTMLElement | null} */ (keepBtn.map((sel) => root.querySelector(sel)).find(Boolean) ?? null);
       again?.focus();
@@ -74,8 +84,10 @@ export function mountPanel(root, opts) {
     if (d.preset) return [`button[data-preset="${d.preset}"]`];
     if (d.cmd) return [`button[data-cmd="${d.cmd}"]`, ...(PARTNER[d.cmd] ? [`button[data-cmd="${PARTNER[d.cmd]}"]`] : [])];
     if (el.hasAttribute("data-copy-words")) return ["button[data-copy-words]"];
+    if (el.hasAttribute("data-copy-link")) return ["button[data-copy-link]"];
     if (d.action === "kick" && d.pid) return [`button[data-action="kick"][data-pid="${CSS.escape(d.pid)}"]`];
     if (el.matches("details.more > summary")) return ["details.more > summary"];
+    if (el.matches("details.locked-settings > summary")) return ["details.locked-settings > summary"];
     return null;
   }
 
@@ -104,6 +116,35 @@ export function mountPanel(root, opts) {
       copiedTimer = setTimeout(() => {
         copiedTimer = null;
         copied = false;
+        draw();
+      }, COPIED_MS);
+      draw();
+    }, refused);
+  }
+
+  /** Focus the link box with the link selected. */
+  function selectLinkBox() {
+    const box = /** @type {HTMLInputElement | null} */ (root.querySelector("[data-link-fallback]"));
+    box?.focus();
+    box?.select();
+  }
+
+  /** Copy the join link (the site and the room code), in this browser only. Nothing is stored. */
+  function copyLink() {
+    const refused = () => {
+      linkFallback = true;
+      draw();
+      selectLinkBox();
+    };
+    const clip = navigator.clipboard;
+    if (!view || !clip || typeof clip.writeText !== "function") return refused();
+    clip.writeText(joinLink(location.origin, String(view.code ?? ""))).then(() => {
+      linkCopied = true;
+      linkFallback = false;
+      if (linkTimer !== null) clearTimeout(linkTimer);
+      linkTimer = setTimeout(() => {
+        linkTimer = null;
+        linkCopied = false;
         draw();
       }, COPIED_MS);
       draw();
@@ -172,6 +213,7 @@ export function mountPanel(root, opts) {
     if (cmd === "suddenDeath") return suddenClick();
     if (cmd) return send({ t: "cmd", cmd });
     if (el.hasAttribute("data-copy-words")) return copyWords();
+    if (el.hasAttribute("data-copy-link")) return copyLink();
     const preset = el.dataset.preset;
     if (preset) return send({ t: "cmd", cmd: "settings", settings: { preset } });
     const pid = el.dataset.pid ?? "";

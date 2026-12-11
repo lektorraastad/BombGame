@@ -5,13 +5,16 @@ import type { StatsView } from "./counting/stats-view.ts";
 
 export const MAX_MESSAGE_BYTES = 2000;
 
-export const COMMANDS = ["start", "pause", "resume", "skip", "end", "playAgain", "showWords", "lock", "unlock", "suddenDeath"] as const;
+export const COMMANDS = ["start", "pause", "resume", "skip", "end", "playAgain", "showWords", "lock", "unlock", "suddenDeath", "closeDemo"] as const;
 export type SimpleCommand = (typeof COMMANDS)[number];
+
+/** The choices a new room is made with: only these three keys, each a short string. */
+export type CreateSettings = { mode?: string; preset?: string; theme?: string };
 
 export type ClientMsg =
   /** `practice: true` makes a practice room: its games are never counted. */
-  | { t: "create"; token: string; passcode: string; remember?: true; practice?: true }
-  | { t: "create"; token: string; hostKey: string; practice?: true }
+  | { t: "create"; token: string; passcode: string; remember?: true; practice?: true; demo?: true; demoId?: string; settings?: CreateSettings }
+  | { t: "create"; token: string; hostKey: string; practice?: true; demo?: true; demoId?: string; settings?: CreateSettings }
   /** A projector that refreshed has the host token; one in a new tab reattaches with the passcode or a remembered host key. */
   | { t: "host"; code: string; token: string; hostToken: string }
   | { t: "host"; code: string; token: string; passcode: string; remember?: true }
@@ -36,7 +39,9 @@ export type ClientMsg =
   | { t: "stats"; passcode: string }
   | { t: "stats"; hostKey: string }
   /** Resetting the counts always needs the typed passcode, never a host key. */
-  | { t: "statsReset"; passcode: string };
+  | { t: "statsReset"; passcode: string }
+  /** A colleague's shared host link: its secret is swapped for a teacher key. */
+  | { t: "link"; secret: string };
 
 export type Role = "player" | "host" | "control";
 
@@ -46,7 +51,8 @@ export type ServerMsg =
   | { t: "result"; ok: boolean; reason?: string; kind?: string }
   | { t: "error"; reason: string }
   | { t: "kicked" }
-  | { t: "stats"; view: StatsView };
+  | { t: "stats"; view: StatsView }
+  | { t: "linked"; hostKey: string };
 
 const NICKNAME_MAX = 40;
 const WORD_MAX = 60;
@@ -54,6 +60,7 @@ const TEXT_MAX = 60;
 const TOKEN_MAX = 100;
 const PASSCODE_MAX = 200;
 const HOST_KEY_MAX = 200;
+const LINK_SECRET_MAX = 200;
 const PID_MAX = 40;
 
 type Obj = Record<string, unknown>;
@@ -81,16 +88,40 @@ export function validate(raw: string): ClientMsg | null {
   return check(m);
 }
 
+/** The longest demo id a browser may send. */
+const DEMO_ID_MAX = 100;
+
+function createSettings(v: unknown): CreateSettings | null {
+  if (!plainObject(v)) return null;
+  const out: CreateSettings = {};
+  for (const [k, val] of Object.entries(v)) {
+    if (k !== "mode" && k !== "preset" && k !== "theme") return null;
+    if (!str(val, 20, 1)) return null;
+    out[k] = val;
+  }
+  return out;
+}
+
 function check(m: Obj): ClientMsg | null {
   switch (m.t) {
     case "create": {
       if (!token(m.token)) return null;
-      const practice = m.practice === true ? { practice: true as const } : {};
-      if (m.hostKey !== undefined) return str(m.hostKey, HOST_KEY_MAX, 1) ? { t: "create", token: m.token, hostKey: m.hostKey, ...practice } : null;
+      let extras: { practice?: true; demo?: true; demoId?: string; settings?: CreateSettings } = m.practice === true ? { practice: true } : {};
+      // A demo room needs its id; an id without `demo: true` is not a valid message.
+      if (m.demo !== undefined || m.demoId !== undefined) {
+        if (m.demo !== true || !str(m.demoId, DEMO_ID_MAX, 1)) return null;
+        extras = { ...extras, demo: true, demoId: m.demoId };
+      }
+      if (m.settings !== undefined) {
+        const settings = createSettings(m.settings);
+        if (!settings) return null;
+        extras = { ...extras, settings };
+      }
+      if (m.hostKey !== undefined) return str(m.hostKey, HOST_KEY_MAX, 1) ? { t: "create", token: m.token, hostKey: m.hostKey, ...extras } : null;
       if (!str(m.passcode, PASSCODE_MAX)) return null;
       return m.remember === true
-        ? { t: "create", token: m.token, passcode: m.passcode, remember: true, ...practice }
-        : { t: "create", token: m.token, passcode: m.passcode, ...practice };
+        ? { t: "create", token: m.token, passcode: m.passcode, remember: true, ...extras }
+        : { t: "create", token: m.token, passcode: m.passcode, ...extras };
     }
     case "host": {
       const c = code(m.code);
@@ -135,6 +166,8 @@ function check(m: Obj): ClientMsg | null {
     case "statsReset":
       if (m.hostKey !== undefined) return null;
       return str(m.passcode, PASSCODE_MAX) ? { t: "statsReset", passcode: m.passcode } : null;
+    case "link":
+      return str(m.secret, LINK_SECRET_MAX, 1) ? { t: "link", secret: m.secret } : null;
     case "cmd":
       return checkCmd(m);
     default:

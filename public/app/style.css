@@ -181,6 +181,18 @@ button:disabled { cursor: default; }
 .host-links a { color: var(--names); text-underline-offset: 4px; }
 .host-links a.quiet { color: var(--muted); }
 
+/* "Host a game": only on a computer that holds a host key. Top right on a laptop, under the join
+   page on a narrow screen. No hover effect. */
+.host-game {
+  position: fixed; top: 16px; right: 16px; z-index: 5;
+  padding: 10px 18px; border-radius: 12px; border: 2px solid color-mix(in srgb, var(--muted) 55%, transparent);
+  background: var(--panel); color: var(--names); font-family: var(--font-display); font-weight: 800;
+  font-size: 16px; text-decoration: none;
+}
+.host-game[hidden] { display: none; }
+@media (max-width: 899px) {
+  .host-game { position: static; order: 1; justify-self: center; margin-top: -8px; }
+}
 @media (max-width: 899px) {
   :is(#join, .hostpage).joinpage { grid-template-columns: minmax(0, 1fr); align-content: start; row-gap: 40px; padding: 24px 16px 40px; }
   .join-card { order: -1; justify-self: center; }
@@ -837,11 +849,6 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
   width: auto; margin: 0; padding: calc(0.8 * var(--cu)) calc(1.6 * var(--cu)); font-family: var(--font-read); font-size: calc(1.9 * var(--cu)); font-weight: 600; white-space: nowrap;
   background: var(--panel); color: var(--names); border: calc(0.2 * var(--cu)) solid var(--muted); border-radius: calc(1 * var(--cu)); box-shadow: none;
 }
-/* Small print in the top-left corner, beside the logo, never reaching it. */
-.p-credits { position: absolute; margin: 0; text-align: left; font-size: min(1.5cqh, 1cqw); line-height: 1.3; color: var(--muted); }
-/* As wide as the space left of the large logo (about 46vh wide, centred on the projector box, which
-   is narrower with the ⚙ overlay open), so it stays short enough to end above the address line. */
-.p-credits.top { top: 1.5vh; left: 2cqw; width: max(18cqw, calc(50cqw - 25cqh - 4cqw)); }
 
 /* Results: the trophy and the winner's emoji where the bomb was, the name on tiles. Shared winners
    sit side by side, smaller as there are more; a long name wraps onto a second row of tiles. "safe":
@@ -1053,6 +1060,10 @@ body.bar-shown .p-examples { opacity: 0; }
 @container (min-width: 900px) {
   .ctl-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: start; }
 }
+.ctl-running { max-width: 640px; }
+.ctl details.locked-settings { margin: 18px 0 0; }
+.ctl details.locked-settings > summary { cursor: pointer; font-family: var(--font-display); font-weight: 800; font-size: 17px; padding: 6px 0; }
+.ctl details.locked-settings > summary:focus-visible { outline: 3px solid var(--names); outline-offset: 2px; }
 .ctl-status { margin: 18px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--panel); font-size: 18px; }
 .ctl-overlay .ctl-status { background: var(--stage); }
 .ctl-status strong { color: var(--names); font-family: var(--font-display); font-weight: 800; letter-spacing: 0.06em; }
@@ -1821,8 +1832,6 @@ main.ghost .result.good:not(:empty) { border-color: var(--ghost); color: var(--g
   border: 2px dashed var(--muted); color: var(--names); font-size: 16px; font-weight: 600;
 }
 /* The host card: Practice room under Remember me (or Welcome back), and the counts line under it. */
-.hostpage .remember.practice { margin-bottom: 6px; }
-.counts-note { margin: 0 0 clamp(14px, 3.4vh, 24px); color: var(--muted); font-size: clamp(14px, 2.3vh, 16px); line-height: 1.4; }
 /* The plain counts page (/stats/): the host page's sign-in card, then plain tables on panels. */
 .statspage { max-width: 1240px; margin: 0 auto; padding: 16px 20px 48px; font-size: 16px; }
 .stats-top { display: flex; align-items: center; gap: 16px; padding: 6px 0 14px; border-bottom: 2px solid var(--muted); }
@@ -1884,3 +1893,91 @@ p.sd-line { margin: 4px 0 0; font-weight: 600; color: var(--names); }
     14%, 88% { opacity: 1; transform: translateX(-50%) scale(1); } 100% { opacity: 0; transform: translateX(-50%) scale(1); }
   }
 }
+
+/* ---- The host's four cards (the welcome, the Create screen, the host link card, Reconnect) ----
+   Only the sizes and spacing differ from the join card; colours are the theme's. No hover effects:
+   a pressed button sits down, and the focus ring is the site's. */
+.host-card section[hidden] { display: none; }
+.hostpage .host-in { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; font-size: clamp(26px, 5.2vh, 38px); }
+.host-tick { flex: none; width: 1.05em; height: 1.05em; color: var(--answered); }
+.host-tick path { stroke: var(--panel); }
+.host-card .host-note { font-size: clamp(15px, 2.7vh, 19px); margin-bottom: clamp(12px, 2.6vh, 18px); }
+.host-card .host-under { margin: 10px 0 0; text-align: center; color: var(--muted); font-size: clamp(14px, 2.3vh, 16px); }
+#linkerror { color: var(--muted); }
+#linkerror:not(:empty) { margin: 0 0 12px; }
+
+/* "How a lesson works" and "Try the demo": underlined names with one line under each, divided by thin lines. */
+.host-choice { margin: clamp(10px, 2vh, 16px) 0 0; padding-top: clamp(8px, 1.8vh, 14px); border-top: 1px solid color-mix(in srgb, var(--muted) 40%, transparent); }
+.host-choice summary { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 12px; list-style: none; cursor: pointer; }
+.host-choice summary::-webkit-details-marker { display: none; }
+.choice-name, .choice-link {
+  justify-self: start; padding: 0; border: 0; background: none; color: var(--names); font: inherit;
+  font-family: var(--font-display); font-weight: 800; font-size: clamp(17px, 3vh, 21px);
+  text-decoration: underline; text-decoration-color: var(--tile-edge); text-decoration-thickness: 2px; text-underline-offset: 6px; cursor: pointer;
+}
+.choice-toggle { color: var(--muted); font-size: clamp(14px, 2.3vh, 16px); }
+.choice-line { grid-column: 1 / -1; margin: 2px 0 0; color: var(--muted); font-size: clamp(14px, 2.3vh, 16px); }
+.host-choice .when-open, .host-choice[open] .when-closed { display: none; }
+.host-choice[open] .when-open { display: inline; }
+.host-choice[open] summary .choice-line { display: none; }
+.host-steps { margin: clamp(6px, 1.4vh, 10px) 0 0; padding: 0; list-style: none; counter-reset: step; font-size: clamp(14px, 2.4vh, 17px); line-height: 1.3; }
+.host-steps li { counter-increment: step; position: relative; padding-left: 1.5em; margin-bottom: clamp(3px, 0.8vh, 6px); }
+.host-steps li::before { content: counter(step) "."; position: absolute; left: 0; color: var(--spark); font-family: var(--font-display); font-weight: 800; }
+.host-steps b { font-weight: 700; }
+.host-foot { margin-top: clamp(10px, 2vh, 16px); padding-top: clamp(8px, 1.8vh, 14px); border-top: 1px solid color-mix(in srgb, var(--muted) 40%, transparent); font-size: clamp(14px, 2.3vh, 16px); color: var(--muted); }
+.host-foot p { margin: 0 0 6px; }
+.host-foot a { color: var(--names); text-underline-offset: 4px; }
+.host-foot a.quiet { color: var(--muted); }
+
+/* Mode and Setup on the Create card: a row of buttons, the chosen one a tile (aria-pressed), as in the lobby's corner. */
+.hostpage .host-welcome { font-size: clamp(24px, 4.6vh, 32px); }
+.seg-field { margin: 0 0 clamp(8px, 2vh, 14px); }
+.seg-label { display: block; margin: 0 0 6px; color: var(--muted); font-family: var(--font-display); font-weight: 800; font-size: clamp(12px, 2vh, 14px); letter-spacing: 0.12em; text-transform: uppercase; }
+.seg { display: flex; gap: 4px; padding: 4px; border: 2px solid color-mix(in srgb, var(--muted) 50%, transparent); border-radius: 14px; }
+.seg button {
+  flex: 1 1 auto; width: auto; min-width: 0; margin: 0; padding: clamp(5px, 1.2vh, 9px) 8px; border: 0; border-radius: 10px; background: none;
+  color: var(--names); font-size: clamp(14px, 2.5vh, 18px); white-space: nowrap; box-shadow: none;
+}
+.seg button[aria-pressed="true"] { background: var(--tile); color: var(--tile-ink); box-shadow: inset 0 -4px 0 var(--tile-edge); }
+.seg button:active:not(:disabled) { transform: translateY(2px); }
+.seg-line { margin: 6px 0 0; color: var(--muted); font-size: clamp(13px, 2.2vh, 16px); line-height: 1.35; }
+.seg-field .seg-line + .seg-line { margin-top: 2px; }
+.hostpage #signin-back .host-welcome { margin-bottom: clamp(8px, 2vh, 14px); }
+.hostpage #signin-first { margin-bottom: 4px; }
+.hostpage .remember.practice { margin: 0 0 clamp(10px, 2.4vh, 16px); font-size: clamp(15px, 2.6vh, 18px); }
+#card-create .host-links { justify-content: space-between; }
+
+/* Copy link: beside the room code on the waiting screen and beside "Room ABCD" in the control panel. */
+.p-code-row { flex: none; position: relative; display: flex; justify-content: center; }
+.p-code-row .p-code { margin: 1.2vh 0 0.6vh; }
+.p-link { position: absolute; left: calc(50% + 29vh); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: flex-start; gap: 0.6vh; }
+.p-link button { font-size: 2.2vh; white-space: nowrap; }
+.p-link-box {
+  box-sizing: border-box; width: 36vh; font: inherit; font-size: 2vh; padding: 0.4vh 0.8vh;
+  background: var(--tile); color: var(--tile-ink); border: 2px solid var(--tile-edge); border-radius: 8px;
+}
+/* The host's name box on the waiting screen: a small card at the clicked seat, on the theme's tile
+   colours. Kept inside the circle's edges; no hover effects. */
+.circle .seat[data-seat] { cursor: pointer; }
+.circle .name-box {
+  position: absolute; z-index: 5; transform: translate(-50%, -50%);
+  left: clamp(22%, var(--x, 50%), 78%); top: clamp(14%, var(--y, 50%), 86%);
+  display: flex; flex-direction: column; gap: 0.8vh; padding: 1.2vh 1.4vh; width: 30vh; max-width: 90%; box-sizing: border-box;
+  background: var(--tile); color: var(--tile-ink); border: 2px solid var(--tile-edge); border-radius: 12px;
+  box-shadow: 0 0.6vh 1.8vh color-mix(in srgb, var(--stage) 60%, black); font-size: 2.2vh; text-align: left;
+}
+.circle .name-box input { box-sizing: border-box; width: 100%; font: inherit; padding: 0.4vh 0.8vh; background: var(--plate); color: var(--plate-ink); border: 2px solid var(--tile-edge); border-radius: 8px; }
+.circle .name-box .name-buttons { display: flex; flex-wrap: wrap; gap: 0.8vh; }
+.circle .name-box button { font: inherit; font-size: 2vh; padding: 0.3vh 1.2vh; }
+.circle .name-box .name-error { margin: 0; min-height: 0; font-size: 1.9vh; font-weight: 700; }
+.circle .name-box .name-error:empty { display: none; }
+.ctl-room button { margin-left: 8px; font-size: 14px; padding: 3px 10px; }
+.ctl-linkbox {
+  display: block; margin: 10px 0 0; width: 100%; box-sizing: border-box; font: inherit; font-size: 15px;
+  background: var(--tile); color: var(--tile-ink); border: 2px solid var(--tile-edge); border-radius: 8px; padding: 6px 8px;
+}
+
+/* The demo strip: top right corner of the projector (the top left has the game's small logo), a compact block clear of the logo, the join line, the code and the seats. */
+.p-demo { position: absolute; width: max-content; top: 1.2vh; right: 1.2vw; z-index: 3; display: grid; grid-template-columns: 1fr 1fr; gap: 0.6vh 0.8vh; padding: 0.6vh 1vh; border: 0.2vh solid var(--muted); border-radius: 1vh; background: var(--panel, var(--stage)); color: var(--names); font-size: min(1.7vh, 1.05vw); }
+.p-demo p { margin: 0; grid-column: 1 / -1; white-space: nowrap; }
+.p-demo button { margin: 0; width: auto; font: inherit; font-weight: 600; padding: 0.3vh 0.8vh; border: 0.2vh solid var(--names); border-radius: 0.8vh; box-shadow: none; background: none; color: var(--names); cursor: pointer; }

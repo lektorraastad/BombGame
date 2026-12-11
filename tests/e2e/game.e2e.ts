@@ -150,6 +150,7 @@ async function closeContexts(): Promise<void> {
 /** Opens /host, creates a room and returns the projector page and the room code. */
 async function hostRoom(): Promise<{ host: any; code: string }> {
   const host = await newPage("/host");
+  await host.click("#havepass");
   await host.fill("#passcode", PASSCODE);
   await host.click("#createbtn");
   const code = (await host.locator(".p-code").textContent({ timeout: WAIT })).trim();
@@ -988,9 +989,9 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     assert.deepEqual(await host.locator(".seat .name").allTextContents(), ["Ann"]);
   });
 
-  test("the student join page has no link to /host", async () => {
+  test("the student join page shows no link to /host", async () => {
     const page = await newPage("/");
-    assert.equal(await page.locator('a[href="/host"]').count(), 0);
+    assert.equal(await page.locator('a[href="/host"]:visible').count(), 0);
   });
 
   test("the join page: the code's four slots, typing, pasting and deleting, the reconnect case, and it fits", async () => {
@@ -1062,6 +1063,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const again = await newPage("/host");
     // A tick in Create a room's box, which hides once the reconnect form opens, is not the reconnect's
     // choice: the reconnect form has its own Remember me, off until ticked.
+    await again.click("#havepass");
     await again.check("#remember");
     await again.click("#reconnect-link");
     assert.equal(await again.locator("#rejoinremember").isVisible(), true, "the reconnect form has its own Remember me");
@@ -1102,6 +1104,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       contexts.push(ctx);
       const host = await ctx.newPage();
       await host.goto(bare.url + "/host");
+      await host.click("#havepass");
       await host.fill("#passcode", "anything");
       await host.click("#createbtn");
       const msg = host.locator("#createerror", { hasText: "HOST_PASSCODE" });
@@ -1515,7 +1518,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
         await host.waitForTimeout(600);
         const g = await drawnBoxes(host, {
           logo: "=#projector .logo-large", goto: "#projector .p-goto", code: "#projector .p-code", seat: "#projector .circle > .seat",
-          bomb: "#projector [data-bomb]", count: "#projector .p-count", corner: "#projector .p-corner", credits: "#projector .p-credits",
+          bomb: "#projector [data-bomb]", count: "#projector .p-count", corner: "#projector .p-corner",
         });
         assert.equal(g.logo.length, 1, "the large logo shows");
         const where = `lobby with ${n} at ${viewport.width}×${viewport.height}`;
@@ -1523,9 +1526,9 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
         const height = await host.evaluate(() => document.querySelector("#projector .logo-large")!.getBoundingClientRect().height);
         if (viewport.height === 1080) assert.ok(height >= 90 && height <= 110, `${where}: the logo is ${height.toFixed(1)} px tall`);
         assert.deepEqual(boxProblems(g, [
-          ["logo", "goto"], ["logo", "code"], ["logo", "seat"], ["logo", "bomb"], ["logo", "count"], ["logo", "corner"], ["logo", "credits"],
+          ["logo", "goto"], ["logo", "code"], ["logo", "seat"], ["logo", "bomb"], ["logo", "count"], ["logo", "corner"],
           ["goto", "code"], ["goto", "seat"], ["code", "seat"], ["code", "bomb"],
-          ["corner", "seat"], ["corner", "bomb"], ["corner", "code"], ["credits", "seat"],
+          ["corner", "seat"], ["corner", "bomb"], ["corner", "code"],
         ]), [], where);
       }
       await closeContexts();
@@ -2279,6 +2282,9 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
   test("Remember me: a second visit needs no passcode; Forget this computer asks again; a key from another passcode is refused", async () => {
     // The first visit: the passcode, and Remember me (off until ticked).
     const first = await newPage("/host");
+    assert.equal(await first.locator("#card-link").isVisible(), true, "a computer that isn't remembered sees the host link card");
+    assert.equal(await first.locator("#signin-first").isHidden(), true);
+    await first.click("#havepass");
     assert.equal(await first.locator("#signin-first").isVisible(), true);
     assert.equal(await first.locator("#signin-back").isHidden(), true);
     assert.equal(await first.locator("#remember").isChecked(), false, "Remember me is off by default");
@@ -2303,7 +2309,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     await back.locator("#rejoincode").waitFor({ timeout: WAIT });
     assert.equal(await back.locator("#rejoinpass").isHidden(), true);
     assert.equal(await back.locator("#rejoinremember").isHidden(), true);
-    await back.click("#reconnect-link");
+    await back.click("#rejoin-back");
     await back.click("#createbtn");
     const code = (await back.locator(".p-code").textContent({ timeout: WAIT })).trim();
     // The control window on the same computer needs only the room code.
@@ -2317,9 +2323,11 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     // Forget this computer: the key is gone and the passcode is asked for again.
     const forget = await newTab(first, "/host");
     await forget.click("#forget-link");
-    await forget.locator("#signin-first").waitFor({ timeout: WAIT });
+    await forget.locator("#card-link").waitFor({ state: "visible", timeout: WAIT });
     assert.equal(await forget.locator("#signin-back").isHidden(), true);
     assert.equal(await forget.evaluate(() => localStorage.getItem("wordfire.hostKey")), null);
+    await forget.click("#havepass");
+    await forget.locator("#signin-first").waitFor({ timeout: WAIT });
     await forget.click("#createbtn");
     await forget.locator("#createerror", { hasText: "Type the host passcode" }).waitFor({ timeout: WAIT });
     // Reconnect's own Remember me, ticked: the computer is remembered again.
@@ -2353,9 +2361,11 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       await page.reload();
       await page.locator("#signin-back").waitFor({ timeout: WAIT });
       await page.click("#createbtn");
-      await page.locator("#createerror", { hasText: "isn't remembered any more" }).waitFor({ timeout: WAIT });
-      assert.equal(await page.locator("#signin-first").isVisible(), true, "the passcode box is back");
+      await page.locator("#linkerror", { hasText: "This computer's host link has stopped working. Ask for the new one." }).waitFor({ timeout: WAIT });
+      assert.equal(await page.locator("#card-link").isVisible(), true, "the host link card is back");
       assert.equal(await page.evaluate(() => localStorage.getItem("wordfire.hostKey")), null, "the old key is forgotten");
+      await page.click("#havepass");
+      assert.equal(await page.locator("#signin-first").isVisible(), true, "the passcode box opens");
       await page.fill("#passcode", "another");
       await page.click("#createbtn");
       await page.locator(".p-code").waitFor({ timeout: WAIT });
@@ -2415,6 +2425,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       new MutationObserver(() => w.drawnThemes.push(document.documentElement.dataset.theme))
         .observe(document.getElementById("projector")!, { childList: true });
     });
+    await next.click("#havepass");
     await next.fill("#passcode", PASSCODE);
     await next.click("#createbtn");
     await next.locator(".p-code").waitFor({ timeout: WAIT });
@@ -2674,19 +2685,23 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     assert.equal(matched.join("").toLowerCase(), prompt.text.toLowerCase());
   });
 
-  test("Practice room: ticked on the Create card, remembered, and the control window says so; the projector doesn't", async () => {
+  test("Practice room: ticked on the Create card, never remembered, and the control window says so; the projector doesn't", async () => {
     const host = await newPage("/host");
+    await host.click("#havepass");
     assert.equal(await host.locator("#practice").isChecked(), false, "off by default");
     assert.equal(await host.locator("#rejoinform #practice").count(), 0, "not on the reconnect form");
-    await host.locator(".counts-note", { hasText: "Wordfire keeps anonymous counts of answers and refused words to improve the letters. Never who typed what." }).waitFor({ timeout: WAIT });
+    assert.equal(await host.locator(".counts-note").count(), 0, "the counts note is on the For teachers page, not here");
     await host.check("#practice");
     await host.fill("#passcode", PASSCODE);
     await host.click("#createbtn");
     const code = (await host.locator(".p-code").textContent({ timeout: WAIT })).trim();
-    assert.equal(await host.evaluate(() => localStorage.getItem("wordfire.practice")), "true");
-    // The same computer next time: still ticked.
+    assert.equal(await host.evaluate(() => localStorage.getItem("wordfire.practice")), null, "nothing is stored");
+    // The same computer next time: unticked, and an old stored value is removed.
+    await host.evaluate(() => localStorage.setItem("wordfire.practice", "true"));
     const again = await newTab(host, "/host");
-    assert.equal(await again.locator("#practice").isChecked(), true, "remembered");
+    await again.click("#havepass");
+    assert.equal(await again.locator("#practice").isChecked(), false, "never remembered");
+    assert.equal(await again.evaluate(() => localStorage.getItem("wordfire.practice")), null, "the old value is removed");
 
     const ctl = await newPage("/control");
     await ctl.fill("#code", code);
@@ -2699,7 +2714,6 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     assert.equal(await host.locator("#overlay .ctl-practice").count(), 0, "nor the overlay on the projector");
 
     // An ordinary room has no label.
-    await again.uncheck("#practice");
     await again.fill("#passcode", PASSCODE);
     await again.click("#createbtn");
     const plain = (await again.locator(".p-code").textContent({ timeout: WAIT })).trim();
@@ -2741,6 +2755,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
 
     // A remembered computer: Welcome back, no passcode to see the counts, but Reset still asks for it.
     const host = await newPage("/host");
+    await host.click("#havepass");
     await host.fill("#passcode", PASSCODE);
     await host.check("#remember");
     await host.click("#createbtn");
@@ -2757,7 +2772,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
 
     // A refused key: back to the passcode box.
     const stale = await newTab(host, "/stats/");
-    await stale.evaluate(() => localStorage.setItem("wordfire.hostKey", "not-a-real-key"));
+    await stale.evaluate(() => localStorage.setItem("wordfire.hostKey", "v1.not-a-real-key"));
     await stale.reload();
     await stale.click("#statsbtn");
     await stale.locator("#statserror", { hasText: "isn't remembered any more" }).waitFor({ timeout: WAIT });

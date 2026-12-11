@@ -45,3 +45,13 @@ export function joinExample() {
   );
   return `${bomb}<div class="join-word">${matchedTiles("word", { text: "or", type: "contains" })}</div>`;
 }
+
+/**
+ * The address a student opens to join this room: the site and the room code, nothing else.
+ * @param {string} origin e.g. "https://wordfire.netlify.app"
+ * @param {string} code
+ * @returns {string}
+ */
+export function joinLink(origin, code) {
+  return `${origin}/?code=${encodeURIComponent(code)}`;
+}

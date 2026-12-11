@@ -4,6 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Wordfire: control</title>
+  <script>
+    // The host link's secret leaves the address bar before the page's modules load; they read it from here.
+    if (location.hash) { window.__wordfireHash = location.hash; history.replaceState(null, "", location.pathname + location.search); }
+  </script>
   <link rel="stylesheet" href="/app/themes.css">
   <link rel="stylesheet" href="/app/style.css">
 </head>

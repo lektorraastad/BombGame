@@ -1,21 +1,25 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Hub, MAX_ROOMS, IDLE_MS } from "../../src/server/hub.ts";
+import { Hub, MAX_ROOMS, IDLE_MS, DEMO_IDLE_MS } from "../../src/server/hub.ts";
 import type { Conn, ConnHandle } from "../../src/server/hub.ts";
-import { passcodeMatches, AttemptLimiter, makeHostKey, hostKeyValid, HOST_KEY_MAX_AGE_MS } from "../../src/server/passcode.ts";
+import { passcodeMatches, AttemptLimiter, makeHostKey, hostKeyValid, HOST_KEY_MAX_AGE_MS, makeTeacherKey, teacherKeyValid, linkSecretUsable } from "../../src/server/passcode.ts";
 import { createPromptBank } from "../../src/engine/prompts.ts";
 import { makeDeps, makeTestChecker, fixturePrompts, fixtureBlocked } from "../engine/helpers.ts";
 
 const PASS = "secret";
 
-function makeHub(...args: [passcode?: string | undefined]) {
+const LINK = "teacher-link-secret-1234";
+
+function makeHub(...args: [passcode?: string | undefined, linkSecret?: string | undefined]) {
   const passcode = args.length > 0 ? args[0] : PASS;
+  const linkSecret = args[1];
   const { deps, clock } = makeDeps(3);
   const events: string[] = [];
   const hub = new Hub({
     deps,
     words: { checker: makeTestChecker(), bank: createPromptBank(fixturePrompts), blockedNames: fixtureBlocked, rarity: () => 1 },
     passcode,
+    linkSecret,
     log: (e) => events.push(e),
   });
   return { hub, clock, events };
@@ -189,6 +193,18 @@ test("create with no passcode configured is refused with no-passcode-set", () =>
     assert.deepEqual(c.msgs.at(-1), { t: "error", reason: "no-passcode-set" });
     assert.equal(hub.roomCount(), 0);
   }
+});
+
+test("create with settings makes the room with them", async () => {
+  const { hub } = makeHub();
+  const host = connect(hub);
+  host.send({ t: "create", passcode: PASS, token: "host-tab", settings: { mode: "random", preset: "gentle", theme: "enamel" } });
+  assert.equal(host.msgs[0].t, "welcome");
+  await tick();
+  const v = host.views()[0];
+  assert.equal(v.setup.mode, "random");
+  assert.equal(v.setup.preset, "gentle");
+  assert.equal(v.theme, "enamel");
 });
 
 test("create returns welcome with code and hostToken; projector gets a lobby view", async () => {
@@ -1450,6 +1466,40 @@ test("makeHostKey and hostKeyValid: a key is valid for its passcode only, and no
   assert.equal(hostKeyValid("v1.x.y", "test", now), false);
 });
 
+// ---- the teacher key ----
+
+const LINK_S = "a-link-secret-long-enough";
+
+test("teacher key: valid for a year with its own secret", () => {
+  const t = 1_000;
+  const key = makeTeacherKey(LINK_S, t, Buffer.alloc(16, 3));
+  assert.match(key, /^t1\.[0-9a-z]+\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}$/);
+  assert.equal(teacherKeyValid(key, LINK_S, t + HOST_KEY_MAX_AGE_MS - 1), true);
+  assert.equal(teacherKeyValid(key, LINK_S, t + HOST_KEY_MAX_AGE_MS + 1), false);
+});
+
+test("teacher key: another secret, a passcode key or a tampered mac is refused", () => {
+  const t = 1_000;
+  const key = makeTeacherKey(LINK_S, t, Buffer.alloc(16, 3));
+  assert.equal(teacherKeyValid(key, "another-link-secret-long", t), false);
+  assert.equal(teacherKeyValid(makeHostKey(LINK_S, t, Buffer.alloc(16, 3)), LINK_S, t), false);
+  const last = key.at(-1) === "A" ? "B" : "A";
+  assert.equal(teacherKeyValid(key.slice(0, -1) + last, LINK_S, t), false);
+  assert.equal(teacherKeyValid("", LINK_S, t), false);
+});
+
+test("a passcode key is never a teacher key and back", () => {
+  const t = 1_000;
+  assert.equal(hostKeyValid(makeTeacherKey(LINK_S, t, Buffer.alloc(16, 3)), LINK_S, t), false);
+});
+
+test("linkSecretUsable: only a string of at least 16 characters", () => {
+  assert.equal(linkSecretUsable(undefined), false);
+  assert.equal(linkSecretUsable(""), false);
+  assert.equal(linkSecretUsable("a".repeat(15)), false);
+  assert.equal(linkSecretUsable("a".repeat(16)), true);
+});
+
 test("create with remember returns a hostKey in welcome; without remember it doesn't", () => {
   const { hub } = makeHub();
   const a = connect(hub);
@@ -1612,4 +1662,205 @@ test("sudden death: a student can't send it", async () => {
   assert.deepEqual(players[0].msgs.at(-1), { t: "result", ok: false, reason: "not-host" });
   const v = await poke(host);
   assert.equal(v.suddenDeath, false);
+});
+
+// ---- the host link ----
+
+async function linkKey(hub: Hub, secret = LINK): Promise<string> {
+  const c = connect(hub);
+  c.send({ t: "link", secret });
+  await tick();
+  return c.last("linked").hostKey as string;
+}
+
+test("link: the right secret gives a teacher key that creates, reconnects and controls", async () => {
+  const { hub } = makeHub(PASS, LINK);
+  const key = await linkKey(hub);
+  assert.ok(key.startsWith("t1."));
+  const host = connect(hub);
+  host.send({ t: "create", token: "h1", hostKey: key });
+  await tick();
+  const w = host.last("welcome");
+  assert.ok(w);
+  const again = connect(hub);
+  again.send({ t: "host", code: w.code, token: "h2", hostKey: key });
+  await tick();
+  assert.equal(again.last("welcome").role, "host");
+  const ctl = connect(hub);
+  ctl.send({ t: "control", code: w.code, token: "c1", hostKey: key });
+  await tick();
+  assert.equal(ctl.last("welcome").role, "control");
+});
+
+test("link: a teacher key never opens the stats page", async () => {
+  const { hub } = makeHub(PASS, LINK);
+  const key = await linkKey(hub);
+  const c = connect(hub);
+  for (let i = 0; i < 5; i++) {
+    c.send({ t: "stats", hostKey: key });
+    await tick();
+    assert.equal(c.last("error").reason, "passcode-needed");
+  }
+  c.send({ t: "stats", passcode: "nope" });
+  await tick();
+  assert.equal(c.last("error").reason, "wrong-passcode");
+});
+
+test("link: a wrong secret counts towards the limits, and a right one passes while they block", async () => {
+  const { hub } = makeHub(PASS, LINK);
+  const c = connect(hub);
+  for (let i = 0; i < 5; i++) {
+    c.send({ t: "link", secret: "wrong" });
+    await tick();
+    assert.equal(c.last("error").reason, "wrong-link");
+  }
+  c.send({ t: "link", secret: "wrong" });
+  await tick();
+  assert.equal(c.last("error").reason, "too-many-attempts");
+  c.send({ t: "link", secret: LINK });
+  await tick();
+  assert.ok(c.last("linked"));
+});
+
+test("link: off when the secret is missing or short", async () => {
+  for (const secret of [undefined, "x".repeat(15)]) {
+    const { hub } = makeHub(PASS, secret);
+    const c = connect(hub);
+    c.send({ t: "link", secret: "x".repeat(15) });
+    await tick();
+    assert.equal(c.last("error").reason, "no-host-link");
+  }
+});
+
+test("link: changing the link secret ends teacher keys only", async () => {
+  const { hub } = makeHub(PASS, LINK);
+  const key = await linkKey(hub);
+  const { hub: other } = makeHub(PASS, "another-link-secret-9999");
+  const c = connect(other);
+  c.send({ t: "create", token: "t", hostKey: key });
+  await tick();
+  assert.equal(c.last("error").reason, "bad-host-key");
+  const pk = makeHostKey(PASS, 3, Buffer.alloc(16, 1));
+  c.send({ t: "create", token: "t", hostKey: pk });
+  await tick();
+  assert.ok(c.last("welcome"));
+});
+
+test("link: works with no passcode set", async () => {
+  const { hub } = makeHub(undefined, LINK);
+  const key = await linkKey(hub);
+  const c = connect(hub);
+  c.send({ t: "create", token: "t", hostKey: key });
+  await tick();
+  assert.ok(c.last("welcome"));
+});
+
+test("link: the link message keeps no room open", async () => {
+  const { hub, clock } = makeHub(PASS, LINK);
+  const { host } = await hostRoom(hub);
+  await clock.advance(IDLE_MS - 1000);
+  host.send({ t: "link", secret: LINK });
+  await tick();
+  assert.ok(host.last("linked"));
+  await clock.advance(1000);
+  assert.equal(hub.roomCount(), 0);
+});
+
+test("validate: link needs a secret of 1 to 200 characters", async () => {
+  const { validate } = await import("../../src/server/protocol.ts");
+  assert.equal(validate(JSON.stringify({ t: "link" })), null);
+  assert.equal(validate(JSON.stringify({ t: "link", secret: "" })), null);
+  assert.equal(validate(JSON.stringify({ t: "link", secret: "x".repeat(201) })), null);
+  assert.deepEqual(validate(JSON.stringify({ t: "link", secret: "abc" })), { t: "link", secret: "abc" });
+});
+
+// ---- demo rooms ----
+
+async function demoRoom(hub: Hub, demoId = "demo-a", extra: object = {}) {
+  const host = connect(hub);
+  host.send({ t: "create", passcode: PASS, token: `host-${demoId}`, demo: true, demoId, ...extra });
+  await tick();
+  return { host, code: host.last("welcome")?.code as string };
+}
+
+test("a demo room is a practice room that closes after 5 minutes idle", async () => {
+  const { hub, clock } = makeHub();
+  const normal = await hostRoom(hub);
+  const demo = await demoRoom(hub);
+  assert.equal(demo.host.views().at(-1).demo, true);
+  assert.equal(normal.host.views().at(-1).demo, undefined);
+  const ctl = connect(hub);
+  ctl.send({ t: "control", code: demo.code, token: "ctl", passcode: PASS });
+  await tick();
+  assert.equal(ctl.views().at(-1).practice, true);
+  assert.equal(ctl.views().at(-1).demo, true);
+  await clock.advance(DEMO_IDLE_MS - 1000);
+  assert.equal(demo.host.closedWith, undefined);
+  await clock.advance(1000);
+  assert.deepEqual(demo.host.closedWith, [4004, "Room closed"]);
+  assert.equal(normal.host.closedWith, undefined);
+  assert.equal(hub.roomCount(), 1);
+});
+
+test("a demo room ignores the create settings", async () => {
+  const { hub } = makeHub();
+  const { host, code } = await demoRoom(hub, "demo-s", { settings: { mode: "random", preset: "fast", theme: "chalk" } });
+  const plain = await demoRoom(hub, "demo-p");
+  assert.equal(host.views().at(-1).theme, plain.host.views().at(-1).theme);
+  const ctl = connect(hub);
+  ctl.send({ t: "control", code, token: "ctl", passcode: PASS });
+  await tick();
+  assert.equal(ctl.views().at(-1).settings.mode, "classic");
+  assert.equal(ctl.views().at(-1).settings.preset, "normal");
+});
+
+test("one demo room per demo id", async () => {
+  const { hub } = makeHub();
+  const first = await demoRoom(hub, "same");
+  const second = await demoRoom(hub, "same");
+  assert.deepEqual(first.host.closedWith, [4004, "Room closed"]);
+  assert.equal(second.host.closedWith, undefined);
+  assert.equal(hub.roomCount(), 1);
+  await demoRoom(hub, "other");
+  assert.equal(hub.roomCount(), 2);
+});
+
+test("closeDemo closes a demo room only", async () => {
+  const { hub } = makeHub();
+  const normal = await hostRoom(hub);
+  normal.host.send({ t: "cmd", cmd: "closeDemo" });
+  assert.deepEqual(normal.host.last("result"), { t: "result", ok: false, reason: "not-demo" });
+  assert.equal(hub.roomCount(), 1);
+  const demo = await demoRoom(hub);
+  demo.host.send({ t: "cmd", cmd: "closeDemo" });
+  assert.deepEqual(demo.host.closedWith, [4004, "Room closed"]);
+  assert.equal(hub.roomCount(), 1);
+});
+
+test("a demo room counts towards MAX_ROOMS", async () => {
+  const { hub } = makeHub();
+  for (let i = 0; i < MAX_ROOMS - 1; i++) await hostRoom(hub);
+  await demoRoom(hub, "d1");
+  assert.equal(hub.roomCount(), MAX_ROOMS);
+  const late = await demoRoom(hub, "d2");
+  assert.deepEqual(late.host.last("error"), { t: "error", reason: "server-full" });
+  assert.equal(hub.roomCount(), MAX_ROOMS);
+});
+
+test("a demo needs a valid demoId", async () => {
+  const { hub } = makeHub();
+  for (const bad of [{ demo: true }, { demo: true, demoId: "" }, { demo: true, demoId: "x".repeat(101) }, { demo: true, demoId: 5 }, { demoId: "x" }, { demo: false, demoId: "x" }]) {
+    const host = connect(hub);
+    host.send({ t: "create", passcode: PASS, token: "t", ...bad });
+    assert.deepEqual(host.last("error"), { t: "error", reason: "bad-message" }, JSON.stringify(bad));
+  }
+  assert.equal(hub.roomCount(), 0);
+});
+
+test("a demo needs the passcode or a key like any room", async () => {
+  const { hub } = makeHub();
+  const host = connect(hub);
+  host.send({ t: "create", passcode: "wrong", token: "t", demo: true, demoId: "x" });
+  await tick();
+  assert.equal(hub.roomCount(), 0);
 });

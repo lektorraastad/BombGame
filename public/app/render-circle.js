@@ -36,6 +36,8 @@ export const suddenLine = (tag, cls) => `<${tag} class="${cls}" role="status"><s
  *   pastWords?: "text" | "tiles",                  // each seat's last word as plain text or as tiles (the default)
  *   start?: { ready: boolean },                    // the projector's lobby: the bomb is the Start button (disabled until ready)
  *   suddenAnnounce?: number | null,                // motion.suddenAnnounce(): ms since sudden death started, while its announcement shows
+ *   seatButtons?: boolean,                         // the host's lobby: every seat is a button (data-seat = the public player id)
+ *   nameBox?: { pid: string, armed: boolean, error: string } | null,  // the host's lobby: the box open at that seat
  * }} CircleOptions
  */
 /** @typedef {ReturnType<import("./motion.js").createMotion>} Motion */
@@ -250,7 +252,8 @@ export function renderCircle(view, opts) {
         : `<span class="${nameClass(p.nickname)}">${esc(p.nickname)}</span>`;
       const under = word(view, p, spot, refused && typingShown ? refusedMs : null, land, opts.pastWords === "text");
       const sparked = opts.sparks instanceof Map ? spark(opts.sparks.get(p.id)) : "";
-      return `<div class="${cls}" style="${style}">${avatarImg(p.avatar)}${sparked}${name}${lives}${away}${answered}${under}</div>`;
+      const button = opts.seatButtons === true ? ` data-seat="${esc(p.id)}" role="button" tabindex="0" aria-label="Change ${esc(p.nickname)}"` : "";
+      return `<div class="${cls}" style="${style}"${button}>${avatarImg(p.avatar)}${sparked}${name}${lives}${away}${answered}${under}</div>`;
     })
     .join("");
 
@@ -274,7 +277,25 @@ export function renderCircle(view, opts) {
   const centre = opts.start
     ? `<button type="button" class="circle-centre bomb-start" data-start aria-label="Start game"${opts.start.ready ? "" : " disabled"}>${bomb}</button>`
     : `<div class="circle-centre">${bomb}</div>`;
-  return `<div class="circle${opts.compact ? " compact" : ""}">${seats}${centre}${below}${fly}</div>`;
+  return `<div class="circle${opts.compact ? " compact" : ""}">${seats}${centre}${below}${fly}${opts.seatButtons === true ? nameBox(seated, opts.nameBox) : ""}</div>`;
+}
+
+/**
+ * The small box at a seat on the host's waiting screen: the name in a text box, Save, Remove (then
+ * "Really remove?" for 3 seconds) and Close, and the error line. It shows a name and nothing else.
+ * Nothing when the player has gone. It sits where the seat is, kept inside the circle's edges.
+ * @param {any[]} seated @param {CircleOptions["nameBox"]} box
+ */
+function nameBox(seated, box) {
+  const i = box && typeof box.pid === "string" ? seated.findIndex((p) => p.id === box.pid) : -1;
+  if (!box || i < 0) return "";
+  const pos = seatPosition(i, seated.length);
+  const error = box.error ? `<p class="name-error" role="alert">${esc(box.error)}</p>` : `<p class="name-error" role="alert"></p>`;
+  return `<div class="name-box" data-name-box style="--x:${pos.left.toFixed(1)}%;--y:${pos.top.toFixed(1)}%">`
+    + `<input type="text" data-name-input data-name-pid="${esc(box.pid)}" maxlength="16" aria-label="New name" value="${esc(seated[i].nickname)}">`
+    + `<div class="name-buttons"><button type="button" data-name-save>Save</button>`
+    + `<button type="button" class="name-remove${box.armed ? " armed" : ""}" data-name-remove>${box.armed ? "Really remove?" : "Remove"}</button>`
+    + `<button type="button" data-name-close>Close</button></div>${error}</div>`;
 }
 
 /**

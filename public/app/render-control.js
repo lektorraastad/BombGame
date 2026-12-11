@@ -5,12 +5,13 @@ import { esc } from "./escape.js";
 import { avatarImg } from "./avatars.js";
 import { renderLogo } from "./logo.js";
 import { suddenDeathButton } from "./host-bar.js";
+import { joinLink } from "./join-form.js";
 
 /** Fewer prompts than this for a band and type, and the panel warns that they will repeat. */
 export const FEW_PROMPTS = 15;
 
 /**
- * @typedef {{ overlay: boolean, confirmKick?: string | null, renaming?: string | null, message?: string, moreOpen?: boolean, copied?: boolean, copyFallback?: boolean, endArmed?: boolean, sdArmed?: boolean }} ControlUi
+ * @typedef {{ overlay: boolean, confirmKick?: string | null, renaming?: string | null, message?: string, moreOpen?: boolean, settingsOpen?: boolean, copied?: boolean, copyFallback?: boolean, linkCopied?: boolean, linkFallback?: boolean, origin?: string, endArmed?: boolean, sdArmed?: boolean }} ControlUi
  * @typedef {Record<string, Record<string, number>>} PromptCounts
  */
 
@@ -70,9 +71,22 @@ const cmdButton = (cmd, label, cls = "") => `<button type="button"${cls ? ` clas
 export function renderControl(view, ui) {
   const msg = ui.message ? `<p class="ctl-msg" role="alert">${esc(ui.message)}</p>` : "";
   return `<div class="ctl${ui.overlay ? " ctl-overlay" : ""}">
-${top(view, ui)}${msg}${practiceLine(view, ui)}${copyBox(view, ui)}
-<div class="ctl-cols"><div class="ctl-left">${settings(view, ui)}</div><div class="ctl-right">${status(view)}${players(view, ui)}</div></div>
+${top(view, ui)}${linkBox(view, ui)}${msg}${practiceLine(view, ui)}${copyBox(view, ui)}
+${body(view, ui)}
 </div>`;
+}
+
+/**
+ * In the lobby and on the results, two columns: settings on the left, the prompt line and the
+ * players on the right. While a game runs, one column: the status, the players, the settings
+ * folded shut, then Look.
+ * @param {any} view @param {ControlUi} ui
+ */
+function body(view, ui) {
+  const { main, look } = settings(view, ui);
+  if (!running(view)) return `<div class="ctl-cols"><div class="ctl-left">${main}${look}</div><div class="ctl-right">${status(view)}${players(view, ui)}</div></div>`;
+  const fold = `<details class="locked-settings"${ui.settingsOpen ? " open" : ""}><summary>Settings (locked during a game)</summary>${main}</details>`;
+  return `<div class="ctl-running">${status(view)}${players(view, ui)}${fold}${look}</div>`;
 }
 
 /**
@@ -100,7 +114,7 @@ function top(view, ui) {
   const tag = `<span class="ctl-phase">${PHASE_LABEL[view.phase] ?? ""}</span>`;
   // The overlay sits on the projector, which shows its own logo, under its own "Control" header.
   const logo = ui.overlay ? "" : renderLogo("small");
-  return `<header class="ctl-top">${logo}<span class="ctl-room">Room <strong>${esc(view.code)}</strong></span>${tag}<div class="ctl-buttons">${btns.join("")}</div></header>`;
+  return `<header class="ctl-top">${logo}<span class="ctl-room">Room <strong>${esc(view.code)}</strong> <button type="button" data-copy-link>${ui.linkCopied ? "Copied" : "Copy link"}</button></span>${tag}<div class="ctl-buttons">${btns.join("")}</div></header>`;
 }
 
 /**
@@ -111,6 +125,14 @@ function top(view, ui) {
 function practiceLine(view, ui) {
   if (ui.overlay || view.phase !== "lobby" || view.practice !== true) return "";
   return `<p class="ctl-practice">Practice room: not counted</p>`;
+}
+
+/**
+ * The join link in a box to copy by hand, only after the clipboard refused. @param {any} view @param {ControlUi} ui
+ */
+function linkBox(view, ui) {
+  if (!ui.linkFallback) return "";
+  return `<input class="ctl-linkbox" data-link-fallback readonly aria-label="The join link, to copy by hand" value="${esc(joinLink(ui.origin ?? "", String(view.code ?? "")))}">`;
 }
 
 /** The wall's words: only strings. @param {any} view @returns {string[]} */
@@ -155,7 +177,10 @@ function players(view, ui) {
   return `<section class="ctl-players"><h2>Players (${view.players.length})</h2>${list}</section>`;
 }
 
-/** @param {any} view @param {ControlUi} ui */
+/**
+ * The Settings form and the Look form, apart, so the panel can order them.
+ * @param {any} view @param {ControlUi} ui
+ */
 function settings(view, ui) {
   const locked = running(view);
   const s = view.settings ?? {};
@@ -176,7 +201,8 @@ function settings(view, ui) {
   const more = `<details class="more"${ui.moreOpen ? " open" : ""}><summary>More settings</summary>${rest}</details>`;
   // Look comes after Settings, in a form of its own.
   const lookForm = look ? `<form class="ctl-form" autocomplete="off"><fieldset class="look"><legend>Look</legend>${look}</fieldset></form>` : "";
-  return `<form class="ctl-form" autocomplete="off"><fieldset class="settings"${locked ? " disabled" : ""}><legend>Settings</legend>${note}${topFields}${setup}${warnings}${more}</fieldset></form>${lookForm}`;
+  const main = `<form class="ctl-form" autocomplete="off"><fieldset class="settings"${locked ? " disabled" : ""}><legend>Settings</legend>${note}${topFields}${setup}${warnings}${more}</fieldset></form>`;
+  return { main, look: lookForm };
 }
 
 /**

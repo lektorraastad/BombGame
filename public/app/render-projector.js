@@ -6,14 +6,12 @@ import { renderCircle, circleMoments, suddenLine } from "./render-circle.js";
 import { tiles, matchedText, shortestFirst } from "./tiles.js";
 import { ONE_RING_MAX, seatedPlayers } from "./circle-geometry.js";
 import { renderLogo } from "./logo.js";
-import { EMOJI_CREDIT } from "./avatars.js";
 import { renderResults } from "./render-results.js";
 import { setupLine } from "./host-bar.js";
 
 /**
  * @typedef {{
  *   countdownMs: number | null,
- *   credits: string,
  *   site?: string,
  *   bomb?: import("./bomb.js").BombState,          // from the motion tracker (host-page.js)
  *   popElapsed?: (pid: string) => number | null,   // ms since a player joined, while their pop runs
@@ -30,6 +28,9 @@ import { setupLine } from "./host-bar.js";
  *   finale?: { elapsedMs: number } | null,         // motion.finale(): the finale's clock on the results; null for its end picture
  *   maxWords?: number,                             // how many words fit on the results' word wall (host-page.js measures it)
  *   lobbyHover?: boolean,                          // the mouse is over the lobby's bomb (the Start button): its fuse lights
+ *   linkCopied?: boolean,                          // Copy link says "Copied" for a moment (host-page.js)
+ *   linkFallback?: string | null,                  // the join link, in a box to copy by hand, when the clipboard refused
+ *   nameBox?: { pid: string, armed: boolean, error: string } | null,  // the lobby's name box: rename or remove one student (host-page.js)
  *   soundText?: string,                            // the lobby's sound button, e.g. "Sound: Normal"
  * }} ProjectorUi
  */
@@ -55,7 +56,17 @@ const playerOf = (view, id) => (Array.isArray(view.players) ? view.players : [])
  */
 export function renderProjector(view, ui) {
   const paused = view.paused ? `<div class="p-paused">Paused</div>` : "";
-  return `${paused}${screen(view, ui)}`;
+  return `${demoStrip(view)}${paused}${screen(view, ui)}`;
+}
+
+/**
+ * The strip at the top of a demo room: what it is, and the two ways out. Nothing else: no secret,
+ * no passcode, no scores. Empty for every other room.
+ * @param {any} view
+ */
+export function demoStrip(view) {
+  if (view.demo !== true) return "";
+  return `<div class="p-demo"><p>Demo with computer players. Nothing is counted.</p><button type="button" data-demo-join>Join as a student</button><button type="button" data-demo-leave>Leave the demo</button></div>`;
 }
 
 /** @param {any} view @param {ProjectorUi} ui */
@@ -73,10 +84,11 @@ function screen(view, ui) {
  * In the lobby, `start` makes the bomb the Start button.
  * @param {any} view @param {ProjectorUi} ui @param {BombState} bomb @param {string} centre
  * @param {{ ready: boolean }} [start]
+ * @param {boolean} [seatButtons] the host's lobby: every seat is a button (and the name box can open)
  */
-function ring(view, ui, bomb, centre, start) {
+function ring(view, ui, bomb, centre, start, seatButtons) {
   // Past words are plain text here: tiles are for what is happening now.
-  const opts = { compact: false, bomb, centre, popElapsed: ui.popElapsed, aspect: ui.ringAspect, ...circleMoments(ui), start, pastWords: /** @type {const} */ ("text") };
+  const opts = { compact: false, bomb, centre, popElapsed: ui.popElapsed, aspect: ui.ringAspect, ...circleMoments(ui), start, pastWords: /** @type {const} */ ("text"), seatButtons, nameBox: ui.nameBox ?? null };
   return `<div class="p-ring">${renderCircle(view, opts)}</div>`;
 }
 
@@ -97,7 +109,7 @@ function segmented(label, attr, choices, chosen) {
 
 /**
  * The lobby: the logo, the address and the code, the circle with the bomb as the Start button, Mode
- * and Setup bottom-left, the count, More settings and Sound bottom-right, and the credits top-left.
+ * and Setup bottom-left and the count, More settings and Sound bottom-right.
  * @param {any} view @param {ProjectorUi} ui
  */
 function lobby(view, ui) {
@@ -119,12 +131,23 @@ function lobby(view, ui) {
   return `<main class="p-lobby">
 ${renderLogo("large")}
 <p class="p-goto">Go to <strong>${site}</strong> and enter the code</p>
-<div class="p-code">${tiles(String(view.code ?? ""))}</div>
-${ring({ ...view, players }, ui, bomb, centre, { ready })}
+<div class="p-code-row"><div class="p-code">${tiles(String(view.code ?? ""))}</div>${copyLink(ui)}</div>
+${ring({ ...view, players }, ui, bomb, centre, { ready }, true)}
 <div class="p-corner left">${segmented("Mode", "data-mode", MODES, setup.mode)}<div class="p-setup">${segmented("Setup", "data-preset", PRESETS, setup.preset)}<p class="p-setup-line">${esc(setupLine(view.setup))}</p></div></div>
 <div class="p-corner right">${locked}<div class="p-corner-row"><p class="p-count">${count}</p><button type="button" data-more>⚙ More settings</button><button type="button" data-sound>${esc(ui.soundText ?? "Sound: Normal")}</button></div></div>
-<p class="p-credits top">${esc(`${ui.credits} · ${EMOJI_CREDIT}`)}</p>
 </main>`;
+}
+
+/**
+ * "Copy link" under the code, and the link in a box when the clipboard refused. The link is only the
+ * room code, which is on the screen already.
+ * @param {ProjectorUi} ui
+ */
+function copyLink(ui) {
+  const box = typeof ui.linkFallback === "string"
+    ? `<input class="p-link-box" data-link-fallback readonly aria-label="The join link, to copy by hand" value="${esc(ui.linkFallback)}">`
+    : "";
+  return `<div class="p-link"><button type="button" data-copy-link>${ui.linkCopied ? "Copied" : "Copy link"}</button>${box}</div>`;
 }
 
 /**

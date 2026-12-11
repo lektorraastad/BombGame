@@ -6,7 +6,7 @@ import { renderResults } from "../../public/app/render-results.js";
 import { setupLine } from "../../public/app/host-bar.js";
 import { WORD_LIST_CREDITS } from "../../src/words/credits.ts";
 import { CREDITS } from "../../public/app/credits.js";
-import { AVATARS, EMOJI_CREDIT, avatarImg } from "../../public/app/avatars.js";
+import { AVATARS, avatarImg } from "../../public/app/avatars.js";
 import { tiles, matchedTiles, matchedText } from "../../public/app/tiles.js";
 import { screenAngle } from "../../public/app/circle-geometry.js";
 import { createRoom } from "../../src/engine/registry.ts";
@@ -19,7 +19,7 @@ import type { Prompt } from "../../src/engine/types.ts";
 const ST: Prompt = { text: "st", type: "contains", count: 480, common: 0 };
 const TOKENS = ["tok-secret-mia", "tok-secret-jon", "tok-secret-ola"];
 const CSS = readFileSync(new URL("../../public/app/style.css", import.meta.url), "utf8");
-const ui = (over: Record<string, unknown> = {}): any => ({ countdownMs: null, credits: CREDITS, site: "bomb.example", ...over });
+const ui = (over: Record<string, unknown> = {}): any => ({ countdownMs: null, site: "bomb.example", ...over });
 
 function game(settings: Record<string, unknown>) {
   const { deps, clock } = makeDeps(5);
@@ -39,7 +39,7 @@ const draw = (room: Room, over: Record<string, unknown> = {}) => {
   return renderProjector(v, ui({ countdownMs: v.bombRemainingMs ?? null, ...over }));
 };
 
-test("the credits shown on the projector are the word lists' credits", () => {
+test("the credits shown on the For teachers page are the word lists' credits", () => {
   assert.equal(CREDITS, WORD_LIST_CREDITS);
   const expected = "Word lists: New General Service List (Browne, Culligan & Phillips, CC BY-SA 4.0) · SCOWL/ESDB (Kevin Atkinson) · CEFR-J Wordlist Version 1.5 (Yukio Tono, Tokyo University of Foreign Studies)";
   assert.equal(CREDITS, expected);
@@ -52,7 +52,7 @@ test("projector never contains scores, ghost points or tokens", async () => {
   const lobby = draw(room);
   assert.ok(text(lobby).includes("QWER") && lobby.includes("Mia") && lobby.includes("Jon"));
   assert.ok(lobby.replace(/<[^>]+>/g, "").includes("Go to bomb.example and enter the code"));
-  assert.ok(lobby.includes("New General Service List"), "credits in the lobby");
+  assert.ok(!lobby.includes("New General Service List"), "the credits are on the For teachers page, not in the lobby");
   screens.push(lobby);
 
   assert.deepEqual(room.start(), { ok: true });
@@ -111,11 +111,11 @@ function part(html: string, cls: string): string {
 }
 /** Each seat's classes and inner HTML, in order. Seats hold no nested <div>. */
 const seatsOf = (html: string) =>
-  [...html.matchAll(/<div class="(seat[^"]*)" style="[^"]*">(.*?)<\/div>/gs)].map((m) => ({ cls: m[1].split(" "), inner: m[2] }));
+  [...html.matchAll(/<div class="(seat[^"]*)" style="[^"]*"[^>]*>(.*?)<\/div>/gs)].map((m) => ({ cls: m[1].split(" "), inner: m[2] }));
 const nameOf = (inner: string) => inner.match(/class="name">([^<]*)</)?.[1];
 const LIT = { lit: true, arrow: { from: 0, to: 120, elapsedMs: 100 }, countdownMs: 12_000, fuse: { totalMs: 12_000, elapsedMs: 0 }, explosion: null };
 
-test("lobby: the code on tiles, everyone on the circle round an unlit bomb, the count and the credits", () => {
+test("lobby: the code on tiles, everyone on the circle round an unlit bomb, the count", () => {
   const { room } = game({});
   assert.ok(room.join("tok-4", "<b>Æsa</b>").ok);
   // Even if the motion tracker had a lit bomb with an arrow, the lobby bomb is unlit with no arrow.
@@ -330,10 +330,11 @@ test("results are drawn by renderResults: the awards step, then the wall", () =>
   assert.ok(renderProjector(wall, ui()).includes("r-wall"));
 });
 
-test("the lobby credits the word lists and the emoji", () => {
+test("the lobby has no credits line: the credits live on the For teachers page", () => {
   const { room } = game({});
-  const credits = draw(room).match(/<p class="p-credits top">(.*?)<\/p>/s)?.[1] ?? "";
-  assert.equal(credits, `${CREDITS} · ${EMOJI_CREDIT}`.replace(/&/g, "&amp;"));
+  const html = draw(room);
+  assert.ok(!html.includes("p-credits") && !html.includes("Twemoji"));
+  assert.doesNotMatch(CSS, /\.p-credits/);
 });
 
 test("classic: the arrow follows the ring's real shape from ui.ringAspect", () => {
@@ -488,12 +489,6 @@ test("lobby right corner: N joined, More settings and the sound button with ui.s
   assert.match(locked, /class="p-locked">The game is locked: nobody new can join</);
 });
 
-test("the credits move to the top-left (class p-credits top)", () => {
-  const html = renderProjector(lobbyView(3), ui());
-  assert.match(html, /<p class="p-credits top">/);
-  assert.match(CSS, /\.p-credits\.top\s*\{[^}]*top:/);
-});
-
 test("lobbyHover lights the lobby bomb", () => {
   const off = renderProjector(lobbyView(3), ui());
   assert.ok(!off.includes("bomb-flame") && !/class="bomb lit"/.test(off));
@@ -551,4 +546,72 @@ test("sudden death with more than 20 students: the announcement goes on the bott
   assert.ok(html.includes('<div class="p-examples big sd-line" role="status"><span class="sd-word">SUDDEN DEATH</span> One heart each. Short fuses.</div>'));
   assert.ok(!renderProjector(sdView(22), { countdownMs: null, suddenAnnounce: null } as any).includes("sd-line"));
   assert.ok(!renderProjector(sdView(4), { countdownMs: null, suddenAnnounce: 200 } as any).includes("sd-line"), "one ring: under the bomb");
+});
+
+test("lobby: Copy link beside the code; Copied after; the fallback box holds the escaped link", () => {
+  const { room } = game({});
+  const btn = (html: string) => html.match(/<button[^>]*data-copy-link[^>]*>([^<]*)</);
+  assert.equal(btn(draw(room))![1], "Copy link");
+  assert.equal(btn(draw(room, { linkCopied: true }))![1], "Copied");
+  assert.ok(!draw(room).includes("data-link-fallback"));
+  const html = draw(room, { linkFallback: `https://x.example/?code=<b>"` });
+  const box = html.match(/<input[^>]*data-link-fallback[^>]*>/);
+  assert.ok(box && box[0].includes("readonly") && box[0].includes("&lt;b&gt;") && !box[0].includes("<b>"));
+  assert.ok(!draw(room).includes("tok-secret"), "no tokens");
+});
+
+test("demoStrip: nothing without demo; with it the line and both buttons", async () => {
+  const { demoStrip } = await import("../../public/app/render-projector.js");
+  assert.equal(demoStrip({}), "");
+  assert.equal(demoStrip({ demo: false }), "");
+  assert.equal(demoStrip({ demo: "yes" }), "");
+  const html = demoStrip({ demo: true });
+  assert.ok(html.includes("Demo with computer players. Nothing is counted."));
+  assert.match(html, /<button[^>]*data-demo-join[^>]*>Join as a student<\/button>/);
+  assert.match(html, /<button[^>]*data-demo-leave[^>]*>Leave the demo<\/button>/);
+});
+
+test("the demo strip shows on the lobby, the game and the results, only for a demo", () => {
+  const { deps, clock } = makeDeps(5);
+  const room = createRoom({ code: "QWER", deps, checker: makeTestChecker(), bank: createPromptBank([ST]), blockedNames: fixtureBlocked });
+  const view = projectorView(room);
+  assert.ok(!renderProjector(view, ui()).includes("data-demo-leave"));
+  assert.ok(renderProjector({ ...view, demo: true }, ui()).includes("data-demo-leave"));
+  for (const phase of ["playing", "results"]) {
+    const html = renderProjector({ ...view, phase, demo: true, results: { step: "words", words: [], ranking: [] } }, ui());
+    assert.ok(html.includes("Nothing is counted."), phase);
+  }
+  void clock;
+});
+
+// ---- the name box on the waiting screen ----
+
+test("lobby seats are buttons, and with a name box open that seat shows a box with the name and three buttons", () => {
+  const view = lobbyView(3);
+  const shut = renderProjector(view, ui());
+  assert.equal([...shut.matchAll(/data-seat="/g)].length, 3);
+  assert.ok(!shut.includes("data-name-box"));
+  const pid = view.players[1].id;
+  const name = view.players[1].nickname;
+  const open = renderProjector(view, ui({ nameBox: { pid, armed: false, error: "" } }));
+  assert.equal([...open.matchAll(/data-name-box/g)].length, 1);
+  assert.ok(new RegExp(`<input[^>]*data-name-input[^>]*maxlength="16"[^>]*aria-label="New name"[^>]*value="${name}"|<input[^>]*value="${name}"[^>]*data-name-input`).test(open));
+  assert.ok(open.includes(">Save<") && open.includes(">Remove<") && open.includes(">Close<"));
+  assert.ok(!open.includes("Really remove?"));
+  const armed = renderProjector(view, ui({ nameBox: { pid, armed: true, error: "" } }));
+  assert.ok(armed.includes(">Really remove?<") && !armed.includes(">Remove<"));
+  const err = renderProjector(view, ui({ nameBox: { pid, armed: false, error: "That name isn't allowed." } }));
+  assert.ok(err.includes("That name isn&#39;t allowed.") || err.includes("That name isn't allowed."));
+});
+
+test("the name box escapes the name and shows nothing but it; a box for a player who left is not drawn", () => {
+  const view = lobbyView(2);
+  view.players[0].nickname = `A"><img src=x>`;
+  const html = renderProjector(view, ui({ nameBox: { pid: view.players[0].id, armed: false, error: "" } }));
+  assert.ok(!html.includes("<img src=x>"));
+  const gone = renderProjector(view, ui({ nameBox: { pid: "nobody", armed: false, error: "" } }));
+  assert.ok(!gone.includes("data-name-box"));
+  const other = renderProjector(lobbyView(2), ui());
+  assert.ok(!/data-seat/.test(renderProjector({ ...lobbyView(2), phase: "playing", mode: { current: null, seats: [] } }, ui())));
+  assert.ok(other.includes("data-seat"));
 });

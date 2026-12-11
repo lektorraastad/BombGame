@@ -200,7 +200,7 @@ test("End game arms: endArmed shows Really end?", () => {
 });
 
 test("two columns: settings before players in the markup", () => {
-  for (const phase of ["lobby", "playing"]) {
+  for (const phase of ["lobby"]) {
     const html = renderControl(view({}, phase), ui());
     const at = (s: string) => {
       const i = html.indexOf(s);
@@ -212,7 +212,7 @@ test("two columns: settings before players in the markup", () => {
     assert.deepEqual(order, [...order].sort((a, b) => a - b), phase);
   }
   const playing = renderControl({ ...view({}, "playing"), prompt: { text: "ri", type: "contains" } }, ui());
-  assert.ok(playing.indexOf(`class="ctl-status"`) > playing.indexOf(`<div class="ctl-right">`), "the prompt line is on the right");
+  assert.ok(playing.indexOf(`class="ctl-status"`) > playing.indexOf(`<div class="ctl-running">`), "the prompt line leads the single column");
   assert.ok(playing.indexOf(`class="ctl-status"`) < playing.indexOf(`class="ctl-players"`), "above the players");
 });
 
@@ -370,4 +370,46 @@ test("the control panel's Sudden death button: ready, armed, waiting, gone", () 
   const paused = renderControl({ ...view({}, "paused"), suddenDeathButton: "waiting" }, ui());
   assert.match(paused, /<button type="button" class="sudden waiting" disabled>Sudden death on Resume<\/button>/);
   assert.ok(!renderControl({ ...view({}, "playing"), suddenDeathButton: null }, ui()).includes("Sudden death"));
+});
+
+test("the armed Sudden death button in the panel carries the time hint", () => {
+  const v = view({}, "playing");
+  v.suddenDeathButton = "ready";
+  v.players = Array.from({ length: 15 }, (_, i) => ({ ...v.players[0], id: `p${i}`, alive: true, spectator: false }));
+  assert.match(renderControl(v, ui({ sdArmed: true })), /data-cmd="suddenDeath">Sudden death now\? About 3 min<\/button>/);
+  assert.match(renderControl(v, ui()), /class="sudden" data-cmd="suddenDeath">Sudden death<\/button>/);
+});
+
+test("the control panel has Copy link beside the room code in every phase, and a fallback box", () => {
+  const copy = (html: string) => html.match(/<button[^>]*data-copy-link[^>]*>([^<]*)</);
+  for (const overlay of [false, true]) {
+    for (const phase of ["lobby", "playing", "paused", "results"]) {
+      assert.equal(copy(renderControl(view({}, phase), ui({ overlay })))![1], "Copy link", phase);
+    }
+  }
+  assert.equal(copy(renderControl(view(), ui({ linkCopied: true })))![1], "Copied");
+  assert.ok(!renderControl(view(), ui()).includes("data-link-fallback"));
+  const html = renderControl(view(), ui({ linkFallback: true, origin: "https://x.example" }));
+  const box = html.match(/<input[^>]*data-link-fallback[^>]*>/);
+  assert.ok(box && box[0].includes("readonly") && box[0].includes('value="https://x.example/?code=ABCD"'), box?.[0]);
+});
+
+test("while a game runs the players come before the settings", () => {
+  const html = renderControl(view({}, "playing"), ui());
+  assert.ok(html.indexOf("ctl-players") < html.indexOf("locked-settings"));
+  assert.ok(html.indexOf("locked-settings") < html.indexOf('class="look"'));
+  assert.match(html, /<details class="locked-settings">/);
+  assert.match(html, /<summary>Settings \(locked during a game\)<\/summary>/);
+});
+
+test("with settingsOpen the locked settings fold is open", () => {
+  assert.match(renderControl(view({}, "paused"), ui({ settingsOpen: true })), /<details class="locked-settings" open>/);
+});
+
+test("in the lobby the order is today's", () => {
+  for (const phase of ["lobby", "results"]) {
+    const html = renderControl(view({}, phase), ui());
+    assert.ok(!html.includes("locked-settings"));
+    assert.ok(html.indexOf('class="settings"') < html.indexOf("ctl-players"));
+  }
 });

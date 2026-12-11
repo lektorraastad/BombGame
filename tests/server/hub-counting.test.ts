@@ -50,9 +50,9 @@ function connect(hub: Hub): FakeConn {
 const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise<void>((r) => setImmediate(r)); };
 
 /** A room with `n` players and the given settings, not started. */
-async function room(hub: Hub, n: number, settings: Record<string, unknown> = QUICK, practice = false) {
+async function room(hub: Hub, n: number, settings: Record<string, unknown> = QUICK, practice = false, demo = false) {
   const host = connect(hub);
-  host.send({ t: "create", passcode: PASS, token: "host-tab", ...(practice ? { practice: true } : {}) });
+  host.send({ t: "create", passcode: PASS, token: "host-tab", ...(practice ? { practice: true } : {}), ...(demo ? { demo: true, demoId: "d" } : {}) });
   const code = host.last("welcome").code as string;
   const players: FakeConn[] = [];
   for (let i = 0; i < n; i++) {
@@ -147,6 +147,13 @@ test("a 3-player game, a practice room's game and an Everyone at once game save 
   await tick();
   assert.equal(store.raw.has("counts"), false);
   assert.ok(!events.includes("counts-saved"));
+});
+
+test("a demo room's games are never counted", async () => {
+  const { hub, clock, store, events } = makeHub();
+  await play(await room(hub, 4, QUICK, false, true), clock);
+  assert.equal(events.filter((e) => e === "counts-saved").length, 0);
+  assert.equal(saved(store), null);
 });
 
 test("the control view says practice: true only for the practice room", async () => {
@@ -355,7 +362,7 @@ test("a stats request from a player in a room keeps them in it", async () => {
 
 test("health has counting in its 200 body, off by default", () => {
   const words = { dictionary: 1, known: 2, beginner: 5, blockedWords: 3, blockedNames: 4 };
-  assert.deepEqual(health(words, 3, 1000, "unknown", "live").body, { ok: true, words, rooms: 3, startedAt: 1000, counting: "live" });
+  assert.deepEqual(health(words, 3, 1000, "unknown", "live").body, { ok: true, words, rooms: 3, startedAt: 1000, counting: "live", hostLink: "off" });
   assert.equal((health(words, 3, 1000).body as { counting: string }).counting, "off");
   assert.deepEqual(health(null, 3, 1000, "ENOENT", "live").body, { ok: false, error: "words-not-loaded", kind: "ENOENT" });
 });

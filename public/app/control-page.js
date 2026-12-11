@@ -7,11 +7,37 @@ import { BOMB_CSS } from "./bomb.js";
 import { renderLogo } from "./logo.js";
 import { cleanCode, codeSlots, joinExample } from "./join-form.js";
 import { safeStore, readHostKey, saveHostKey, forgetHostKey } from "./host-memory.js";
+import { claimLink } from "./host-link.js";
+import { linkMessage } from "./host-cards.js";
 
 const HOST_TOKEN = "bomb.hostToken";
 const HOST_CODE = "bomb.hostCode";
 /** The browser's storage, safe even when it is blocked. */
 const store = safeStore(() => localStorage);
+
+// The shared host link (/control#secret): first thing, so the secret leaves the address bar at once.
+// Same small module as /host; the secret is never kept, only the key the server gives back.
+const linking = claimLink({
+  hash: /** @type {any} */ (window).__wordfireHash ?? location.hash, // control.html moved it out of the address bar
+  replaceUrl: (url) => history.replaceState(null, "", url),
+  path: location.pathname + location.search,
+  store,
+  // A connection of its own, closed as soon as it has answered.
+  connect: (hello, onMessage) => {
+    const c = createConnection(
+      {
+        WebSocket,
+        url: location.origin.replace(/^http/, "ws") + "/api/ws",
+        setTimeout: (fn, ms) => setTimeout(fn, ms),
+        clearTimeout: (h) => clearTimeout(h),
+      },
+      onMessage,
+      () => {},
+    );
+    c.setHello(hello);
+    return c;
+  },
+});
 
 /** @param {string} id */
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -167,3 +193,13 @@ $("forget-link").addEventListener("click", (ev) => {
 
 showSignIn();
 paintCode();
+
+linking.then((result) => {
+  document.body.dataset.link = result; // for the tests: the answer is in
+  if (result === "linked") {
+    showSignIn();
+    $("controlerror").textContent = "";
+  } else if (!inRoom) {
+    $("controlerror").textContent = linkMessage(result); // "off" and "none" say nothing
+  }
+});
