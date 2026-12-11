@@ -14,6 +14,7 @@ import { finaleCues } from "./finale.js";
 import { renderLogo } from "./logo.js";
 import { cleanCode, codeSlots, joinExample } from "./join-form.js";
 import { safeStore, readHostKey, saveHostKey, forgetHostKey, readChoices, rememberChoices, createChoices, forgetPractice } from "./host-memory.js";
+import { claimLink } from "./host-link.js";
 import { renderHostBar, barShown, barFocusAfter, END_CONFIRM_MS } from "./host-bar.js";
 
 const HOST_TOKEN = "bomb.hostToken";
@@ -39,6 +40,23 @@ const deps = () => ({
   url: location.origin.replace(/^http/, "ws") + "/api/ws",
   setTimeout: (/** @type {() => void} */ fn, /** @type {number} */ ms) => setTimeout(fn, ms),
   clearTimeout: (/** @type {any} */ h) => clearTimeout(h),
+});
+
+// The shared host link (/host#secret): first thing, so the secret leaves the address bar at once.
+// The key it gives is kept like a remembered computer's; the secret itself is never kept.
+/** True once this visit signed the computer in with the host link (the welcome card will use it). */
+let justLinked = false;
+const linking = claimLink({
+  hash: location.hash,
+  replaceUrl: (url) => history.replaceState(null, "", url),
+  path: location.pathname,
+  store,
+  // A connection of its own, closed as soon as it has answered.
+  connect: (hello, onMessage) => {
+    const c = createConnection(deps(), onMessage, () => {});
+    c.setHello(hello);
+    return c;
+  },
 });
 
 /** @param {string} reason */
@@ -638,6 +656,14 @@ function cycleSound() {
 // The card's state for this computer, and a refresh rejoins the room this tab is hosting.
 showSignIn();
 paintCode();
+linking.then((result) => {
+  if (result === "linked") {
+    justLinked = true;
+    showSignIn();
+  } else if (result === "wrong") {
+    $("createerror").textContent = "This host link has stopped working. Ask for the new one.";
+  }
+});
 {
   const storedCode = sessionStorage.getItem(HOST_CODE);
   const storedToken = sessionStorage.getItem(HOST_TOKEN);
