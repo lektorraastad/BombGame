@@ -72,7 +72,7 @@ Other teachers can host a game without the passcode. They get one **host link**,
 1. In Netlify, open your project and go to **Project configuration → Environment variables**.
 2. Click **Add a variable**, then **Add a single variable**.
 3. For **Key**, type `HOST_LINK_SECRET` exactly like that, in capital letters.
-4. Under **Specific scopes**, choose **Builds** and **Functions**.
+4. Tick **Contains secret values**, and leave Scopes on **All scopes** (choosing scopes needs a paid plan).
 5. For **Value**, type four words and a number with dashes between them, for example `maple-river-stone-42`. It must be **at least 16 characters**. A shorter one is ignored and the link stays off.
 6. Save the variable, then start a new deploy: **Deploys → Trigger deploy → Deploy project**. Wait for **Published**. (Do this after school: a deploy ends every game.)
 7. Check it: open `https://wordfire.netlify.app/api/health`. It should now say `"hostLink":"on"`. The secret itself is never shown there.
