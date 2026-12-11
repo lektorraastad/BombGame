@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { THEME_IDS } from "../public/app/theme.js";
 import { FINALE } from "../public/app/finale.js";
-import { startDevServer } from "./dev-server.ts";
+import { DEV_LINK_SECRET, startDevServer } from "./dev-server.ts";
 import { findPlaywright, notFound } from "./playwright-path.ts";
 
 /** Playwright isn't a project dependency: the same global install the end-to-end tests use. */
@@ -21,6 +21,7 @@ if (!PLAYWRIGHT) {
 }
 
 delete process.env.HOST_PASSCODE; // the dev server then uses "test"
+delete process.env.HOST_LINK_SECRET; // and its own host link secret (DEV_LINK_SECRET)
 const PASSCODE = "test";
 const SITE = "https://wordfire.netlify.app";
 const OUT = new URL("../docs/screenshots/", import.meta.url);
@@ -751,6 +752,55 @@ async function randomRoom(): Promise<void> {
 }
 
 /**
+ * The teacher side (Workshop only): the host link's welcome (steps closed and open) and the Create
+ * card on a laptop, the demo strip on the projector, the name box on the waiting screen, and the
+ * control panel on a phone with Sudden death armed (that one is in suddenDeath()).
+ */
+async function teacherSide(): Promise<void> {
+  console.log("Host link, welcome, Create card, demo, name box");
+  const laptop = await newPage(`/host#${DEV_LINK_SECRET}`, LAPTOP);
+  await laptop.locator("#welcome-heading").waitFor({ timeout: WAIT });
+  await shoot(laptop, "workshop-51-host-welcome");
+  await laptop.click("#steps summary");
+  await laptop.locator("#steps[open]").waitFor({ timeout: WAIT });
+  await shoot(laptop, "workshop-52-host-welcome-steps");
+  // Create a room from the welcome card, then come back to /host on the same (now remembered) computer.
+  await laptop.click("#welcome-create");
+  await laptop.locator("#card-create").waitFor({ state: "visible", timeout: WAIT });
+  await shoot(laptop, "workshop-53-host-create-card");
+
+  // The demo, on the projector: the strip with its two buttons, and the computer players round the bomb.
+  const demo = await newPage(`/host#${DEV_LINK_SECRET}`, PROJECTOR);
+  await demo.click("#welcome-demo");
+  await demo.locator(".p-demo").waitFor({ timeout: WAIT });
+  await demo.locator("#projector [data-seat]").nth(5).waitFor({ timeout: WAIT });
+  await sleep(1500); // the join pops are over
+  await shoot(demo, "workshop-54-projector-demo");
+
+  // The name box: a click on a seat on the waiting screen.
+  const { host, code } = await createRoom();
+  for (const n of ["Ingrid", "Emil", "Nora"]) await bot(code, n);
+  await host.locator("#projector [data-seat]").nth(2).waitFor({ timeout: WAIT });
+  await sleep(1200);
+  await host.locator("#projector [data-seat]").nth(1).click();
+  await host.locator("[data-name-box]").waitFor({ timeout: WAIT });
+  await shoot(host, "workshop-55-projector-name-box");
+}
+
+/** The For teachers page (/teachers) on a laptop and on a phone, closed and with every fold open. */
+async function teachersPage(): Promise<void> {
+  console.log("For teachers page");
+  const laptop = await newPage("/teachers", LAPTOP);
+  await laptop.locator("#teachers-logo svg, #teachers-logo *").first().waitFor({ timeout: WAIT });
+  await shoot(laptop, "workshop-57-teachers-closed", true);
+  await laptop.evaluate(() => document.querySelectorAll("details").forEach((d) => (d.open = true)));
+  await shoot(laptop, "workshop-58-teachers-open", true);
+  const phone = await newPage("/teachers", PHONE);
+  await phone.locator("#teachers-logo svg, #teachers-logo *").first().waitFor({ timeout: WAIT });
+  await shoot(phone, "workshop-59-teachers-phone", true);
+}
+
+/**
  * The plain counts page (/stats/) on a teacher's laptop, after the rooms above: the dev server
  * counts into its test store, so the class of 15 and the class of 30 are in it.
  */
@@ -780,6 +830,14 @@ async function suddenDeath(): Promise<void> {
   await host.locator(".p-classic").waitFor({ timeout: WAIT });
   await sleep(800);
   await everyThemeWithBar(ctl, host, "45-projector-sudden-death-button");
+  // The same on a phone: the control panel with the players first and the armed button's time hint.
+  const phone = await newPage("/control", PHONE);
+  await phone.fill("#code", code);
+  await phone.fill("#passcode", PASSCODE);
+  await phone.click("#controlbtn");
+  await phone.locator('.ctl button[data-cmd="suddenDeath"]').click();
+  await phone.locator('.ctl button[data-cmd="suddenDeath"].armed').waitFor({ timeout: WAIT });
+  await shoot(phone, "workshop-56-control-phone-sudden-death-armed", true);
   await showBar(host);
   await host.locator('#hostbar button[data-cmd="suddenDeath"]').click();
   await host.locator('#hostbar button[data-cmd="suddenDeath"].armed').waitFor({ timeout: WAIT });
@@ -807,7 +865,9 @@ async function main(): Promise<void> {
     await randomRoom();
     await suddenDeath();
     await statsPage();
+    await teacherSide();
     await teacherPictures();
+    await teachersPage();
   } finally {
     for (const ws of sockets) ws.close();
     await Promise.all(contexts.map((c) => c.close().catch(() => {})));

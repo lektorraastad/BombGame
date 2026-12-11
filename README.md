@@ -2,12 +2,13 @@
 
 A classroom word game for ESL students, inspired by BombParty. You show the game on the projector, and students play on their own laptops. Each turn there is a group of letters, such as **ING**, and players have to type a real English word that contains those letters before the bomb goes off.
 
-The site has four pages:
+The site has five pages:
 
 - **`/`**, the join page, where students type the room code and their name. It shows a small example of how to play next to the form.
 - **`/host`**, the projector screen, for you.
 - **`/control`**, the control panel, for a second window on your laptop or for your phone.
 - **`/check/`**, the connection test for the school network.
+- **`/teachers`**, the "For teachers" page for colleagues: which mode to pick, what to say to the class, what to do if something goes wrong, a check of the school network, and a form to tell you about problems.
 
 Steps 1–4 are done once. After that, go straight to [Running a lesson](#running-a-lesson).
 
@@ -59,7 +60,34 @@ The host passcode stops students from creating rooms or taking over the control 
 
 Keep the passcode to yourself. The passcode box shows dots, but avoid typing it while students can see your keyboard. To change it later, edit the variable in the same place and redeploy.
 
-**Changing the passcode signs out every remembered computer** (see "Remember me" under [Running a lesson](#running-a-lesson)). Use this if a computer you ticked "Remember me" on is lost, or a colleague no longer hosts: change `HOST_PASSCODE` as above, click **Trigger deploy**, and every computer has to type the new passcode once.
+On `/host` the passcode box is behind the link **I have the host passcode**, because colleagues use the host link instead (see [Sharing Wordfire with colleagues](#sharing-wordfire-with-colleagues-the-host-link)).
+
+**Changing the passcode signs out every computer remembered with the passcode** (see "Remember me" under [Running a lesson](#running-a-lesson)). Use this if a computer you ticked "Remember me" on is lost, or a colleague no longer hosts: change `HOST_PASSCODE` as above, click **Trigger deploy**, and every one of those computers has to type the new passcode once. Colleagues' computers (opened with the host link) are not signed out by this.
+
+## Sharing Wordfire with colleagues (the host link)
+
+Other teachers can host a game without the passcode. They get one **host link**, open it once on their own computer, and from then on that computer can create rooms. You decide the secret in the link, and you can change it any time.
+
+**Set it up (once).**
+1. In Netlify, open your project and go to **Project configuration → Environment variables**.
+2. Click **Add a variable**, then **Add a single variable**.
+3. For **Key**, type `HOST_LINK_SECRET` exactly like that, in capital letters.
+4. Under **Specific scopes**, choose **Builds** and **Functions**.
+5. For **Value**, type four words and a number with dashes between them, for example `maple-river-stone-42`. It must be **at least 16 characters**. A shorter one is ignored and the link stays off.
+6. Save the variable, then start a new deploy: **Deploys → Trigger deploy → Deploy project**. Wait for **Published**. (Do this after school: a deploy ends every game.)
+7. Check it: open `https://wordfire.netlify.app/api/health`. It should now say `"hostLink":"on"`. The secret itself is never shown there.
+
+**The link** is your site address, then `/host#`, then the secret. For example `https://wordfire.netlify.app/host#maple-river-stone-42`. Send it to your colleagues by email or in a private message, not on a screen the class can see.
+
+**What a teacher sees.** The page opens on a welcome ("You're in"). It says "Opening your host link…" for a moment. The secret disappears from the address bar at once, and the computer keeps a key instead, so next time the teacher can just open `wordfire.netlify.app/host`. The welcome has **Create a room**, **How a lesson works** (four steps) and **Try the demo** (a game with computer players, to practise alone). Every colleague must open the link once on each computer they teach from. A teacher's computer can create rooms and run the control panel. It cannot open the counts page (`/stats/`) or reset the counts: that stays with your passcode.
+
+**If the link leaks, or a colleague leaves:** change the value of `HOST_LINK_SECRET` in the same place in Netlify and trigger a deploy. Every colleague's computer is signed out and needs the new link. **Your own computers that use the passcode are not signed out**, and changing `HOST_PASSCODE` does not sign out the teachers.
+
+**Tell Roy (the form on `/teachers`).** To get the messages by email, switch on Netlify Forms once:
+1. In Netlify, open your project and click **Forms** in the menu on the left.
+2. Click **Enable form detection** (if you see it), then start a new deploy.
+3. Open **Forms → Form notifications → Add notification → Email notification**, choose the form **tell-roy** and type your email address.
+4. Open `/teachers` on your site, send a test message at the bottom, and check that it arrives.
 
 ## Step 4: Check the deploy
 
@@ -75,26 +103,32 @@ Then try the game once yourself: open `/host` in one tab and `/` in two other ta
 
 ## Running a lesson
 
-1. **Open `/host`** on the laptop connected to the projector, for example `https://your-site.netlify.app/host`. It says "For teachers" on the right.
-2. **Type the passcode** and click **Create a room**.
-   - **Remember me on this computer:** tick this box before you click **Create a room**, and next time the page says "Welcome back" and you just click **Create a room**, with no passcode. **Only tick it on your own computer**, never on a shared one or one students use. The passcode itself is never saved; the computer keeps a key instead.
-   - **Practice room (not counted):** tick this box before you click **Create a room** when you are only testing, trying a setting or showing the game to someone. A practice room is never counted. The control window says "Practice room: not counted" in the lobby, and the projector shows nothing.
-   - **Forget this computer** (the link under the button on a remembered computer) makes it ask for the passcode again.
-   - To sign out every remembered computer at once, change the passcode in Netlify (see [Step 3](#step-3-set-the-host-passcode-host_passcode)).
-3. **Put the code on the projector.** The screen shows the site address and a four-letter room code in big letters, and each name appears round the bomb, with its emoji, as a student joins.
+1. **Open `/host`** on the laptop connected to the projector, for example `https://your-site.netlify.app/host`. On the front page (`/`) there is also a quiet **Host a game** button: in the top right corner on a laptop and at the very bottom on a phone. It shows only on a computer that can host.
+   - **A colleague's first time:** open the host link once (see [Sharing Wordfire with colleagues](#sharing-wordfire-with-colleagues-the-host-link)). The page says "You're in" and the computer is remembered.
+   - **A computer that isn't remembered** says "Open your host link on this computer". Click **I have the host passcode** if you are using the passcode, or **Join as a player** to leave.
+2. **Click Create a room.** On a computer that can host, the Create screen has **Mode** (Classic, Random, Everyone at once) and **Setup** (Gentle, Normal, Fast), each with one line saying what it means. They start on the last choice made on that computer, or on Classic and Normal. Nothing is made until you click **Create a room**. Under the button are four quiet links: **Try the demo**, **How a lesson works**, **Reconnect to a running room** and **Forget this computer**.
+   - **Remember me on this computer** (on the passcode box, after **I have the host passcode**): tick it before you click **Create a room**, and next time the page says "Welcome back" and you just click **Create a room**, with no passcode. **Only tick it on your own computer**, never on a shared one or one students use. The passcode itself is never saved; the computer keeps a key instead.
+   - **Practice room (not counted):** tick this box before you click **Create a room** when you are only testing, trying a setting or showing the game to someone. A practice room is never counted. The control window says "Practice room: not counted" in the lobby, and the projector shows nothing. **The box is never remembered:** it is empty every time, so a real lesson is never left out of the counts by mistake.
+   - **Forget this computer** makes it ask for the host link or the passcode again.
+   - To sign out every computer that uses the passcode, change the passcode in Netlify (see [Step 3](#step-3-set-the-host-passcode-host_passcode)). To sign out every colleague's computer, change the host link's secret (see [Sharing Wordfire with colleagues](#sharing-wordfire-with-colleagues-the-host-link)).
+   - **Try the demo** makes a practice room and 8 computer players ("Bot …") join from your own browser tab. A strip at the top says "Demo with computer players. Nothing is counted." It has **Join as a student** (opens the student page in a new window, so you can play too) and **Leave the demo**. A demo always uses Classic and Normal and never changes your remembered choices. **Keep the tab open:** the computer players live in it, so if you refresh or close it the demo ends. A demo that nobody touches for 5 minutes closes by itself.
+3. **Put the code on the projector.** The screen shows the site address and a four-letter room code in big letters, and each name appears round the bomb, with its emoji, as a student joins. **Copy link** (next to the code) copies a link that fills in the room code for a student, so you can paste it into a chat or a lesson page. It says "Copied" for 2 seconds. If your browser won't copy, the link appears in a small box: click in it and press Ctrl+A, then Ctrl+C.
+   - **A silly name?** Click the name on the projector. A small box opens with the name in a text box and three buttons: **Save** (or press Enter) renames, **Remove** (click it, then **Really remove?** within 3 seconds) removes the student, and **Close** (or Esc) shuts it. A name the game doesn't allow says "That name isn't allowed." The box shows nothing but the name.
 4. **Students go to the site** (the address without `/host`), type the code and their name, and click **Join the game**. Then they see their emoji page: their own emoji, name and the emoji's English word on the left, and all 60 emoji in a circle round the bomb on the right. Each student gets an emoji to start with and can tap another one, or click **Surprise me**, while they wait for the game to start. An emoji someone else has is greyed out.
 5. **Choose the game in the bottom-left corner of the projector screen:** under **Mode**, click **Classic**, **Random** or **Everyone at once**; under **Setup**, click **Gentle**, **Normal** or **Fast**. The line under Setup says what it means, for example "Mostly easy letters · 3 lives · 15–40 s". The computer remembers your mode, setup and theme, and the next room you create on it starts with them.
 6. **Click the bomb to start.** The bomb in the middle says "CLICK TO START" once two students have joined (before that it says "WAITING FOR 2" and does nothing). You can also press Tab until the bomb is highlighted and press Enter.
    - **A tip to tell the students:** if a word is refused on their turn (a typo, say), it comes back in the box so they can fix it. **Esc** empties the box in one go (the screen says "Esc to clear"). The box also empties by itself when new letters come.
 7. **During the game, move the mouse to show the game bar** at the bottom of the screen: **Pause** (then **Resume**), **Skip letters**, **Sudden death** (Classic and Random), **End game**, **⚙ More settings** and **Sound**. The bar hides 2 seconds after the mouse stops, so the class only sees the game (it stays while the game is paused). **End game** asks "Really end?": click it a second time to end the game. After the game the bar is at the top of the screen, with **Play again** and **Show words**.
-8. **Running out of time? Click Sudden death.** It asks "Sudden death now?": click it a second time. Everyone still in drops to one heart, the fuses get short (4 to 8 seconds, hidden), the letters get very easy, and nobody can win a heart back (no bonus hearts, no comebacks). "SUDDEN DEATH" shows under the bomb for 3 seconds, then stays as a tag in the corner. The game is still played to the last student standing, with the winner's finale. It can't be undone, and it lasts until the game ends; **Play again** starts a normal game with your usual settings.
+8. **Running out of time? Click Sudden death.** It asks "Sudden death now?" with a rough time, for example "Sudden death now? About 3 min", so you can see whether it fits what is left of the lesson. Click it a second time to start. Everyone still in drops to one heart, the fuses get short (4 to 8 seconds, hidden), the letters get very easy, and nobody can win a heart back (no bonus hearts, no comebacks). "SUDDEN DEATH" shows under the bomb for 3 seconds, then stays as a tag in the corner. The game is still played to the last student standing, with the winner's finale. It can't be undone, and it lasts until the game ends; **Play again** starts a normal game with your usual settings.
+   - **The time in the button** comes from how many students are still in: 2 to 6 about 1 min, 7 to 12 about 2 min, 13 to 16 about 3 min, 17 to 21 4–6 min, 22 to 27 6–8 min and 28 to 32 8–10 min. Only the games with 15 and 25 players were measured, so the others are rough.
    - **When to click it:** with about 4 minutes of the lesson left in a split lesson (15 students), and about 7 minutes with the whole class (25 to 30). Measured with computer players, three games each: sudden death lasted 2 min 47 s to 3 min 36 s with 15 players, and 5 min 53 s to 7 min 50 s with 25. Computer players give up on about one turn in five; a real class may be quicker or slower, so adjust after a lesson or two.
    - **Paused?** The button says "Sudden death on Resume", and sudden death starts when you click **Resume**.
    - It isn't in **Everyone at once**.
 
 **More settings and the control panel.** Click **⚙ More settings** (in the bottom-right corner before a game, or in the bar) to open the control panel on top of the projector screen. The class can see it, so it doesn't show scores or ghost points. Close it with **Close** or the Esc key.
 - **Open in its own window** (at the top of the panel) opens the control panel in a separate window. Drag it to your own laptop screen if the projector shows a second screen and not a copy of yours. It shows only the buttons you can use right now.
-- **On your phone**, go to the site address with `/control` at the end, then type the room code and the passcode. "Remember me on this device" works as on `/host`.
+- **While a game runs**, the panel shows the buttons, then the status, then **the players**, then the settings folded shut under "Settings (locked during a game)". Players come first because that is what you need in a lesson (Rename and Kick). In the lobby and on the results the order is as before. The Sudden death button has the same time hint as the game bar.
+- **On your phone**, go to the site address with `/control` at the end, then type the room code (a computer that can host needs no passcode). A teacher can also open the host link on the phone, or `/control#<secret>`, and the phone is remembered. "Remember me on this device" works as on `/host` when you use the passcode. On the panel, **Copy link** sits next to "Room ABCD".
 
 **Gentle, Normal or Fast.** You choose these in the projector's corner, or in the control panel under **Settings**:
 
@@ -176,13 +210,15 @@ The game was tested with 32 computer players answering at the same time on one t
 
 Wordfire keeps anonymous counts of answers and refused words to improve the letters. Never who typed what. It doesn't store nicknames, room codes or times, and a typed word only shows up on the stats page once it has been typed in at least 3 different rooms.
 
-- **Not counted:** games with fewer than 4 players, **Everyone at once**, and practice rooms (see the **Practice room** box under "Running a lesson"). Test copies (deploy previews) and your own computer never write to the real counts.
+Messages a teacher sends with the Tell Roy form on `/teachers` are stored by Netlify Forms (with what Netlify keeps about the sender, such as the IP address) and emailed to Roy. The form asks teachers not to write student names, and nothing from it is ever shown on the site.
+
+- **Not counted:** games with fewer than 4 players, **Everyone at once**, practice rooms (see the **Practice room** box under "Running a lesson") and demo rooms (**Try the demo**). Test copies (deploy previews) and your own computer never write to the real counts.
 - A game ended early with **End game** still counts its turns, but not its length.
 - **Sudden death:** the turns before you clicked it count; nothing typed in sudden death counts, and neither does the game's length.
 
 **The counts page.**
 1. Open `https://wordfire.netlify.app/stats/` (this works once the counting is merged; until then, use the same path on the deploy preview).
-2. Type the host passcode and click **Show the counts**. On a computer where you ticked **Remember me**, the page says "Welcome back": just click **Show the counts**.
+2. Type the host passcode and click **Show the counts**. On a computer where you ticked **Remember me** with the passcode, the page says "Welcome back": just click **Show the counts**. A colleague's computer (one opened with the host link) can't open this page: it asks for the passcode, which only you have.
 3. You see plain tables: totals, accepted words by length, game lengths, the letter groups with the most results, the refused words and the accepted words that aren't on the word list. A word is only listed once it has been typed in at least 3 different rooms, and the page says how many more are waiting.
 
 **Reset counts.** At the bottom of the counts page, click **Reset counts…**, type the host passcode (even on a remembered computer), then click **Reset all counts**. The counts start again from zero. One copy of the old counts is kept; the copy before that is replaced.
