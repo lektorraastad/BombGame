@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { barFocusAfter, barShown, setupLine, renderHostBar, HIDE_MS, END_CONFIRM_MS } from "../../public/app/host-bar.js";
+import { suddenHint, stillIn, barFocusAfter, barShown, setupLine, renderHostBar, HIDE_MS, END_CONFIRM_MS } from "../../public/app/host-bar.js";
 
 const setup = (over: Record<string, unknown> = {}): any => ({ mode: "classic", preset: "gentle", band: "easy", startLives: 3, timerStyle: "hidden", fuseMin: 15, fuseMax: 40, turnTime: 0, roundTime: 0, ...over });
 const base = { now: 10000, movedAt: 10000, hovered: false, focused: false, paused: false };
@@ -127,4 +127,27 @@ test("when the bar's buttons change, the focus follows the same button or goes",
   assert.equal(barFocusAfter(["pause", "skip", "suddenDeath", "end", "more", "sound"], 4, ["pause", "skip", "end", "more", "sound"]), 3);
   assert.equal(barFocusAfter(["pause", "skip", "end", "more", "sound"], 2, ["playAgain", "showWords", "more", "sound"]), -1);
   assert.equal(barFocusAfter(["pause", "skip", "end"], -1, ["pause", "skip"]), -1);
+});
+
+// ---- sudden death time hint ----
+
+const crowd = (n: number, extra: Record<string, unknown>[] = []): any[] =>
+  [...Array.from({ length: n }, (_, i) => ({ id: `p${i}`, alive: true, spectator: false })), ...extra];
+
+test("suddenHint: each edge of the table", () => {
+  const rows: [number, string][] = [[1, ""], [2, "About 1 min"], [6, "About 1 min"], [7, "About 2 min"], [12, "About 2 min"], [13, "About 3 min"], [16, "About 3 min"], [17, "4–6 min"], [21, "4–6 min"], [22, "6–8 min"], [27, "6–8 min"], [28, "8–10 min"], [32, "8–10 min"], [33, ""], [0, ""]];
+  for (const [n, hint] of rows) assert.equal(suddenHint(n), hint, `${n} still in`);
+});
+
+test("stillIn counts alive players who are not spectators", () => {
+  const players = crowd(3, [{ id: "g", alive: false, spectator: false }, { id: "s", alive: true, spectator: true }]);
+  assert.equal(stillIn({ players }), 3);
+  assert.equal(stillIn({}), 0);
+});
+
+test("the armed Sudden death button in the bar carries the time hint", () => {
+  const html = renderHostBar(view("playing", { suddenDeathButton: "ready", players: crowd(15) }), { ...ui, sdArmed: true });
+  assert.match(html, /data-cmd="suddenDeath">Sudden death now\? About 3 min<\/button>/);
+  const unarmed = renderHostBar(view("playing", { suddenDeathButton: "ready", players: crowd(15) }), ui);
+  assert.match(unarmed, /class="sudden" data-cmd="suddenDeath">Sudden death<\/button>/);
 });

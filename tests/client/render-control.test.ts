@@ -372,6 +372,14 @@ test("the control panel's Sudden death button: ready, armed, waiting, gone", () 
   assert.ok(!renderControl({ ...view({}, "playing"), suddenDeathButton: null }, ui()).includes("Sudden death"));
 });
 
+test("the armed Sudden death button in the panel carries the time hint", () => {
+  const v = view({}, "playing");
+  v.suddenDeathButton = "ready";
+  v.players = Array.from({ length: 15 }, (_, i) => ({ ...v.players[0], id: `p${i}`, alive: true, spectator: false }));
+  assert.match(renderControl(v, ui({ sdArmed: true })), /data-cmd="suddenDeath">Sudden death now\? About 3 min<\/button>/);
+  assert.match(renderControl(v, ui()), /class="sudden" data-cmd="suddenDeath">Sudden death<\/button>/);
+});
+
 test("the control panel has Copy link beside the room code in every phase, and a fallback box", () => {
   const copy = (html: string) => html.match(/<button[^>]*data-copy-link[^>]*>([^<]*)</);
   for (const overlay of [false, true]) {

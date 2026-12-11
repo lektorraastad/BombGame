@@ -59,15 +59,36 @@ export function barFocusAfter(before, at, after) {
 }
 
 /**
+ * Roughly how long Sudden death takes with this many students still in ("" outside 2 to 32).
+ * Only 15 and 25 were measured; the other rows are rough.
+ * @param {number} n
+ */
+export function suddenHint(n) {
+  if (n >= 2 && n <= 6) return "About 1 min";
+  if (n >= 7 && n <= 12) return "About 2 min";
+  if (n >= 13 && n <= 16) return "About 3 min";
+  if (n >= 17 && n <= 21) return "4–6 min";
+  if (n >= 22 && n <= 27) return "6–8 min";
+  if (n >= 28 && n <= 32) return "8–10 min";
+  return "";
+}
+
+/** Students still in: alive and not watching. @param {any} view */
+export function stillIn(view) {
+  return (view?.players ?? []).filter((/** @type {any} */ p) => p.alive === true && !p.spectator).length;
+}
+
+/**
  * The Sudden death button for the game bar and the control panel, from the host view's
- * suddenDeathButton: "Sudden death" (armed: "Sudden death now?"), a disabled "Sudden death on Resume"
+ * suddenDeathButton: "Sudden death" (armed: "Sudden death now?" and a time hint), a disabled "Sudden death on Resume"
  * while it waits, or "" when it isn't offered (Everyone at once, or it has started).
  * @param {any} view @param {boolean} armed
  */
 export function suddenDeathButton(view, armed) {
   if (view?.suddenDeathButton === "waiting") return `<button type="button" class="sudden waiting" disabled>Sudden death on Resume</button>`;
   if (view?.suddenDeathButton !== "ready") return "";
-  return armed ? cmdButton("suddenDeath", "Sudden death now?", "armed") : cmdButton("suddenDeath", "Sudden death", "sudden");
+  const hint = suddenHint(stillIn(view));
+  return armed ? cmdButton("suddenDeath", hint ? `Sudden death now? ${hint}` : "Sudden death now?", "armed") : cmdButton("suddenDeath", "Sudden death", "sudden");
 }
 
 /**
