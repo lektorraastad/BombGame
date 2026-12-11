@@ -22,6 +22,8 @@ export type ConnHandle = { message(text: string): void; closed(): void };
 
 export const MAX_ROOMS = 20;
 export const IDLE_MS = 30 * 60_000;
+/** A demo room has computer players only, so it closes sooner. */
+export const DEMO_IDLE_MS = 5 * 60_000;
 const RATE_WINDOW_MS = 1000;
 const MAX_MSGS_PER_WINDOW = 20;
 const MAX_TYPING_PER_WINDOW = 10;
@@ -69,6 +71,8 @@ type HubRoom = {
   turn: { key: string; startedAt: number; pausedAt: number | null; pausedMs: number } | null;
   /** A practice room: set when the room is made, and its games are never counted. */
   practice: boolean;
+  /** The demo id when this is a demo room (always a practice room), else null. */
+  demo: string | null;
   /** The words this room has reported to the counts, for as long as the room is open. */
   words: RoomWords;
   /** The running game's counts until it ends; null between games. */
@@ -329,12 +333,18 @@ export class Hub {
     if (c.room) return this.send(c, { t: "error", reason: "already-joined" });
     const extra = this.credentials(c, msg);
     if (!extra) return;
+
+    // One demo room per demo id: an earlier one is closed first.
+    const demoId = msg.demo === true && msg.demoId ? msg.demoId : null;
+    if (demoId !== null) {
+      for (const old of [...this.rooms.values()]) if (old.demo === demoId) this.closeRoom(old);
+    }
     if (this.rooms.size >= MAX_ROOMS) return this.send(c, { t: "error", reason: "server-full" });
 
     const code = makeRoomCode(this.deps.random, new Set(this.rooms.keys()));
     const hr: HubRoom = {
       room: undefined as unknown as Room, hostToken: randomUUID(), clients: new Set(), idle: null, broadcastQueued: false,
-      seen: null, refused: null, sparks: [], turn: null, practice: msg.practice === true, words: new RoomWords(), tally: null,
+      seen: null, refused: null, sparks: [], turn: null, practice: msg.practice === true || demoId !== null, demo: demoId, words: new RoomWords(), tally: null,
     };
     hr.room = createRoom({
       code,
@@ -347,7 +357,7 @@ export class Hub {
       onCount: (e) => this.count(hr, e),
     });
     // The choices travel with Create: the host's first view already has them.
-    if (msg.settings) hr.room.updateSettings({ ...msg.settings });
+    if (msg.settings && demoId === null) hr.room.updateSettings({ ...msg.settings });
     this.rooms.set(code, hr);
     this.log("room-created", this.rooms.size);
     this.touch(hr);
@@ -452,6 +462,10 @@ export class Hub {
       case "showWords": room.showWords(); break;
       case "lock": room.setLocked(true); break;
       case "unlock": room.setLocked(false); break;
+      case "closeDemo":
+        if (hr.demo === null) res = { ok: false, reason: "not-demo" };
+        else { this.send(c, { t: "result", ok: true }); this.closeRoom(hr); return; }
+        break;
       case "suddenDeath": res = room.startSuddenDeath(); break;
       case "settings": res = room.updateSettings(msg.settings); break;
       case "rename": res = room.rename(msg.pid, msg.nickname); break;
@@ -702,7 +716,7 @@ export class Hub {
       let text: string | null = null;
       if (c.role === "host" || c.role === "control") {
         const role = c.role;
-        if (!shared.has(role)) shared.set(role, viewText(() => (role === "host" ? withMoments(hostView(room)) : { ...controlView(room), promptCounts: this.promptCounts, practice: hr.practice })));
+        if (!shared.has(role)) shared.set(role, viewText(() => (role === "host" ? withMoments(hr.demo !== null ? { ...hostView(room), demo: true } : hostView(room)) : { ...controlView(room), promptCounts: this.promptCounts, practice: hr.practice, ...(hr.demo !== null ? { demo: true } : {}) })));
         text = shared.get(role)!;
       } else if (c.role === "player" && c.pid) {
         const pid = c.pid;
@@ -752,7 +766,7 @@ export class Hub {
       } catch {
         this.log("close-error");
       }
-    }, IDLE_MS);
+    }, hr.demo !== null ? DEMO_IDLE_MS : IDLE_MS);
   }
 
   private closeRoom(hr: HubRoom): void {

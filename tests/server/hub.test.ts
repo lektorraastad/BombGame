@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Hub, MAX_ROOMS, IDLE_MS } from "../../src/server/hub.ts";
+import { Hub, MAX_ROOMS, IDLE_MS, DEMO_IDLE_MS } from "../../src/server/hub.ts";
 import type { Conn, ConnHandle } from "../../src/server/hub.ts";
 import { passcodeMatches, AttemptLimiter, makeHostKey, hostKeyValid, HOST_KEY_MAX_AGE_MS, makeTeacherKey, teacherKeyValid, linkSecretUsable } from "../../src/server/passcode.ts";
 import { createPromptBank } from "../../src/engine/prompts.ts";
@@ -1772,4 +1772,95 @@ test("validate: link needs a secret of 1 to 200 characters", async () => {
   assert.equal(validate(JSON.stringify({ t: "link", secret: "" })), null);
   assert.equal(validate(JSON.stringify({ t: "link", secret: "x".repeat(201) })), null);
   assert.deepEqual(validate(JSON.stringify({ t: "link", secret: "abc" })), { t: "link", secret: "abc" });
+});
+
+// ---- demo rooms ----
+
+async function demoRoom(hub: Hub, demoId = "demo-a", extra: object = {}) {
+  const host = connect(hub);
+  host.send({ t: "create", passcode: PASS, token: `host-${demoId}`, demo: true, demoId, ...extra });
+  await tick();
+  return { host, code: host.last("welcome")?.code as string };
+}
+
+test("a demo room is a practice room that closes after 5 minutes idle", async () => {
+  const { hub, clock } = makeHub();
+  const normal = await hostRoom(hub);
+  const demo = await demoRoom(hub);
+  assert.equal(demo.host.views().at(-1).demo, true);
+  assert.equal(normal.host.views().at(-1).demo, undefined);
+  const ctl = connect(hub);
+  ctl.send({ t: "control", code: demo.code, token: "ctl", passcode: PASS });
+  await tick();
+  assert.equal(ctl.views().at(-1).practice, true);
+  assert.equal(ctl.views().at(-1).demo, true);
+  await clock.advance(DEMO_IDLE_MS - 1000);
+  assert.equal(demo.host.closedWith, undefined);
+  await clock.advance(1000);
+  assert.deepEqual(demo.host.closedWith, [4004, "Room closed"]);
+  assert.equal(normal.host.closedWith, undefined);
+  assert.equal(hub.roomCount(), 1);
+});
+
+test("a demo room ignores the create settings", async () => {
+  const { hub } = makeHub();
+  const { host, code } = await demoRoom(hub, "demo-s", { settings: { mode: "random", preset: "fast", theme: "chalk" } });
+  const plain = await demoRoom(hub, "demo-p");
+  assert.equal(host.views().at(-1).theme, plain.host.views().at(-1).theme);
+  const ctl = connect(hub);
+  ctl.send({ t: "control", code, token: "ctl", passcode: PASS });
+  await tick();
+  assert.equal(ctl.views().at(-1).settings.mode, "classic");
+  assert.equal(ctl.views().at(-1).settings.preset, "normal");
+});
+
+test("one demo room per demo id", async () => {
+  const { hub } = makeHub();
+  const first = await demoRoom(hub, "same");
+  const second = await demoRoom(hub, "same");
+  assert.deepEqual(first.host.closedWith, [4004, "Room closed"]);
+  assert.equal(second.host.closedWith, undefined);
+  assert.equal(hub.roomCount(), 1);
+  await demoRoom(hub, "other");
+  assert.equal(hub.roomCount(), 2);
+});
+
+test("closeDemo closes a demo room only", async () => {
+  const { hub } = makeHub();
+  const normal = await hostRoom(hub);
+  normal.host.send({ t: "cmd", cmd: "closeDemo" });
+  assert.deepEqual(normal.host.last("result"), { t: "result", ok: false, reason: "not-demo" });
+  assert.equal(hub.roomCount(), 1);
+  const demo = await demoRoom(hub);
+  demo.host.send({ t: "cmd", cmd: "closeDemo" });
+  assert.deepEqual(demo.host.closedWith, [4004, "Room closed"]);
+  assert.equal(hub.roomCount(), 1);
+});
+
+test("a demo room counts towards MAX_ROOMS", async () => {
+  const { hub } = makeHub();
+  for (let i = 0; i < MAX_ROOMS - 1; i++) await hostRoom(hub);
+  await demoRoom(hub, "d1");
+  assert.equal(hub.roomCount(), MAX_ROOMS);
+  const late = await demoRoom(hub, "d2");
+  assert.deepEqual(late.host.last("error"), { t: "error", reason: "server-full" });
+  assert.equal(hub.roomCount(), MAX_ROOMS);
+});
+
+test("a demo needs a valid demoId", async () => {
+  const { hub } = makeHub();
+  for (const bad of [{ demo: true }, { demo: true, demoId: "" }, { demo: true, demoId: "x".repeat(101) }, { demo: true, demoId: 5 }, { demoId: "x" }, { demo: false, demoId: "x" }]) {
+    const host = connect(hub);
+    host.send({ t: "create", passcode: PASS, token: "t", ...bad });
+    assert.deepEqual(host.last("error"), { t: "error", reason: "bad-message" }, JSON.stringify(bad));
+  }
+  assert.equal(hub.roomCount(), 0);
+});
+
+test("a demo needs the passcode or a key like any room", async () => {
+  const { hub } = makeHub();
+  const host = connect(hub);
+  host.send({ t: "create", passcode: "wrong", token: "t", demo: true, demoId: "x" });
+  await tick();
+  assert.equal(hub.roomCount(), 0);
 });

@@ -5,7 +5,7 @@ import type { StatsView } from "./counting/stats-view.ts";
 
 export const MAX_MESSAGE_BYTES = 2000;
 
-export const COMMANDS = ["start", "pause", "resume", "skip", "end", "playAgain", "showWords", "lock", "unlock", "suddenDeath"] as const;
+export const COMMANDS = ["start", "pause", "resume", "skip", "end", "playAgain", "showWords", "lock", "unlock", "suddenDeath", "closeDemo"] as const;
 export type SimpleCommand = (typeof COMMANDS)[number];
 
 /** The choices a new room is made with: only these three keys, each a short string. */
@@ -13,8 +13,8 @@ export type CreateSettings = { mode?: string; preset?: string; theme?: string };
 
 export type ClientMsg =
   /** `practice: true` makes a practice room: its games are never counted. */
-  | { t: "create"; token: string; passcode: string; remember?: true; practice?: true; settings?: CreateSettings }
-  | { t: "create"; token: string; hostKey: string; practice?: true; settings?: CreateSettings }
+  | { t: "create"; token: string; passcode: string; remember?: true; practice?: true; demo?: true; demoId?: string; settings?: CreateSettings }
+  | { t: "create"; token: string; hostKey: string; practice?: true; demo?: true; demoId?: string; settings?: CreateSettings }
   /** A projector that refreshed has the host token; one in a new tab reattaches with the passcode or a remembered host key. */
   | { t: "host"; code: string; token: string; hostToken: string }
   | { t: "host"; code: string; token: string; passcode: string; remember?: true }
@@ -88,6 +88,9 @@ export function validate(raw: string): ClientMsg | null {
   return check(m);
 }
 
+/** The longest demo id a browser may send. */
+const DEMO_ID_MAX = 100;
+
 function createSettings(v: unknown): CreateSettings | null {
   if (!plainObject(v)) return null;
   const out: CreateSettings = {};
@@ -103,7 +106,12 @@ function check(m: Obj): ClientMsg | null {
   switch (m.t) {
     case "create": {
       if (!token(m.token)) return null;
-      let extras: { practice?: true; settings?: CreateSettings } = m.practice === true ? { practice: true } : {};
+      let extras: { practice?: true; demo?: true; demoId?: string; settings?: CreateSettings } = m.practice === true ? { practice: true } : {};
+      // A demo room needs its id; an id without `demo: true` is not a valid message.
+      if (m.demo !== undefined || m.demoId !== undefined) {
+        if (m.demo !== true || !str(m.demoId, DEMO_ID_MAX, 1)) return null;
+        extras = { ...extras, demo: true, demoId: m.demoId };
+      }
       if (m.settings !== undefined) {
         const settings = createSettings(m.settings);
         if (!settings) return null;

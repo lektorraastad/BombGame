@@ -50,9 +50,9 @@ function connect(hub: Hub): FakeConn {
 const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise<void>((r) => setImmediate(r)); };
 
 /** A room with `n` players and the given settings, not started. */
-async function room(hub: Hub, n: number, settings: Record<string, unknown> = QUICK, practice = false) {
+async function room(hub: Hub, n: number, settings: Record<string, unknown> = QUICK, practice = false, demo = false) {
   const host = connect(hub);
-  host.send({ t: "create", passcode: PASS, token: "host-tab", ...(practice ? { practice: true } : {}) });
+  host.send({ t: "create", passcode: PASS, token: "host-tab", ...(practice ? { practice: true } : {}), ...(demo ? { demo: true, demoId: "d" } : {}) });
   const code = host.last("welcome").code as string;
   const players: FakeConn[] = [];
   for (let i = 0; i < n; i++) {
@@ -147,6 +147,13 @@ test("a 3-player game, a practice room's game and an Everyone at once game save 
   await tick();
   assert.equal(store.raw.has("counts"), false);
   assert.ok(!events.includes("counts-saved"));
+});
+
+test("a demo room's games are never counted", async () => {
+  const { hub, clock, store, events } = makeHub();
+  await play(await room(hub, 4, QUICK, false, true), clock);
+  assert.equal(events.filter((e) => e === "counts-saved").length, 0);
+  assert.equal(saved(store), null);
 });
 
 test("the control view says practice: true only for the practice room", async () => {
