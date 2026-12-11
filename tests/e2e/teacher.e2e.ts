@@ -157,7 +157,7 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     await page.locator("summary >> text=Show steps").click();
     assert.equal(await page.locator("#steps .host-steps li").count(), 4);
     await page.locator("summary >> text=Hide steps").waitFor({ state: "visible" });
-    assert.equal(await page.locator("#welcome-demo-row").isHidden(), true, "the demo comes later");
+    assert.equal(await page.locator("#welcome-demo").isVisible(), true);
     assert.equal(await page.locator("#more-link").getAttribute("href"), "/teachers");
     await page.click("#welcome-create");
     await page.locator("#signin-back", { hasText: "Welcome back" }).waitFor({ state: "visible", timeout: WAIT });
@@ -285,6 +285,139 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     await front.click("#joinbtn");
     await front.locator("#game").waitFor({ state: "visible", timeout: WAIT });
     assert.equal(await front.locator("#hostgame").isHidden(), true);
+  });
+
+
+  // ---- the demo ----
+  const BOT_SEATS = ".seat .name:has-text('Bot')";
+  async function startDemoFromWelcome(): Promise<{ page: any; code: string }> {
+    const page = await newPage(`/host#${DEV_LINK_SECRET}`, "domcontentloaded");
+    await page.click("#welcome-demo");
+    await page.locator(".p-code").waitFor({ timeout: WAIT });
+    const code = ((await page.locator(".p-code").textContent()) ?? "").trim();
+    return { page, code };
+  }
+  /** The control view of a room, read once over a connection of its own. */
+  async function controlView(_page: any, code: string): Promise<any> {
+    return await new Promise((resolve, reject) => {
+      const sock = new WebSocket(server.url.replace(/^http/, "ws") + "/api/ws");
+      const timer = setTimeout(() => reject(new Error("no control view")), WAIT);
+      sock.onopen = () => sock.send(JSON.stringify({ t: "control", code, token: crypto.randomUUID(), passcode: PASSCODE }));
+      sock.onmessage = (ev) => {
+        const m = JSON.parse(String(ev.data));
+        if (m.t === "view") {
+          clearTimeout(timer);
+          sock.close();
+          resolve(m.view);
+        }
+      };
+    });
+  }
+  const rooms = async (): Promise<number> => (await (await fetch(server.url + "/api/health")).json()).rooms;
+
+  test("the demo fills a room with 8 computer players and plays a game", async () => {
+    const { page } = await startDemoFromWelcome();
+    await page.locator(".p-demo", { hasText: "Demo with computer players. Nothing is counted." }).waitFor({ timeout: WAIT });
+    await page.waitForFunction(() => document.querySelectorAll("#projector .seat").length >= 8 && /Bot/.test(document.querySelector("#projector .circle")?.textContent ?? ""), null, { timeout: 10_000 });
+    assert.ok((await page.locator("#projector .circle").textContent())!.includes("Bot"));
+    await page.locator("[data-start]:not(:disabled)").click({ timeout: WAIT });
+    await page.locator(".p-demo").waitFor({ timeout: WAIT });
+    // The computer players answer (a name shows a word) before the teacher ends the game from the bar.
+    await page.waitForTimeout(8000);
+    for (let i = 0; i < 2; i++) {
+      await page.mouse.move(300 + i, 300);
+      await page.locator('.host-bar [data-cmd="end"]').click({ timeout: WAIT });
+    }
+    await page.locator(".p-results").waitFor({ timeout: 60_000 });
+    await page.locator(".p-demo [data-demo-leave]").waitFor({ timeout: WAIT });
+  });
+
+  test("Join as a student opens the join link", async () => {
+    const { page, code } = await startDemoFromWelcome();
+    const [popup] = await Promise.all([page.waitForEvent("popup", { timeout: WAIT }), page.click("[data-demo-join]")]);
+    await popup.waitForLoadState("load");
+    assert.match(popup.url(), new RegExp(`\\?code=${code}$`));
+    popup.on("pageerror", (e: Error) => pageErrors.push(`popup: ${e.message}`));
+    await popup.fill("#nick", "Ola");
+    await popup.click("#joinbtn");
+    await popup.locator("#game").waitFor({ state: "visible", timeout: WAIT });
+    await page.locator("#projector .circle", { hasText: "Ola" }).waitFor({ timeout: WAIT });
+  });
+
+  test("the players keep answering while the student window is in front", async () => {
+    const { page, code } = await startDemoFromWelcome();
+    const [popup] = await Promise.all([page.waitForEvent("popup", { timeout: WAIT }), page.click("[data-demo-join]")]);
+    await popup.waitForLoadState("load");
+    await popup.fill("#nick", "Ola");
+    await popup.click("#joinbtn");
+    await popup.locator("#game").waitFor({ state: "visible", timeout: WAIT });
+    // A control connection of our own watches the room's views for a computer player's accepted word.
+    let botWord = "";
+    const sock = new WebSocket(server.url.replace(/^http/, "ws") + "/api/ws");
+    sock.onopen = () => sock.send(JSON.stringify({ t: "control", code, token: crypto.randomUUID(), passcode: PASSCODE }));
+    sock.onmessage = (ev) => {
+      const m = JSON.parse(String(ev.data));
+      for (const p of m.t === "view" && Array.isArray(m.view?.players) ? m.view.players : []) {
+        if (String(p.nickname).startsWith("Bot") && p.lastWord?.word) botWord = p.lastWord.word;
+      }
+    };
+    try {
+      await page.locator("[data-start]:not(:disabled)").click({ timeout: WAIT });
+      await popup.bringToFront();
+      const until = Date.now() + 30_000;
+      while (Date.now() < until) await new Promise((r) => setTimeout(r, 500));
+      assert.notEqual(botWord, "", "a computer player's word was accepted while the student window was in front");
+    } finally {
+      sock.close();
+    }
+  });
+
+  test("Leave the demo returns to Create, and the next Create makes a normal room", async () => {
+    const { page, code } = await startDemoFromWelcome();
+    assert.equal(await rooms(), 1);
+    await page.click("[data-demo-leave]");
+    await page.locator("#createbtn").waitFor({ state: "visible", timeout: WAIT });
+    assert.equal(await page.locator("#createerror").textContent(), "", "no 'room has closed' message");
+    await page.waitForFunction(async () => (await (await fetch("/api/health")).json()).rooms === 0, null, { timeout: WAIT });
+    await page.click("#createbtn");
+    await page.locator(".p-code").waitFor({ timeout: WAIT });
+    assert.equal(await page.locator(".p-demo").count(), 0);
+    const newCode = ((await page.locator(".p-code").textContent()) ?? "").trim();
+    const view = await controlView(page, newCode);
+    assert.equal(view.practice, false);
+    assert.equal(view.demo, undefined);
+    assert.notEqual(newCode, "");
+    void code;
+  });
+
+  test("refreshing a demo ends it", async () => {
+    const { page } = await startDemoFromWelcome();
+    assert.equal(await rooms(), 1);
+    await page.reload();
+    await page.locator("#createbtn").waitFor({ state: "visible", timeout: WAIT });
+    assert.equal(await page.locator(".p-demo").count(), 0);
+    await page.waitForFunction(async () => (await (await fetch("/api/health")).json()).rooms === 0, null, { timeout: WAIT });
+  });
+
+  test("the demo never changes the remembered choices", async () => {
+    const page = await newPage(`/host#${DEV_LINK_SECRET}`, "domcontentloaded");
+    await page.click("#welcome-create");
+    await page.click('[data-create-mode="random"]');
+    await page.click('[data-create-preset="fast"]');
+    await page.click("#createbtn");
+    await page.locator(".p-code").waitFor({ timeout: WAIT });
+    const before = await page.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => k !== "wordfire.demoId").sort()));
+    const again = await newTab(page, "/host");
+    await again.click("#create-demo");
+    await again.locator(".p-demo").waitFor({ timeout: WAIT });
+    await again.locator("[data-start]").waitFor({ timeout: WAIT });
+    await again.waitForFunction(() => document.querySelectorAll("#projector .seat").length >= 2, null, { timeout: 10_000 });
+    await again.click("[data-start]");
+    await again.click("[data-demo-leave]");
+    await again.locator("#createbtn").waitFor({ state: "visible", timeout: WAIT });
+    const after = await again.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => k !== "wordfire.demoId").sort()));
+    assert.equal(after, before);
+    await again.locator('[data-create-mode="random"][aria-pressed="true"]').waitFor({ timeout: WAIT });
   });
 
 });

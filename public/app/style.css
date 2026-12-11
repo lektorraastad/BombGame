@@ -1962,3 +1962,8 @@ p.sd-line { margin: 4px 0 0; font-weight: 600; color: var(--names); }
   display: block; margin: 10px 0 0; width: 100%; box-sizing: border-box; font: inherit; font-size: 15px;
   background: var(--tile); color: var(--tile-ink); border: 2px solid var(--tile-edge); border-radius: 8px; padding: 6px 8px;
 }
+
+/* The demo strip: top right of the projector, clear of the logo, the credits and the host bar. */
+.p-demo { position: absolute; top: 1.2vh; right: 2vw; z-index: 3; display: flex; align-items: center; gap: 1vh; padding: 0.6vh 1.2vh; border: 0.2vh solid var(--muted); border-radius: 1vh; background: var(--panel, var(--stage)); color: var(--names); font-size: min(2.2vh, 1.4vw); }
+.p-demo p { margin: 0; }
+.p-demo button { font: inherit; font-weight: 600; padding: 0.4vh 1vh; border: 0.2vh solid var(--names); border-radius: 0.8vh; background: none; color: var(--names); cursor: pointer; }

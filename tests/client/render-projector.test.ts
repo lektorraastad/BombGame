@@ -564,3 +564,27 @@ test("lobby: Copy link beside the code; Copied after; the fallback box holds the
   assert.ok(box && box[0].includes("readonly") && box[0].includes("&lt;b&gt;") && !box[0].includes("<b>"));
   assert.ok(!draw(room).includes("tok-secret"), "no tokens");
 });
+
+test("demoStrip: nothing without demo; with it the line and both buttons", async () => {
+  const { demoStrip } = await import("../../public/app/render-projector.js");
+  assert.equal(demoStrip({}), "");
+  assert.equal(demoStrip({ demo: false }), "");
+  assert.equal(demoStrip({ demo: "yes" }), "");
+  const html = demoStrip({ demo: true });
+  assert.ok(html.includes("Demo with computer players. Nothing is counted."));
+  assert.match(html, /<button[^>]*data-demo-join[^>]*>Join as a student<\/button>/);
+  assert.match(html, /<button[^>]*data-demo-leave[^>]*>Leave the demo<\/button>/);
+});
+
+test("the demo strip shows on the lobby, the game and the results, only for a demo", () => {
+  const { deps, clock } = makeDeps(5);
+  const room = createRoom({ code: "QWER", deps, checker: makeTestChecker(), bank: createPromptBank([ST]), blockedNames: fixtureBlocked });
+  const view = projectorView(room);
+  assert.ok(!renderProjector(view, ui()).includes("data-demo-leave"));
+  assert.ok(renderProjector({ ...view, demo: true }, ui()).includes("data-demo-leave"));
+  for (const phase of ["playing", "results"]) {
+    const html = renderProjector({ ...view, phase, demo: true, results: { step: "words", words: [], ranking: [] } }, ui());
+    assert.ok(html.includes("Nothing is counted."), phase);
+  }
+  void clock;
+});

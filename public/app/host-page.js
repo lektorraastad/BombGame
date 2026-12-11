@@ -16,10 +16,17 @@ import { cleanCode, codeSlots, joinExample, joinLink } from "./join-form.js";
 import { safeStore, readHostKey, saveHostKey, forgetHostKey, readChoices, rememberChoices, createChoices, forgetPractice } from "./host-memory.js";
 import { claimLink, linkSecretFrom } from "./host-link.js";
 import { chooseCard, modeLine, createSetupLine, linkMessage } from "./host-cards.js";
+import { createPlayers, loadBotWords } from "./demo-players.js";
 import { renderHostBar, barShown, barFocusAfter, END_CONFIRM_MS } from "./host-bar.js";
 
 const HOST_TOKEN = "bomb.hostToken";
 const HOST_CODE = "bomb.hostCode";
+/** The demo room's computer players, and how long they take to answer. */
+const DEMO_PLAYERS = 8;
+/** A random id kept once per browser: a new demo closes this computer's earlier one. */
+const DEMO_ID_STORE = "wordfire.demoId";
+/** Set in this tab while its room is a demo, so a refresh can close it. */
+const DEMO_FLAG = "bomb.demo";
 /** The browser's storage, safe even when it is blocked. */
 const store = safeStore(() => localStorage);
 
@@ -190,6 +197,9 @@ function showStart(text) {
 function forgetRoom() {
   sessionStorage.removeItem(HOST_TOKEN);
   sessionStorage.removeItem(HOST_CODE);
+  sessionStorage.removeItem(DEMO_FLAG);
+  players?.stop();
+  players = null;
   conn?.close();
   conn = null;
 }
@@ -225,6 +235,73 @@ $("createform").addEventListener("submit", (ev) => {
   const practice = practiceBox.checked ? { practice: true } : {};
   connect({ t: "create", token: tabToken("bomb.token"), ...cred, ...practice, settings: { ...choices } });
 });
+
+// ---- the demo: a practice room with computer players that live in this tab ----
+
+/** @type {ReturnType<typeof createPlayers> | null} */
+let players = null;
+/** A demo is being made (words loading, or waiting for the room): a second click does nothing. */
+let demoBusy = false;
+/** The page reloaded into a demo: it closes the room as soon as it is back in it. */
+let demoClosing = false;
+
+/** This browser's demo id, made once. */
+function demoId() {
+  let id = store.getItem(DEMO_ID_STORE);
+  if (!id) {
+    id = crypto.randomUUID();
+    store.setItem(DEMO_ID_STORE, id);
+  }
+  return id;
+}
+
+/** "Try the demo", from the welcome or the Create card: the Mode and Setup chosen there are not used. */
+async function startDemo() {
+  if (demoBusy) return;
+  startForm = "create";
+  const cred = credentials(passBox.value, rememberBox.checked);
+  justLinked = false;
+  render();
+  if (!cred) return void setStartError("Type the host passcode");
+  demoBusy = true;
+  setStartError("Starting the demo…");
+  /** @type {string[]} */
+  let words;
+  try {
+    words = await loadBotWords(fetch);
+  } catch {
+    demoBusy = false;
+    return void setStartError("Couldn't start the demo. Refresh the page and try again.");
+  }
+  demoWords = words;
+  connect({ t: "create", token: tabToken("bomb.token"), ...cred, demo: true, demoId: demoId() });
+}
+/** @type {string[]} */
+let demoWords = [];
+
+/** The eight players join once the room exists; a reconnect finds them already there. */
+function startPlayers() {
+  if (players) return;
+  players = createPlayers({
+    WebSocket,
+    url: location.origin.replace(/^http/, "ws") + "/api/ws",
+    setTimeout: (fn, ms) => setTimeout(fn, ms),
+    clearTimeout: (h) => clearTimeout(h),
+    random: Math.random,
+    words: demoWords,
+  });
+  players.start(code, DEMO_PLAYERS, "normal", () => {});
+}
+
+/** Leave the demo: the server closes the room, the players go, and the Create card shows. */
+function leaveDemo() {
+  send({ t: "cmd", cmd: "closeDemo" });
+  forgetRoom();
+  showStart("");
+}
+
+$("welcome-demo").addEventListener("click", () => void startDemo());
+onLink("create-demo", () => void startDemo());
 
 // A projector tab that was closed or crashed: reattach to the running room with its code and the
 // passcode (or the remembered key).
@@ -304,6 +381,13 @@ $("card-create").addEventListener("click", (ev) => {
 function onMessage(msg) {
   if (msg.t === "welcome") {
     code = msg.code;
+    if (demoClosing) {
+      // A refresh of a demo: the computer players were in the old page, so the room is closed.
+      demoClosing = false;
+      conn?.send({ t: "cmd", cmd: "closeDemo" });
+      forgetRoom();
+      return showStart("");
+    }
     if (typeof msg.hostKey === "string" && msg.hostKey) saveHostKey(store, msg.hostKey);
     if (msg.hostToken) {
       sessionStorage.setItem(HOST_TOKEN, msg.hostToken);
@@ -314,10 +398,15 @@ function onMessage(msg) {
     passBox.value = "";
     rejoinPass.value = "";
     hosting = true;
+    demoBusy = false;
     $("start").hidden = true;
     $("projector").hidden = false;
   } else if (msg.t === "view") {
     view = msg.view;
+    if (view.demo === true) {
+      sessionStorage.setItem(DEMO_FLAG, "1");
+      startPlayers();
+    }
     if (view.phase === "lobby") lobbyChoices(view);
     document.documentElement.dataset.theme = themeOf(view);
     countdown.update(view);
@@ -350,7 +439,8 @@ function onMessage(msg) {
  * @param {any} v
  */
 function lobbyChoices(v) {
-  if (v.setup) rememberChoices(store, v.setup, themeOf(v));
+  // A demo always starts Classic and Normal and never changes what this computer remembers.
+  if (v.setup && v.demo !== true) rememberChoices(store, v.setup, themeOf(v));
 }
 
 /** @param {string} s */
@@ -390,7 +480,7 @@ function focusedButton() {
     if (v !== null) return `[${attr}="${CSS.escape(v)}"]`;
   }
   if (act.hasAttribute("data-link-fallback")) return "[data-link-fallback]";
-  for (const attr of ["data-start", "data-more", "data-sound", "data-copy-link"]) if (act.hasAttribute(attr)) return `[${attr}]`;
+  for (const attr of ["data-start", "data-more", "data-sound", "data-copy-link", "data-demo-join", "data-demo-leave"]) if (act.hasAttribute(attr)) return `[${attr}]`;
   return null;
 }
 
@@ -454,9 +544,11 @@ const send = (msg) => conn?.send(msg) ?? false;
 $("projector").addEventListener("click", (ev) => {
   const el = /** @type {HTMLElement} */ (ev.target).closest("button");
   if (!el || !view) return;
+  if (el.hasAttribute("data-demo-join")) return void window.open(joinLink(location.origin, code), "_blank");
+  if (el.hasAttribute("data-demo-leave")) return leaveDemo();
   if (el.matches("[data-start]")) {
     if (el.matches(":disabled")) return;
-    if (view.setup) rememberChoices(store, view.setup, themeOf(view));
+    if (view.setup && view.demo !== true) rememberChoices(store, view.setup, themeOf(view));
     return void send({ t: "cmd", cmd: "start" });
   }
   const mode = el.dataset.mode;
@@ -788,6 +880,7 @@ linking.then((result) => {
   const storedToken = sessionStorage.getItem(HOST_TOKEN);
   if (storedCode && storedToken) {
     code = storedCode;
+    demoClosing = sessionStorage.getItem(DEMO_FLAG) !== null;
     setStartError("Reconnecting to your room…");
     connect({ t: "host", code: storedCode, token: tabToken("bomb.token"), hostToken: storedToken });
   }

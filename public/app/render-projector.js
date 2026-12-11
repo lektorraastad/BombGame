@@ -57,7 +57,17 @@ const playerOf = (view, id) => (Array.isArray(view.players) ? view.players : [])
  */
 export function renderProjector(view, ui) {
   const paused = view.paused ? `<div class="p-paused">Paused</div>` : "";
-  return `${paused}${screen(view, ui)}`;
+  return `${demoStrip(view)}${paused}${screen(view, ui)}`;
+}
+
+/**
+ * The strip at the top of a demo room: what it is, and the two ways out. Nothing else: no secret,
+ * no passcode, no scores. Empty for every other room.
+ * @param {any} view
+ */
+export function demoStrip(view) {
+  if (view.demo !== true) return "";
+  return `<div class="p-demo"><p>Demo with computer players. Nothing is counted.</p><button type="button" data-demo-join>Join as a student</button><button type="button" data-demo-leave>Leave the demo</button></div>`;
 }
 
 /** @param {any} view @param {ProjectorUi} ui */
