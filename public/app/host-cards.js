@@ -46,3 +46,12 @@ export function createSetupLine(mode, preset) {
   const p = /** @type {Record<string, typeof CARD_PRESETS.normal>} */ (CARD_PRESETS)[preset] ?? CARD_PRESETS.normal;
   return setupLine({ ...p, mode, preset, timerStyle: "hidden" });
 }
+
+/**
+ * What the page says about a host link's result: only a refused secret ("wrong") says anything.
+ * "off" (the server has no host link) changes nothing on the page.
+ * @param {string} result
+ */
+export function linkMessage(result) {
+  return result === "wrong" ? "This host link has stopped working. Ask for the new one." : "";
+}

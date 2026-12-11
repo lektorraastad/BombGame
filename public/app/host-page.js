@@ -15,7 +15,7 @@ import { renderLogo } from "./logo.js";
 import { cleanCode, codeSlots, joinExample } from "./join-form.js";
 import { safeStore, readHostKey, saveHostKey, forgetHostKey, readChoices, rememberChoices, createChoices, forgetPractice } from "./host-memory.js";
 import { claimLink, linkSecretFrom } from "./host-link.js";
-import { chooseCard, modeLine, createSetupLine } from "./host-cards.js";
+import { chooseCard, modeLine, createSetupLine, linkMessage } from "./host-cards.js";
 import { renderHostBar, barShown, barFocusAfter, END_CONFIRM_MS } from "./host-bar.js";
 
 const HOST_TOKEN = "bomb.hostToken";
@@ -260,6 +260,7 @@ function forgetComputer() {
   forgetHostKey(store);
   justLinked = false;
   stepsOpen = false;
+  /** @type {HTMLDetailsElement} */ ($("steps")).open = false;
   passcodeOpen = false;
   render();
   setStartError("");
@@ -271,6 +272,7 @@ onLink("welcome-forget", forgetComputer);
 $("welcome-create").addEventListener("click", () => {
   justLinked = false;
   stepsOpen = false;
+  /** @type {HTMLDetailsElement} */ ($("steps")).open = false;
   render();
   /** @type {HTMLElement} */ ($("createbtn")).focus();
 });
@@ -322,6 +324,7 @@ function onMessage(msg) {
       rejoinOpen = false;
       passcodeOpen = false;
       showStart("");
+      // The host link card's own line (showStart only fills the Create card's error).
       return void ($("linkerror").textContent = "This computer's host link has stopped working. Ask for the new one.");
     }
     if (!hosting && startForm === "rejoin" && msg.reason === "no-room") return showStart("No running room has that code. Check the code, or create a new room.");
@@ -734,8 +737,8 @@ linking.then((result) => {
   if (result === "linked") {
     justLinked = !hadKey;
     render();
-  } else if (result === "wrong" || result === "off") {
-    setStartError("This host link has stopped working. Ask for the new one.");
+  } else {
+    setStartError(linkMessage(result)); // "off" and "none" say nothing
   }
 });
 {
