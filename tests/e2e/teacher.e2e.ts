@@ -562,4 +562,67 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     assert.equal(await page.locator("#netcheck-run").isDisabled(), false, "can run again");
   });
 
+  test("Tell Roy: the form is in the static HTML, with a hidden trap field and real labels", async () => {
+    const html = await (await fetch(server.url + "/teachers.html")).text();
+    assert.ok(html.includes('data-netlify="true"') && html.includes('netlify-honeypot="company"'), "Netlify can find the form");
+    const page = await newPage("/teachers");
+    for (const [id, text] of [["tell-word", "A word that should count"], ["tell-message", "Anything else"], ["tell-from", "Your name or school (if you like)"]]) {
+      assert.equal((await page.locator(`label[for="${id}"]`).innerText()).trim(), text);
+    }
+    assert.equal(await page.locator("#tell-form button[type=submit]").innerText(), "Send to Roy");
+    const box = await page.locator('#tell-form [name="company"]').boundingBox();
+    assert.ok(!box || box.x + box.width < 0, "the trap is off screen");
+    assert.equal(await page.locator("#tell-form .t-trap").getAttribute("aria-hidden"), "true");
+    assert.equal(await page.locator('#tell-form [name="company"]').getAttribute("tabindex"), "-1");
+  });
+
+  test("Tell Roy: blank asks for a word or a message and sends nothing", async () => {
+    const page = await newPage("/teachers");
+    let posts = 0;
+    await page.route("**/teachers.html", (route: any) => { if (route.request().method() === "POST") posts++; return route.continue(); });
+    await page.fill("#tell-from", "Somebody");
+    await page.click("#tell-form button[type=submit]");
+    await page.locator("#tell-status", { hasText: "Write a word or a message first." }).waitFor({ timeout: WAIT });
+    assert.equal(posts, 0);
+  });
+
+  test("Tell Roy: sending posts the form in the background, says thanks and clears the fields", async () => {
+    const page = await newPage("/teachers");
+    let body = "";
+    let type = "";
+    await page.route("**/teachers.html", async (route: any) => {
+      const req = route.request();
+      if (req.method() !== "POST") return route.continue();
+      body = req.postData() ?? "";
+      type = req.headers()["content-type"] ?? "";
+      await new Promise((r) => setTimeout(r, 300));
+      return route.fulfill({ status: 200, body: "ok" });
+    });
+    await page.fill("#tell-word", "grandma");
+    await page.fill("#tell-message", "Please add it");
+    await page.click("#tell-form button[type=submit]");
+    assert.equal(await page.locator("#tell-form button[type=submit]").isDisabled(), true, "disabled while sending");
+    await page.locator("#tell-status", { hasText: "Sent. Thank you!" }).waitFor({ timeout: WAIT });
+    assert.ok(type.startsWith("application/x-www-form-urlencoded"), type);
+    const p = new URLSearchParams(body);
+    assert.equal(p.get("form-name"), "tell-roy");
+    assert.equal(p.get("word"), "grandma");
+    assert.equal(p.get("message"), "Please add it");
+    assert.equal(p.get("company"), "");
+    assert.equal(await page.inputValue("#tell-word"), "");
+    assert.equal(await page.inputValue("#tell-message"), "");
+    assert.equal(await page.locator("#tell-form button[type=submit]").isDisabled(), false);
+    assert.ok(page.url().endsWith("/teachers"), "the page did not navigate");
+  });
+
+  test("Tell Roy: a failed send says so and keeps what was typed", async () => {
+    const page = await newPage("/teachers");
+    await page.route("**/teachers.html", (route: any) => route.request().method() === "POST" ? route.fulfill({ status: 500, body: "no" }) : route.continue());
+    await page.fill("#tell-word", "grandma");
+    await page.click("#tell-form button[type=submit]");
+    await page.locator("#tell-status", { hasText: "That didn't send. Try again in a moment." }).waitFor({ timeout: WAIT });
+    assert.equal(await page.inputValue("#tell-word"), "grandma");
+    assert.equal(await page.locator("#tell-form button[type=submit]").isDisabled(), false);
+  });
+
 });

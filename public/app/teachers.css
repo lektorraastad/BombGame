@@ -69,3 +69,17 @@
   .mode-table td::before { content: attr(data-label) ": "; color: var(--muted); }
   .shots { grid-template-columns: 1fr; }
 }
+
+/* Tell Roy: fields as on the rest of the site. The trap field is off screen for everyone. */
+#tell-form { max-width: 34rem; }
+#tell-form label { margin: 16px 0 6px; font-size: 16px; }
+#tell-form input[type="text"], #tell-form textarea { font-size: 18px; }
+#tell-form textarea {
+  display: block; width: 100%; font: inherit; font-size: 18px; font-weight: 600; padding: 10px 14px; resize: vertical;
+  border-radius: 12px; border: 4px solid var(--tile-edge); background: var(--tile); color: var(--tile-ink);
+}
+#tell-form textarea:focus-visible { outline: 4px solid var(--muted); outline-offset: 2px; }
+#tell-form .t-button { margin-top: 18px; }
+#tell-form .t-button:disabled { opacity: 0.6; cursor: default; }
+.t-trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.t-status { min-height: 1.45em; margin: 8px 0 0; color: var(--names); }

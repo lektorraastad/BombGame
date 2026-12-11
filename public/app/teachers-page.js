@@ -6,6 +6,7 @@ import { CREDITS } from "./credits.js";
 import { EMOJI_CREDIT } from "./avatars.js";
 import { runQuickChecks } from "../check/check-client.js";
 import { checkVerdict } from "./teachers-check.js";
+import { tellRoyBody, sendTellRoy, TELL_TEXTS } from "./tell-roy.js";
 
 /** How long "Copied" shows on the button. */
 export const COPIED_MS = 2000;
@@ -68,4 +69,25 @@ checkButton.addEventListener("click", async () => {
   } finally {
     checkButton.disabled = false;
   }
+});
+
+// "Tell Roy": the form is plain HTML; here it is sent in the background to the page's own address.
+// Nothing typed is shown back or logged.
+const tellForm = /** @type {HTMLFormElement} */ ($("tell-form"));
+const tellStatus = $("tell-status");
+const tellButton = /** @type {HTMLButtonElement} */ (tellForm.querySelector("button[type=submit]"));
+
+tellForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const body = tellRoyBody(new FormData(tellForm));
+  if (body === null) {
+    tellStatus.textContent = TELL_TEXTS.blank;
+    return;
+  }
+  tellButton.disabled = true;
+  tellStatus.textContent = "";
+  const result = await sendTellRoy((url, init) => fetch(url, init), body);
+  if (result === "sent") tellForm.reset();
+  tellStatus.textContent = TELL_TEXTS[result];
+  tellButton.disabled = false;
 });

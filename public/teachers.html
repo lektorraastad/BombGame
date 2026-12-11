@@ -128,7 +128,18 @@
         <h2 id="tell-h">Tell Roy</h2>
         <div class="part-body">
           <p>Roy reads everything. A word that was refused but should count goes straight onto his list. Please don't write student names.</p>
-          <div id="tell-form"></div>
+          <form id="tell-form" name="tell-roy" method="POST" action="/teachers.html" data-netlify="true" netlify-honeypot="company" autocomplete="off">
+            <input type="hidden" name="form-name" value="tell-roy">
+            <div class="t-trap" aria-hidden="true"><label for="tell-company">Leave this empty</label><input type="text" id="tell-company" name="company" tabindex="-1" autocomplete="off"></div>
+            <label for="tell-word">A word that should count</label>
+            <input type="text" id="tell-word" name="word" maxlength="200">
+            <label for="tell-message">Anything else</label>
+            <textarea id="tell-message" name="message" rows="5" maxlength="5000"></textarea>
+            <label for="tell-from">Your name or school (if you like)</label>
+            <input type="text" id="tell-from" name="from" maxlength="200">
+            <button type="submit" class="t-button">Send to Roy</button>
+            <p id="tell-status" class="t-status" role="status" aria-live="polite"></p>
+          </form>
         </div>
       </section>
     </main>
