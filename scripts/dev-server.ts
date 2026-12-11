@@ -336,7 +336,7 @@ export function startDevServer(
       // The connection test's ping, so "Check your school network" can be tried locally.
       const r = handlePing(checkDeps);
       res.writeHead(r.status, { "content-type": "application/json", "cache-control": "no-store" });
-      r.text().then((t) => res.end(t));
+      r.text().then((t) => res.end(t)).catch(() => res.end());
       return;
     }
     if (pathname.startsWith("/api/")) return sendJson(res, 404, { ok: false, error: "not-found" });
