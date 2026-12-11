@@ -177,6 +177,7 @@ function showStart(text) {
   linkCopied = false;
   linkFallbackOpen = false;
   hosting = false;
+  demoBusy = false;
   view = null;
   closeOverlay();
   document.documentElement.dataset.theme = "workshop";
@@ -198,6 +199,8 @@ function forgetRoom() {
   sessionStorage.removeItem(HOST_TOKEN);
   sessionStorage.removeItem(HOST_CODE);
   sessionStorage.removeItem(DEMO_FLAG);
+  demoBusy = false;
+  demoClosing = false;
   players?.stop();
   players = null;
   conn?.close();
@@ -279,9 +282,23 @@ async function startDemo() {
 /** @type {string[]} */
 let demoWords = [];
 
+let playersStarting = false;
+
 /** The eight players join once the room exists; a reconnect finds them already there. */
-function startPlayers() {
-  if (players) return;
+async function startPlayers() {
+  if (players || playersStarting) return;
+  if (demoWords.length === 0) {
+    // A demo reattached by Reconnect: this page has not loaded the words yet.
+    playersStarting = true;
+    try {
+      demoWords = await loadBotWords(fetch);
+    } catch {
+      return;
+    } finally {
+      playersStarting = false;
+    }
+    if (players || !hosting) return;
+  }
   players = createPlayers({
     WebSocket,
     url: location.origin.replace(/^http/, "ws") + "/api/ws",
@@ -404,8 +421,8 @@ function onMessage(msg) {
   } else if (msg.t === "view") {
     view = msg.view;
     if (view.demo === true) {
-      sessionStorage.setItem(DEMO_FLAG, "1");
-      startPlayers();
+      if (sessionStorage.getItem(DEMO_FLAG) === null) sessionStorage.setItem(DEMO_FLAG, "1");
+      void startPlayers();
     }
     if (view.phase === "lobby") lobbyChoices(view);
     document.documentElement.dataset.theme = themeOf(view);

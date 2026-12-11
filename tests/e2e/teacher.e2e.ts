@@ -316,14 +316,21 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
   const rooms = async (): Promise<number> => (await (await fetch(server.url + "/api/health")).json()).rooms;
 
   test("the demo fills a room with 8 computer players and plays a game", async () => {
-    const { page } = await startDemoFromWelcome();
+    const { page, code } = await startDemoFromWelcome();
     await page.locator(".p-demo", { hasText: "Demo with computer players. Nothing is counted." }).waitFor({ timeout: WAIT });
     await page.waitForFunction(() => document.querySelectorAll("#projector .seat").length >= 8 && /Bot/.test(document.querySelector("#projector .circle")?.textContent ?? ""), null, { timeout: 10_000 });
     assert.ok((await page.locator("#projector .circle").textContent())!.includes("Bot"));
     await page.locator("[data-start]:not(:disabled)").click({ timeout: WAIT });
     await page.locator(".p-demo").waitFor({ timeout: WAIT });
     // The computer players answer (a name shows a word) before the teacher ends the game from the bar.
-    await page.waitForTimeout(8000);
+    // At least one computer player's word is accepted before the teacher ends the game.
+    let botWord = "";
+    for (let i = 0; i < 30 && !botWord; i++) {
+      await page.waitForTimeout(1000);
+      const v = await controlView(page, code);
+      botWord = (v.players ?? []).find((p: any) => String(p.nickname).startsWith("Bot") && p.lastWord?.word)?.lastWord.word ?? "";
+    }
+    assert.notEqual(botWord, "", "a computer player's word was accepted");
     for (let i = 0; i < 2; i++) {
       await page.mouse.move(300 + i, 300);
       await page.locator('.host-bar [data-cmd="end"]').click({ timeout: WAIT });
@@ -364,8 +371,11 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     try {
       await page.locator("[data-start]:not(:disabled)").click({ timeout: WAIT });
       await popup.bringToFront();
-      const until = Date.now() + 30_000;
-      while (Date.now() < until) await new Promise((r) => setTimeout(r, 500));
+      // The student seat may hold a whole fuse first, so give the bots up to a minute.
+      const until = Date.now() + 60_000;
+      while (Date.now() < until && !botWord) await new Promise((r) => setTimeout(r, 500));
+      await popup.bringToFront();
+      await new Promise((r) => setTimeout(r, 10_000));
       assert.notEqual(botWord, "", "a computer player's word was accepted while the student window was in front");
     } finally {
       sock.close();
@@ -373,7 +383,7 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
   });
 
   test("Leave the demo returns to Create, and the next Create makes a normal room", async () => {
-    const { page, code } = await startDemoFromWelcome();
+    const { page } = await startDemoFromWelcome();
     assert.equal(await rooms(), 1);
     await page.click("[data-demo-leave]");
     await page.locator("#createbtn").waitFor({ state: "visible", timeout: WAIT });
@@ -387,7 +397,6 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     assert.equal(view.practice, false);
     assert.equal(view.demo, undefined);
     assert.notEqual(newCode, "");
-    void code;
   });
 
   test("refreshing a demo ends it", async () => {
@@ -418,6 +427,37 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     const after = await again.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => k !== "wordfire.demoId").sort()));
     assert.equal(after, before);
     await again.locator('[data-create-mode="random"][aria-pressed="true"]').waitFor({ timeout: WAIT });
+  });
+
+  test("a refused demo create leaves Try the demo working", async () => {
+    const page = await newPage("/host");
+    await page.click("#havepass");
+    await page.fill("#passcode", "wrong");
+    await page.click("#create-demo");
+    await page.locator("#createerror", { hasText: /\S/ }).waitFor({ timeout: WAIT });
+    assert.equal(await page.locator(".p-demo").count(), 0);
+    await page.fill("#passcode", PASSCODE);
+    await page.click("#create-demo");
+    await page.locator(".p-demo").waitFor({ timeout: WAIT });
+  });
+
+  test("a demo whose room is already gone on load does not abandon the next normal room", async () => {
+    const page = await newPage(`/host#${DEV_LINK_SECRET}`, "domcontentloaded");
+    await waitForKey(page, "t1.");
+    await page.evaluate(() => {
+      sessionStorage.setItem("bomb.hostCode", "ZZZZ");
+      sessionStorage.setItem("bomb.hostToken", "gone");
+      sessionStorage.setItem("bomb.demo", "1");
+    });
+    await page.goto(server.url + "/host");
+    await page.locator("#createbtn").waitFor({ state: "visible", timeout: WAIT });
+    await page.waitForFunction(() => sessionStorage.getItem("bomb.demo") === null, null, { timeout: WAIT });
+    await page.click("#createbtn");
+    await page.locator(".p-code").waitFor({ timeout: WAIT });
+    await page.waitForTimeout(1500);
+    assert.equal(await page.locator(".p-code").isVisible(), true, "the new room stays hosted");
+    assert.equal(await page.locator(".p-demo").count(), 0);
+    assert.equal(await rooms(), 1);
   });
 
 });
