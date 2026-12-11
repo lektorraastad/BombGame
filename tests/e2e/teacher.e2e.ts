@@ -551,4 +551,15 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     }
   });
 
+  test("Run the check on the dev server shows 4 of 4 checks passed", async () => {
+    const page = await newPage("/teachers");
+    await page.click("#netcheck-run");
+    await page.waitForFunction(() => (document.getElementById("netcheck-result")?.textContent ?? "").includes("4 of 4 checks passed."), null, { timeout: WAIT });
+    const text = await page.locator("#netcheck-result").innerText();
+    assert.ok(text.includes("This network can run Wordfire. 4 of 4 checks passed."), text);
+    assert.equal(await page.locator("#netcheck-result a").getAttribute("href"), "/check/");
+    assert.ok((await page.locator("#netcheck-result a").innerText()).includes("Test a whole lesson (up to 50 minutes)"));
+    assert.equal(await page.locator("#netcheck-run").isDisabled(), false, "can run again");
+  });
+
 });

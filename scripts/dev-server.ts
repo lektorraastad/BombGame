@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { extname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { handlePing, attachSocket, type CheckServerDeps } from "../netlify/server/check-server.ts";
 import { Hub } from "../src/server/hub.ts";
 import { health, wordsErrorKind } from "../src/server/health.ts";
 import { CountKeeper } from "../src/server/counting/keeper.ts";
@@ -312,6 +313,13 @@ export function startDevServer(
   const counting = new CountKeeper({ store: memoryStore(), target: "test", log });
   const hub = words ? new Hub({ deps, words, passcode: process.env.HOST_PASSCODE ?? "test", linkSecret: process.env.HOST_LINK_SECRET || DEV_LINK_SECRET, log, counting }) : null;
   const sockets = new Set<WsConnection>();
+  const checkDeps: CheckServerDeps = {
+    instanceId: "dev",
+    startedAt,
+    now: () => Date.now(),
+    setInterval: (fn, ms) => setInterval(fn, ms).unref(),
+    clearInterval: (h) => clearInterval(h as ReturnType<typeof setInterval>),
+  };
 
   const server = createServer((req, res) => {
     const { pathname } = new URL(req.url ?? "/", "http://localhost");
@@ -324,6 +332,13 @@ export function startDevServer(
       res.end("Expected a WebSocket");
       return;
     }
+    if (pathname === "/api/check/ping") {
+      // The connection test's ping, so "Check your school network" can be tried locally.
+      const r = handlePing(checkDeps);
+      res.writeHead(r.status, { "content-type": "application/json", "cache-control": "no-store" });
+      r.text().then((t) => res.end(t));
+      return;
+    }
     if (pathname.startsWith("/api/")) return sendJson(res, 404, { ok: false, error: "not-found" });
     serveStatic(req, res, pathname).catch(() => {
       if (!res.headersSent) res.writeHead(500);
@@ -334,7 +349,8 @@ export function startDevServer(
   server.on("upgrade", (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     socket.on("error", () => socket.destroy());
     const { pathname } = new URL(req.url ?? "/", "http://localhost");
-    if (pathname !== "/api/ws") return refuse(socket, 404, "Not Found");
+    const isCheck = pathname === "/api/check/ws";
+    if (pathname !== "/api/ws" && !isCheck) return refuse(socket, 404, "Not Found");
     const key = req.headers["sec-websocket-key"];
     if (
       req.method !== "GET" ||
@@ -345,7 +361,7 @@ export function startDevServer(
     ) {
       return refuse(socket, 400, "Bad Request");
     }
-    if (!hub) return refuse(socket, 503, "Service Unavailable");
+    if (!isCheck && !hub) return refuse(socket, 503, "Service Unavailable");
 
     const accept = createHash("sha1").update(key + WS_GUID).digest("base64");
     socket.write(
@@ -353,6 +369,29 @@ export function startDevServer(
         `Sec-WebSocket-Accept: ${accept}\r\n\r\n`,
     );
     let handle: { message(text: string): void; closed(): void } | null = null;
+    if (isCheck) {
+      // The connection test: a small adapter from WsConnection to the ServerSocket the check server expects.
+      const on: { message: ((ev: { data: string }) => void)[]; close: ((ev: unknown) => void)[] } = { message: [], close: [] };
+      const cws = new WsConnection(
+        socket,
+        (text) => on.message.forEach((f) => f({ data: text })),
+        () => {
+          sockets.delete(cws);
+          on.close.forEach((f) => f({}));
+        },
+      );
+      sockets.add(cws);
+      attachSocket(
+        {
+          send: (data) => cws.send(data),
+          close: (code, reason) => cws.close(code ?? 1000, reason ?? ""),
+          addEventListener: (type, fn) => (on[type] as ((ev: any) => void)[]).push(fn),
+        },
+        checkDeps,
+      );
+      if (head.length) cws.push(head);
+      return;
+    }
     const ws = new WsConnection(
       socket,
       (text) => handle?.message(text),
@@ -362,7 +401,7 @@ export function startDevServer(
       },
     );
     sockets.add(ws);
-    handle = hub.connect({ send: (text) => ws.send(text), close: (code, reason) => ws.close(code, reason) });
+    handle = hub!.connect({ send: (text) => ws.send(text), close: (code, reason) => ws.close(code, reason) });
     if (head.length) ws.push(head);
   });
 

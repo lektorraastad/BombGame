@@ -4,6 +4,8 @@ import { renderLogo } from "./logo.js";
 import { esc } from "./escape.js";
 import { CREDITS } from "./credits.js";
 import { EMOJI_CREDIT } from "./avatars.js";
+import { runQuickChecks } from "../check/check-client.js";
+import { checkVerdict } from "./teachers-check.js";
 
 /** How long "Copied" shows on the button. */
 export const COPIED_MS = 2000;
@@ -39,4 +41,31 @@ copyButton.addEventListener("click", async () => {
   copyButton.textContent = "Copied";
   clearTimeout(copiedTimer);
   copiedTimer = setTimeout(() => (copyButton.textContent = copyLabel), COPIED_MS);
+});
+
+// "Run the check": the three quick checks of /check/, shown in place.
+const checkButton = /** @type {HTMLButtonElement} */ ($("netcheck-run"));
+const checkResult = $("netcheck-result");
+const checkDeps = {
+  fetch: (/** @type {string} */ url, /** @type {any} */ init) => fetch(url, init),
+  WebSocket: WebSocket,
+  baseUrl: location.origin,
+  now: () => Date.now(),
+  setTimeout: (/** @type {() => void} */ fn, /** @type {number} */ ms) => setTimeout(fn, ms),
+  clearTimeout: (/** @type {any} */ h) => clearTimeout(h),
+};
+
+checkButton.addEventListener("click", async () => {
+  checkButton.disabled = true;
+  checkResult.textContent = "Checking\u2026";
+  try {
+    const verdict = checkVerdict(await runQuickChecks(checkDeps));
+    checkResult.innerHTML = verdict.ok
+      ? `<span class="check-tick" aria-hidden="true">\u2714</span> ${esc(verdict.text)} <a href="/check/">Test a whole lesson (up to 50 minutes)</a>`
+      : esc(verdict.text);
+  } catch {
+    checkResult.textContent = checkVerdict([]).text;
+  } finally {
+    checkButton.disabled = false;
+  }
 });

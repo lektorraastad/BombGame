@@ -377,3 +377,30 @@ test("the start line names the dev link secret but never a real one", () => {
   const real = "a-real-secret-that-must-not-print";
   assert.ok(!startLine("http://x", { HOST_LINK_SECRET: real }).includes(real));
 });
+
+test("/api/check/ping answers ok", async () => {
+  const res = await fetch(server.url + "/api/check/ping");
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).ok, true);
+});
+
+test("/api/check/ws says hello and answers a ping with a pong", async () => {
+  const ws = new WebSocket(server.url.replace(/^http/, "ws") + "/api/check/ws");
+  const msgs: any[] = [];
+  const waitFor = (type: string) =>
+    new Promise<any>((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error("no " + type)), 5000);
+      const check = () => {
+        const m = msgs.find((x) => x.type === type);
+        if (m) { clearTimeout(t); resolve(m); }
+      };
+      ws.addEventListener("message", check);
+      check();
+    });
+  ws.addEventListener("message", (ev) => msgs.push(JSON.parse(String(ev.data))));
+  await waitFor("hello");
+  ws.send(JSON.stringify({ type: "ping", id: 7 }));
+  const pong = await waitFor("pong");
+  assert.equal(pong.id, 7);
+  ws.close();
+});
