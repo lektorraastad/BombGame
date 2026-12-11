@@ -85,6 +85,11 @@ test("serves the join page and the check page", async () => {
   const joinPage = await root.text();
   assert.match(joinPage, /<a id="hostgame"[^>]*href="\/host"[^>]*\bhidden\b/);
 
+  const teachers = await fetch(server.url + "/teachers");
+  assert.equal(teachers.status, 200);
+  assert.match(teachers.headers.get("content-type") ?? "", /^text\/html/);
+  assert.match(await teachers.text(), /For teachers/);
+
   const check = await fetch(server.url + "/check/");
   assert.equal(check.status, 200);
   assert.match(await check.text(), /check-page\.js/);

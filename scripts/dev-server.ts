@@ -17,7 +17,7 @@ import type { EngineDeps } from "../src/engine/types.ts";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const PUBLIC = resolve(ROOT, "public");
 const WORDS_DIR = join(ROOT, "data", "generated");
-const PAGES: Record<string, string> = { "/host": "/host.html", "/control": "/control.html" };
+const PAGES: Record<string, string> = { "/host": "/host.html", "/control": "/control.html", "/teachers": "/teachers.html" };
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",

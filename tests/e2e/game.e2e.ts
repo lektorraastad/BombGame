@@ -1518,7 +1518,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
         await host.waitForTimeout(600);
         const g = await drawnBoxes(host, {
           logo: "=#projector .logo-large", goto: "#projector .p-goto", code: "#projector .p-code", seat: "#projector .circle > .seat",
-          bomb: "#projector [data-bomb]", count: "#projector .p-count", corner: "#projector .p-corner", credits: "#projector .p-credits",
+          bomb: "#projector [data-bomb]", count: "#projector .p-count", corner: "#projector .p-corner",
         });
         assert.equal(g.logo.length, 1, "the large logo shows");
         const where = `lobby with ${n} at ${viewport.width}×${viewport.height}`;
@@ -1526,9 +1526,9 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
         const height = await host.evaluate(() => document.querySelector("#projector .logo-large")!.getBoundingClientRect().height);
         if (viewport.height === 1080) assert.ok(height >= 90 && height <= 110, `${where}: the logo is ${height.toFixed(1)} px tall`);
         assert.deepEqual(boxProblems(g, [
-          ["logo", "goto"], ["logo", "code"], ["logo", "seat"], ["logo", "bomb"], ["logo", "count"], ["logo", "corner"], ["logo", "credits"],
+          ["logo", "goto"], ["logo", "code"], ["logo", "seat"], ["logo", "bomb"], ["logo", "count"], ["logo", "corner"],
           ["goto", "code"], ["goto", "seat"], ["code", "seat"], ["code", "bomb"],
-          ["corner", "seat"], ["corner", "bomb"], ["corner", "code"], ["credits", "seat"],
+          ["corner", "seat"], ["corner", "bomb"], ["corner", "code"],
         ]), [], where);
       }
       await closeContexts();

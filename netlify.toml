@@ -20,3 +20,8 @@
   from = "/control"
   to = "/control.html"
   status = 200
+
+[[redirects]]
+  from = "/teachers"
+  to = "/teachers.html"
+  status = 200

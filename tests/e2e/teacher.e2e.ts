@@ -460,4 +460,95 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     assert.equal(await rooms(), 1);
   });
 
+  test("the For teachers page has its five parts, and the quick fixes link jumps", async () => {
+    const page = await newPage("/teachers");
+    assert.equal(await page.locator("h1").textContent(), "For teachers");
+    for (const [id, name] of [["before", "Before your first lesson"], ["wrong", "If something goes wrong"], ["after", "After a game"], ["school", "For your school"], ["tell", "Tell Roy"]]) {
+      assert.equal((await page.locator(`#${id} > h2`).textContent())?.trim(), name, id);
+    }
+    assert.equal(await page.locator("a", { hasText: "Back to the host page" }).getAttribute("href"), "/host");
+    assert.equal(await page.locator("#netcheck").count(), 1, "the slot for the network check");
+    await page.setViewportSize({ width: 1280, height: 500 });
+    assert.equal(await page.locator("#wrong").evaluate((el: HTMLElement) => el.getBoundingClientRect().top > 500), true, "the second part starts below the fold");
+    await page.click("text=Go to the quick fixes");
+    await page.waitForFunction(() => { const r = document.getElementById("wrong")!.getBoundingClientRect(); return r.top >= -2 && r.top < 400; }, null, { timeout: WAIT });
+    assert.ok(page.url().endsWith("/teachers#wrong"), page.url());
+  });
+
+  test("every fold opens and closes", async () => {
+    const page = await newPage("/teachers");
+    const folds = page.locator("details");
+    assert.equal(await folds.count(), 8);
+    for (let i = 0; i < 8; i++) {
+      const d = folds.nth(i);
+      assert.equal(await d.evaluate((el: HTMLDetailsElement) => el.open), false, `fold ${i} starts closed`);
+      assert.equal((await d.locator("summary .choice-toggle").innerText()).trim(), "Show");
+      await d.locator("summary").click();
+      assert.equal(await d.evaluate((el: HTMLDetailsElement) => el.open), true);
+      assert.equal((await d.locator("summary .choice-toggle").innerText()).trim(), "Hide");
+      await d.locator("summary").click();
+      assert.equal(await d.evaluate((el: HTMLDetailsElement) => el.open), false);
+    }
+  });
+
+  test("on a phone nothing scrolls sideways", async () => {
+    const page = await newPage("/teachers");
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (let i = 0; i < 8; i++) await page.locator("details").nth(i).locator("summary").click();
+    assert.ok((await page.evaluate(() => document.documentElement.scrollWidth)) <= 390);
+    assert.equal(await page.locator(".mode-table thead").isHidden(), true, "the table is three blocks");
+    // The parts stack: a part's name is above its content.
+    const [h, c] = await page.evaluate(() => [document.querySelector("#before > h2")!.getBoundingClientRect(), document.querySelector("#before > .part-body")!.getBoundingClientRect()].map((r) => ({ top: r.top, left: r.left })));
+    assert.ok(c.top > h.top && c.left === h.left, "stacked");
+  });
+
+  test("on a wide screen a part's name is left of its content", async () => {
+    const page = await newPage("/teachers");
+    const [h, c] = await page.evaluate(() => [document.querySelector("#before > h2")!.getBoundingClientRect(), document.querySelector("#before > .part-body")!.getBoundingClientRect()].map((r) => ({ right: r.right, left: r.left })));
+    assert.ok(h.right <= c.left, "side by side");
+  });
+
+  test("Copy the text copies what to say, and says Copied for a moment", async () => {
+    const page = await newPage("/teachers");
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: server.url });
+    await page.click("[data-copy-say]");
+    await page.locator("[data-copy-say]", { hasText: "Copied" }).waitFor({ timeout: WAIT });
+    assert.ok((await page.evaluate(() => navigator.clipboard.readText())).startsWith("We're playing Wordfire."));
+    await page.waitForFunction(() => document.querySelector("[data-copy-say]")!.textContent!.trim() === "Copy the text", null, { timeout: 4000 });
+  });
+
+  test("when the clipboard refuses, the text is selected in place", async () => {
+    const page = await newPage("/teachers");
+    await page.evaluate(`Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.reject(new Error("no")) } })`);
+    await page.click("[data-copy-say]");
+    await page.waitForFunction(() => (getSelection()?.toString() ?? "").startsWith("We're playing Wordfire."), null, { timeout: WAIT });
+  });
+
+  test("the credits are on the page", async () => {
+    const page = await newPage("/teachers");
+    await page.locator("#credits summary").click();
+    const text = (await page.locator("#credits").innerText()).replace(/\s+/g, " ");
+    assert.ok(text.includes("Twemoji (CC BY 4.0)"), text);
+    assert.ok(text.includes("CEFR-J Wordlist Version 1.5"), text);
+    assert.ok(text.includes("made by Roy, an English teacher in Norway"), text);
+  });
+
+  test("the privacy paragraph about the form is under What Wordfire stores", async () => {
+    const page = await newPage("/teachers");
+    const text = await page.locator("#stores").innerText();
+    assert.ok(text.includes("Messages sent with the form at the bottom of this page are stored by Netlify"), text);
+    assert.ok(text.includes("Please don't write student names in them."), text);
+  });
+
+  test("the four pictures of the student screens load", async () => {
+    const page = await newPage("/teachers");
+    await page.locator("#students-see summary").click();
+    const imgs = page.locator("#students-see img");
+    assert.equal(await imgs.count(), 4);
+    for (let i = 0; i < 4; i++) {
+      assert.ok((await imgs.nth(i).getAttribute("alt"))!.length > 5);
+      assert.ok(await imgs.nth(i).evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth === 800), `picture ${i}`);
+    }
+  });
+
 });

@@ -38,3 +38,7 @@ test("the marker is git-ignored and never committed", () => {
   const tracked = execFileSync("git", ["ls-files", "data/generated"], { cwd: new URL("../..", import.meta.url) }).toString();
   assert.doesNotMatch(tracked, /counting-live/);
 });
+
+test("/teachers is served from teachers.html", () => {
+  assert.match(toml, /\[\[redirects\]\]\s+from = "\/teachers"\s+to = "\/teachers\.html"\s+status = 200/);
+});

@@ -186,6 +186,34 @@ async function joinStudent(code: string, nickname: string, shotBeforeJoin?: stri
 const written: string[] = [];
 const toShrink: string[] = [];
 
+/** The Workshop shots the For teachers page shows, as public/teachers/<file>, 800 px wide. */
+const TEACHER_PICTURES: Record<string, string> = {
+  "workshop-01-student-join": "students-join.png",
+  "workshop-02-student-lobby": "students-emoji.png",
+  "workshop-06-student-classic-turn": "students-turn.png",
+  "workshop-12-student-ghost": "students-ghost.png",
+};
+const TEACHERS_OUT = new URL("../public/teachers/", import.meta.url);
+
+/** Scaled copies of the four shots (in the browser, so no ImageMagick is needed), written to public/teachers/. */
+async function teacherPictures(): Promise<void> {
+  mkdirSync(TEACHERS_OUT, { recursive: true });
+  const ctx = await browser.newContext({ viewport: { width: 800, height: 450 }, deviceScaleFactor: 1 });
+  contexts.push(ctx);
+  const page = await ctx.newPage();
+  for (const [shot, file] of Object.entries(TEACHER_PICTURES)) {
+    const src = new URL(`${shot}.png`, OUT);
+    if (!written.includes(`${shot}.png`)) throw new Error(`the For teachers picture ${file} needs ${shot}.png`);
+    const data = readFileSync(src).toString("base64");
+    await page.setContent(`<body style="margin:0"><img id="i" style="display:block;width:800px;height:450px" src="data:image/png;base64,${data}"></body>`);
+    await page.locator("#i").evaluate((img: HTMLImageElement) => img.decode());
+    const path = new URL(file, TEACHERS_OUT).pathname;
+    await page.screenshot({ path });
+    toShrink.push(path);
+    console.log(`  public/teachers/${file}`);
+  }
+}
+
 /** Logs whether the emoji page fits the laptop's window: the page, the circle and the "this is you" column. */
 async function lobbyFits(page: any, students: number): Promise<void> {
   // No named functions inside page.evaluate: tsx would wrap them in a helper the browser lacks.
@@ -355,6 +383,7 @@ async function hostSignIn(): Promise<void> {
   await shoot(first, "workshop-28-host-signin");
   // The Create card with Practice room ticked (and the counts line under it), on a teacher's laptop.
   const laptop = await newPage("/host", LAPTOP);
+  await laptop.click("#havepass");
   await laptop.check("#practice");
   await shoot(laptop, "workshop-40-host-signin-practice");
   await first.click("#havepass");
@@ -778,6 +807,7 @@ async function main(): Promise<void> {
     await randomRoom();
     await suddenDeath();
     await statsPage();
+    await teacherPictures();
   } finally {
     for (const ws of sockets) ws.close();
     await Promise.all(contexts.map((c) => c.close().catch(() => {})));

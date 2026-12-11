@@ -5,7 +5,6 @@ import { createCountdown, URGENT_MS } from "./countdown.js";
 import { createSound, createSoundDriver, nextLevel, readLevel } from "./sound.js";
 import { renderProjector } from "./render-projector.js";
 import { reasonText } from "./render-player.js";
-import { CREDITS } from "./credits.js";
 import { mountPanel } from "./panel-page.js";
 import { themeOf } from "./theme.js";
 import { BOMB_CSS } from "./bomb.js";
@@ -508,7 +507,7 @@ function draw(again = true) {
   const countdownMs = countdown.remainingMs();
   const bomb = motion.bombState(countdownMs, shown.phase === "playing" && !shown.paused);
   const ui = {
-    countdownMs, credits: CREDITS, site: location.host, bomb, popElapsed: motion.popElapsed, ringAspect,
+    countdownMs, site: location.host, bomb, popElapsed: motion.popElapsed, ringAspect,
     word: motion.word(), refused: motion.refused(), hearts: motion.hearts(), heartUps: motion.heartUps(), sparks: motion.sparks(), win: motion.win(),
     suddenAnnounce: motion.suddenAnnounce(),
     finale: motion.finale(),
