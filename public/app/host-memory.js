@@ -1,12 +1,11 @@
-// What a host computer remembers between visits: its host key, the last mode, setup and theme, and
-// whether Practice room was ticked.
+// What a host computer remembers between visits: its host key and the last mode, setup and theme.
+// The Practice room tick is never remembered.
 // Pure: the storage is passed in (localStorage in the browser), and every call is wrapped in try
 // because storage can be blocked or missing.
 import { THEME_IDS } from "./theme.js";
 
 export const HOST_KEY_STORE = "wordfire.hostKey";
 export const CHOICES_STORE = "wordfire.hostChoices";
-export const PRACTICE_STORE = "wordfire.practice";
 
 const MODES = ["classic", "random", "everyone"];
 const PRESETS = ["gentle", "normal", "fast"];
@@ -105,26 +104,16 @@ export function rememberChoices(store, setup, theme) {
   }
 }
 
-/** The settings command that puts the remembered choices into a new room. @param {Choices | null} choices */
-export function choicesMessage(choices) {
-  if (!choices) return null;
-  return { t: "cmd", cmd: "settings", settings: { mode: choices.mode, preset: choices.preset, theme: choices.theme } };
+/** The choices a new room is made with: the remembered ones, or Classic, Normal and Workshop. @param {Choices | null} choices @returns {Choices} */
+export function createChoices(choices) {
+  return choices ?? { mode: "classic", preset: "normal", theme: "workshop" };
 }
 
-/** Whether Practice room (not counted) was ticked last time. Nothing or anything else is off. @param {Store} store */
-export function readPractice(store) {
+/** The Practice room tick used to be remembered: this removes the old value. @param {Store} store */
+export function forgetPractice(store) {
   try {
-    return store.getItem(PRACTICE_STORE) === "true";
+    store.removeItem("wordfire.practice");
   } catch {
-    return false;
-  }
-}
-
-/** @param {Store} store @param {boolean} on */
-export function rememberPractice(store, on) {
-  try {
-    store.setItem(PRACTICE_STORE, on ? "true" : "false");
-  } catch {
-    /* storage blocked: the box starts unticked next time */
+    /* nothing to forget */
   }
 }

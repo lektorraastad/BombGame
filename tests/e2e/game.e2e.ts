@@ -2674,7 +2674,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     assert.equal(matched.join("").toLowerCase(), prompt.text.toLowerCase());
   });
 
-  test("Practice room: ticked on the Create card, remembered, and the control window says so; the projector doesn't", async () => {
+  test("Practice room: ticked on the Create card, never remembered, and the control window says so; the projector doesn't", async () => {
     const host = await newPage("/host");
     assert.equal(await host.locator("#practice").isChecked(), false, "off by default");
     assert.equal(await host.locator("#rejoinform #practice").count(), 0, "not on the reconnect form");
@@ -2683,10 +2683,12 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     await host.fill("#passcode", PASSCODE);
     await host.click("#createbtn");
     const code = (await host.locator(".p-code").textContent({ timeout: WAIT })).trim();
-    assert.equal(await host.evaluate(() => localStorage.getItem("wordfire.practice")), "true");
-    // The same computer next time: still ticked.
+    assert.equal(await host.evaluate(() => localStorage.getItem("wordfire.practice")), null, "nothing is stored");
+    // The same computer next time: unticked, and an old stored value is removed.
+    await host.evaluate(() => localStorage.setItem("wordfire.practice", "true"));
     const again = await newTab(host, "/host");
-    assert.equal(await again.locator("#practice").isChecked(), true, "remembered");
+    assert.equal(await again.locator("#practice").isChecked(), false, "never remembered");
+    assert.equal(await again.evaluate(() => localStorage.getItem("wordfire.practice")), null, "the old value is removed");
 
     const ctl = await newPage("/control");
     await ctl.fill("#code", code);
@@ -2699,7 +2701,6 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     assert.equal(await host.locator("#overlay .ctl-practice").count(), 0, "nor the overlay on the projector");
 
     // An ordinary room has no label.
-    await again.uncheck("#practice");
     await again.fill("#passcode", PASSCODE);
     await again.click("#createbtn");
     const plain = (await again.locator(".p-code").textContent({ timeout: WAIT })).trim();

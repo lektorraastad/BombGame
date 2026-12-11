@@ -13,7 +13,7 @@ import { createMotion } from "./motion.js";
 import { finaleCues } from "./finale.js";
 import { renderLogo } from "./logo.js";
 import { cleanCode, codeSlots, joinExample } from "./join-form.js";
-import { safeStore, readHostKey, saveHostKey, forgetHostKey, readChoices, rememberChoices, choicesMessage, readPractice, rememberPractice } from "./host-memory.js";
+import { safeStore, readHostKey, saveHostKey, forgetHostKey, readChoices, rememberChoices, createChoices, forgetPractice } from "./host-memory.js";
 import { renderHostBar, barShown, barFocusAfter, END_CONFIRM_MS } from "./host-bar.js";
 
 const HOST_TOKEN = "bomb.hostToken";
@@ -75,8 +75,9 @@ const passBox = /** @type {HTMLInputElement} */ ($("passcode"));
 const rememberBox = /** @type {HTMLInputElement} */ ($("remember"));
 /** Practice room (not counted): this computer remembers the tick. */
 const practiceBox = /** @type {HTMLInputElement} */ ($("practice"));
-practiceBox.checked = readPractice(store);
-practiceBox.addEventListener("change", () => rememberPractice(store, practiceBox.checked));
+// The Practice room tick is never remembered: it starts unticked, and the old stored value goes.
+practiceBox.checked = false;
+forgetPractice(store);
 const rejoinCode = /** @type {HTMLInputElement} */ ($("rejoincode"));
 const rejoinPass = /** @type {HTMLInputElement} */ ($("rejoinpass"));
 /** The reconnect form's own Remember me: Create a room's box is hidden while this form is open. */
@@ -84,8 +85,6 @@ const rejoinRemember = /** @type {HTMLInputElement} */ ($("rejoinremember"));
 
 /** Which start-page form sent the last hello, so its error shows under it. @type {"create" | "rejoin"} */
 let startForm = "create";
-/** Whether the last welcome came from Create a room: then the first lobby view gets the remembered choices. */
-let fromCreate = false;
 
 /** Shows the card's state for this computer: the passcode box, or "Welcome back" when it is remembered. */
 function showSignIn() {
@@ -165,10 +164,9 @@ $("createform").addEventListener("submit", (ev) => {
   if (!cred) return void ($("createerror").textContent = "Type the host passcode");
   $("createerror").textContent = "Connecting…";
   /** @type {HTMLButtonElement} */ ($("createbtn")).disabled = true;
-  fromCreate = true;
   // A practice room's games are never counted (set once, when the room is made).
   const practice = practiceBox.checked ? { practice: true } : {};
-  connect({ t: "create", token: tabToken("bomb.token"), ...cred, ...practice });
+  connect({ t: "create", token: tabToken("bomb.token"), ...cred, ...practice, settings: createChoices(readChoices(store)) });
 });
 
 // A projector tab that was closed or crashed: reattach to the running room with its code and the
@@ -188,7 +186,6 @@ $("rejoinform").addEventListener("submit", (ev) => {
   if (!cred) return void ($("rejoinerror").textContent = "Type the host passcode");
   $("rejoinerror").textContent = "Connecting…";
   /** @type {HTMLButtonElement} */ ($("rejoinbtn")).disabled = true;
-  fromCreate = false;
   connect({ t: "host", code: roomCode, token: tabToken("bomb.token"), ...cred });
 });
 
@@ -222,10 +219,8 @@ function onMessage(msg) {
     $("projector").hidden = false;
   } else if (msg.t === "view") {
     view = msg.view;
-    // A new room's first lobby view still has today's default theme while the remembered choices are
-    // on their way: the page takes the remembered theme at once, rather than flash Workshop first.
-    const sent = view.phase === "lobby" ? lobbyChoices(view) : null;
-    document.documentElement.dataset.theme = sent?.theme ?? themeOf(view);
+    if (view.phase === "lobby") lobbyChoices(view);
+    document.documentElement.dataset.theme = themeOf(view);
     countdown.update(view);
     motion.view(view);
     sounds.view(view);
@@ -247,21 +242,12 @@ function onMessage(msg) {
 }
 
 /**
- * The remembered mode, setup and theme: a new room gets them with its first lobby view (only after
- * Create a room, never after a reconnect or refresh), and every lobby view keeps them up to date.
- * Returns the choices it sent to the room, or null.
+ * Every lobby view keeps the remembered mode, setup and theme up to date. (A new room already
+ * has them: they travel with Create.)
  * @param {any} v
  */
 function lobbyChoices(v) {
-  if (fromCreate) {
-    fromCreate = false;
-    const choices = readChoices(store);
-    const msg = choicesMessage(choices);
-    // The room still has today's defaults: they are not stored over the choices being sent.
-    if (msg && conn?.send(msg)) return choices;
-  }
   if (v.setup) rememberChoices(store, v.setup, themeOf(v));
-  return null;
 }
 
 /** @param {string} s */

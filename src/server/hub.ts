@@ -346,6 +346,8 @@ export class Hub {
       onChange: () => this.queueBroadcast(hr),
       onCount: (e) => this.count(hr, e),
     });
+    // The choices travel with Create: the host's first view already has them.
+    if (msg.settings) hr.room.updateSettings({ ...msg.settings });
     this.rooms.set(code, hr);
     this.log("room-created", this.rooms.size);
     this.touch(hr);

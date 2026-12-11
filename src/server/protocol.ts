@@ -8,10 +8,13 @@ export const MAX_MESSAGE_BYTES = 2000;
 export const COMMANDS = ["start", "pause", "resume", "skip", "end", "playAgain", "showWords", "lock", "unlock", "suddenDeath"] as const;
 export type SimpleCommand = (typeof COMMANDS)[number];
 
+/** The choices a new room is made with: only these three keys, each a short string. */
+export type CreateSettings = { mode?: string; preset?: string; theme?: string };
+
 export type ClientMsg =
   /** `practice: true` makes a practice room: its games are never counted. */
-  | { t: "create"; token: string; passcode: string; remember?: true; practice?: true }
-  | { t: "create"; token: string; hostKey: string; practice?: true }
+  | { t: "create"; token: string; passcode: string; remember?: true; practice?: true; settings?: CreateSettings }
+  | { t: "create"; token: string; hostKey: string; practice?: true; settings?: CreateSettings }
   /** A projector that refreshed has the host token; one in a new tab reattaches with the passcode or a remembered host key. */
   | { t: "host"; code: string; token: string; hostToken: string }
   | { t: "host"; code: string; token: string; passcode: string; remember?: true }
@@ -85,16 +88,32 @@ export function validate(raw: string): ClientMsg | null {
   return check(m);
 }
 
+function createSettings(v: unknown): CreateSettings | null {
+  if (!plainObject(v)) return null;
+  const out: CreateSettings = {};
+  for (const [k, val] of Object.entries(v)) {
+    if (k !== "mode" && k !== "preset" && k !== "theme") return null;
+    if (!str(val, 20, 1)) return null;
+    out[k] = val;
+  }
+  return out;
+}
+
 function check(m: Obj): ClientMsg | null {
   switch (m.t) {
     case "create": {
       if (!token(m.token)) return null;
-      const practice = m.practice === true ? { practice: true as const } : {};
-      if (m.hostKey !== undefined) return str(m.hostKey, HOST_KEY_MAX, 1) ? { t: "create", token: m.token, hostKey: m.hostKey, ...practice } : null;
+      let extras: { practice?: true; settings?: CreateSettings } = m.practice === true ? { practice: true } : {};
+      if (m.settings !== undefined) {
+        const settings = createSettings(m.settings);
+        if (!settings) return null;
+        extras = { ...extras, settings };
+      }
+      if (m.hostKey !== undefined) return str(m.hostKey, HOST_KEY_MAX, 1) ? { t: "create", token: m.token, hostKey: m.hostKey, ...extras } : null;
       if (!str(m.passcode, PASSCODE_MAX)) return null;
       return m.remember === true
-        ? { t: "create", token: m.token, passcode: m.passcode, remember: true, ...practice }
-        : { t: "create", token: m.token, passcode: m.passcode, ...practice };
+        ? { t: "create", token: m.token, passcode: m.passcode, remember: true, ...extras }
+        : { t: "create", token: m.token, passcode: m.passcode, ...extras };
     }
     case "host": {
       const c = code(m.code);

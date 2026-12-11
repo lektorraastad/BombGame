@@ -195,6 +195,18 @@ test("create with no passcode configured is refused with no-passcode-set", () =>
   }
 });
 
+test("create with settings makes the room with them", async () => {
+  const { hub } = makeHub();
+  const host = connect(hub);
+  host.send({ t: "create", passcode: PASS, token: "host-tab", settings: { mode: "random", preset: "gentle", theme: "enamel" } });
+  assert.equal(host.msgs[0].t, "welcome");
+  await tick();
+  const v = host.views()[0];
+  assert.equal(v.setup.mode, "random");
+  assert.equal(v.setup.preset, "gentle");
+  assert.equal(v.theme, "enamel");
+});
+
 test("create returns welcome with code and hostToken; projector gets a lobby view", async () => {
   const { hub } = makeHub();
   const host = connect(hub);
