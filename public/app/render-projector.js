@@ -30,6 +30,8 @@ import { setupLine } from "./host-bar.js";
  *   finale?: { elapsedMs: number } | null,         // motion.finale(): the finale's clock on the results; null for its end picture
  *   maxWords?: number,                             // how many words fit on the results' word wall (host-page.js measures it)
  *   lobbyHover?: boolean,                          // the mouse is over the lobby's bomb (the Start button): its fuse lights
+ *   linkCopied?: boolean,                          // Copy link says "Copied" for a moment (host-page.js)
+ *   linkFallback?: string | null,                  // the join link, in a box to copy by hand, when the clipboard refused
  *   soundText?: string,                            // the lobby's sound button, e.g. "Sound: Normal"
  * }} ProjectorUi
  */
@@ -119,12 +121,24 @@ function lobby(view, ui) {
   return `<main class="p-lobby">
 ${renderLogo("large")}
 <p class="p-goto">Go to <strong>${site}</strong> and enter the code</p>
-<div class="p-code">${tiles(String(view.code ?? ""))}</div>
+<div class="p-code-row"><div class="p-code">${tiles(String(view.code ?? ""))}</div>${copyLink(ui)}</div>
 ${ring({ ...view, players }, ui, bomb, centre, { ready })}
 <div class="p-corner left">${segmented("Mode", "data-mode", MODES, setup.mode)}<div class="p-setup">${segmented("Setup", "data-preset", PRESETS, setup.preset)}<p class="p-setup-line">${esc(setupLine(view.setup))}</p></div></div>
 <div class="p-corner right">${locked}<div class="p-corner-row"><p class="p-count">${count}</p><button type="button" data-more>⚙ More settings</button><button type="button" data-sound>${esc(ui.soundText ?? "Sound: Normal")}</button></div></div>
 <p class="p-credits top">${esc(`${ui.credits} · ${EMOJI_CREDIT}`)}</p>
 </main>`;
+}
+
+/**
+ * "Copy link" under the code, and the link in a box when the clipboard refused. The link is only the
+ * room code, which is on the screen already.
+ * @param {ProjectorUi} ui
+ */
+function copyLink(ui) {
+  const box = typeof ui.linkFallback === "string"
+    ? `<input class="p-link-box" data-link-fallback readonly aria-label="The join link, to copy by hand" value="${esc(ui.linkFallback)}">`
+    : "";
+  return `<div class="p-link"><button type="button" data-copy-link>${ui.linkCopied ? "Copied" : "Copy link"}</button>${box}</div>`;
 }
 
 /**

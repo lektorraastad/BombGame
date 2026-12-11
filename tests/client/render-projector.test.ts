@@ -552,3 +552,15 @@ test("sudden death with more than 20 students: the announcement goes on the bott
   assert.ok(!renderProjector(sdView(22), { countdownMs: null, suddenAnnounce: null } as any).includes("sd-line"));
   assert.ok(!renderProjector(sdView(4), { countdownMs: null, suddenAnnounce: 200 } as any).includes("sd-line"), "one ring: under the bomb");
 });
+
+test("lobby: Copy link beside the code; Copied after; the fallback box holds the escaped link", () => {
+  const { room } = game({});
+  const btn = (html: string) => html.match(/<button[^>]*data-copy-link[^>]*>([^<]*)</);
+  assert.equal(btn(draw(room))![1], "Copy link");
+  assert.equal(btn(draw(room, { linkCopied: true }))![1], "Copied");
+  assert.ok(!draw(room).includes("data-link-fallback"));
+  const html = draw(room, { linkFallback: `https://x.example/?code=<b>"` });
+  const box = html.match(/<input[^>]*data-link-fallback[^>]*>/);
+  assert.ok(box && box[0].includes("readonly") && box[0].includes("&lt;b&gt;") && !box[0].includes("<b>"));
+  assert.ok(!draw(room).includes("tok-secret"), "no tokens");
+});

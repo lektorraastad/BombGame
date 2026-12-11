@@ -5,12 +5,13 @@ import { esc } from "./escape.js";
 import { avatarImg } from "./avatars.js";
 import { renderLogo } from "./logo.js";
 import { suddenDeathButton } from "./host-bar.js";
+import { joinLink } from "./join-form.js";
 
 /** Fewer prompts than this for a band and type, and the panel warns that they will repeat. */
 export const FEW_PROMPTS = 15;
 
 /**
- * @typedef {{ overlay: boolean, confirmKick?: string | null, renaming?: string | null, message?: string, moreOpen?: boolean, copied?: boolean, copyFallback?: boolean, endArmed?: boolean, sdArmed?: boolean }} ControlUi
+ * @typedef {{ overlay: boolean, confirmKick?: string | null, renaming?: string | null, message?: string, moreOpen?: boolean, copied?: boolean, copyFallback?: boolean, linkCopied?: boolean, linkFallback?: boolean, origin?: string, endArmed?: boolean, sdArmed?: boolean }} ControlUi
  * @typedef {Record<string, Record<string, number>>} PromptCounts
  */
 
@@ -70,7 +71,7 @@ const cmdButton = (cmd, label, cls = "") => `<button type="button"${cls ? ` clas
 export function renderControl(view, ui) {
   const msg = ui.message ? `<p class="ctl-msg" role="alert">${esc(ui.message)}</p>` : "";
   return `<div class="ctl${ui.overlay ? " ctl-overlay" : ""}">
-${top(view, ui)}${msg}${practiceLine(view, ui)}${copyBox(view, ui)}
+${top(view, ui)}${linkBox(view, ui)}${msg}${practiceLine(view, ui)}${copyBox(view, ui)}
 <div class="ctl-cols"><div class="ctl-left">${settings(view, ui)}</div><div class="ctl-right">${status(view)}${players(view, ui)}</div></div>
 </div>`;
 }
@@ -100,7 +101,7 @@ function top(view, ui) {
   const tag = `<span class="ctl-phase">${PHASE_LABEL[view.phase] ?? ""}</span>`;
   // The overlay sits on the projector, which shows its own logo, under its own "Control" header.
   const logo = ui.overlay ? "" : renderLogo("small");
-  return `<header class="ctl-top">${logo}<span class="ctl-room">Room <strong>${esc(view.code)}</strong></span>${tag}<div class="ctl-buttons">${btns.join("")}</div></header>`;
+  return `<header class="ctl-top">${logo}<span class="ctl-room">Room <strong>${esc(view.code)}</strong> <button type="button" data-copy-link>${ui.linkCopied ? "Copied" : "Copy link"}</button></span>${tag}<div class="ctl-buttons">${btns.join("")}</div></header>`;
 }
 
 /**
@@ -111,6 +112,14 @@ function top(view, ui) {
 function practiceLine(view, ui) {
   if (ui.overlay || view.phase !== "lobby" || view.practice !== true) return "";
   return `<p class="ctl-practice">Practice room: not counted</p>`;
+}
+
+/**
+ * The join link in a box to copy by hand, only after the clipboard refused. @param {any} view @param {ControlUi} ui
+ */
+function linkBox(view, ui) {
+  if (!ui.linkFallback) return "";
+  return `<input class="ctl-linkbox" data-link-fallback readonly aria-label="The join link, to copy by hand" value="${esc(joinLink(ui.origin ?? "", String(view.code ?? "")))}">`;
 }
 
 /** The wall's words: only strings. @param {any} view @returns {string[]} */

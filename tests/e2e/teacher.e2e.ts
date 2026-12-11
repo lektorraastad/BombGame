@@ -176,4 +176,35 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     await create.locator("#rejoincode").waitFor({ state: "visible" });
     assert.equal(await create.locator("#rejoinpass").isHidden(), true, "a remembered computer needs no passcode");
   });
+
+  test("Copy link copies the join link", async () => {
+    const page = await newPage(`/host#${DEV_LINK_SECRET}`, "domcontentloaded");
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: server.url });
+    await page.click("#welcome-create");
+    await page.click("#createbtn");
+    await page.locator(".p-code").waitFor({ timeout: WAIT });
+    const shown = (await page.locator(".p-code").textContent())!.trim();
+    assert.match(shown, /^[A-Z]{4}$/);
+    await page.click("[data-copy-link]");
+    await page.locator("[data-copy-link]", { hasText: "Copied" }).waitFor({ timeout: WAIT });
+    const link = await page.evaluate(() => navigator.clipboard.readText());
+    assert.equal(link, `${server.url}/?code=${shown}`);
+    assert.ok(!link.includes(DEV_LINK_SECRET));
+    await page.locator("[data-copy-link]", { hasText: "Copy link" }).waitFor({ timeout: WAIT });
+    const student = await newPage(link.slice(server.url.length));
+    assert.equal(await student.locator("#code").inputValue(), shown);
+  });
+
+  test("Copy link shows the link in a box when the clipboard refuses", async () => {
+    const page = await newPage(`/host#${DEV_LINK_SECRET}`, "domcontentloaded");
+    await page.evaluate('Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.reject(new Error("no")) }, configurable: true })');
+    await page.click("#welcome-create");
+    await page.click("#createbtn");
+    await page.locator(".p-code").waitFor({ timeout: WAIT });
+    const shown = (await page.locator(".p-code").textContent())!.trim();
+    await page.click("[data-copy-link]");
+    const box = page.locator("[data-link-fallback]");
+    await box.waitFor({ timeout: WAIT });
+    assert.equal(await box.inputValue(), `${server.url}/?code=${shown}`);
+  });
 });

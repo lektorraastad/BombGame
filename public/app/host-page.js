@@ -8,6 +8,7 @@ import { reasonText } from "./render-player.js";
 import { CREDITS } from "./credits.js";
 import { mountPanel } from "./panel-page.js";
 import { themeOf } from "./theme.js";
+import { joinLink } from "./join-form.js";
 import { BOMB_CSS } from "./bomb.js";
 import { createMotion } from "./motion.js";
 import { finaleCues } from "./finale.js";
@@ -377,7 +378,7 @@ function focusedButton() {
     const v = act.getAttribute(attr);
     if (v !== null) return `[${attr}="${CSS.escape(v)}"]`;
   }
-  for (const attr of ["data-start", "data-more", "data-sound"]) if (act.hasAttribute(attr)) return `[${attr}]`;
+  for (const attr of ["data-start", "data-more", "data-sound", "data-copy-link"]) if (act.hasAttribute(attr)) return `[${attr}]`;
   return null;
 }
 
@@ -395,6 +396,7 @@ function draw(again = true) {
     examples: motion.examplesShown(shown) ? shown.examples : null,
     examplesPrompt: motion.examplesShown(shown) ? shown.examplesPrompt ?? null : null,
     lobbyHover, soundText: SOUND_TEXT[soundLevel],
+    linkCopied, linkFallback,
   };
   /** @param {number | undefined} maxWords */
   const paint = (maxWords) => void ($("projector").innerHTML = renderProjector(shown, { ...ui, maxWords }));
@@ -450,7 +452,41 @@ $("projector").addEventListener("click", (ev) => {
   if (preset) return void send({ t: "cmd", cmd: "settings", settings: { preset } });
   if (el.hasAttribute("data-more")) return openOverlay();
   if (el.hasAttribute("data-sound")) return cycleSound();
+  if (el.hasAttribute("data-copy-link")) return copyLink();
 });
+
+/** How long Copy link says "Copied". */
+const COPIED_MS = 2000;
+
+/** Copy link: "Copied" for a moment, or the link in a box when the clipboard refuses (as Copy words). */
+let linkCopied = false;
+/** @type {string | null} */ let linkFallback = null;
+/** @type {any} */ let linkTimer = null;
+
+function copyLink() {
+  if (!view) return;
+  const link = joinLink(location.origin, String(view.code ?? ""));
+  const refused = () => {
+    linkFallback = link;
+    draw();
+    const box = /** @type {HTMLInputElement | null} */ ($("projector").querySelector("[data-link-fallback]"));
+    box?.focus();
+    box?.select();
+  };
+  const clip = navigator.clipboard;
+  if (!clip || typeof clip.writeText !== "function") return refused();
+  clip.writeText(link).then(() => {
+    linkCopied = true;
+    linkFallback = null;
+    if (linkTimer !== null) clearTimeout(linkTimer);
+    linkTimer = setTimeout(() => {
+      linkTimer = null;
+      linkCopied = false;
+      draw();
+    }, COPIED_MS);
+    draw();
+  }, refused);
+}
 
 /** Redraws when the mouse or the focus moves on or off the bomb. */
 function updateLobbyHover() {

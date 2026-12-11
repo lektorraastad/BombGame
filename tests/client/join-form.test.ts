@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanCode, codeSlots, joinExample } from "../../public/app/join-form.js";
+import { cleanCode, codeSlots, joinExample, joinLink } from "../../public/app/join-form.js";
 import { tiles } from "../../public/app/tiles.js";
 
 /** How many times needle occurs in s. */
@@ -29,4 +29,9 @@ test("codeSlots never shows more than four slots and escapes", () => {
 test("the example is the game's own bomb and tiles", () => {
   const h = joinExample();
   assert.ok(h.includes("CONTAINS") && h.includes(tiles("OR")) && h.includes('class="tile matched"'));
+});
+
+test("joinLink is the site and the room code", () => {
+  assert.equal(joinLink("https://wordfire.netlify.app", "ABCD"), "https://wordfire.netlify.app/?code=ABCD");
+  assert.equal(joinLink("http://localhost:8080", "A B"), "http://localhost:8080/?code=A%20B");
 });

@@ -371,3 +371,17 @@ test("the control panel's Sudden death button: ready, armed, waiting, gone", () 
   assert.match(paused, /<button type="button" class="sudden waiting" disabled>Sudden death on Resume<\/button>/);
   assert.ok(!renderControl({ ...view({}, "playing"), suddenDeathButton: null }, ui()).includes("Sudden death"));
 });
+
+test("the control panel has Copy link beside the room code in every phase, and a fallback box", () => {
+  const copy = (html: string) => html.match(/<button[^>]*data-copy-link[^>]*>([^<]*)</);
+  for (const overlay of [false, true]) {
+    for (const phase of ["lobby", "playing", "paused", "results"]) {
+      assert.equal(copy(renderControl(view({}, phase), ui({ overlay })))![1], "Copy link", phase);
+    }
+  }
+  assert.equal(copy(renderControl(view(), ui({ linkCopied: true })))![1], "Copied");
+  assert.ok(!renderControl(view(), ui()).includes("data-link-fallback"));
+  const html = renderControl(view(), ui({ linkFallback: true, origin: "https://x.example" }));
+  const box = html.match(/<input[^>]*data-link-fallback[^>]*>/);
+  assert.ok(box && box[0].includes("readonly") && box[0].includes('value="https://x.example/?code=ABCD"'), box?.[0]);
+});

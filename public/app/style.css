@@ -1935,3 +1935,18 @@ p.sd-line { margin: 4px 0 0; font-weight: 600; color: var(--names); }
 .hostpage #signin-first { margin-bottom: 4px; }
 .hostpage .remember.practice { margin: 0 0 clamp(10px, 2.4vh, 16px); font-size: clamp(15px, 2.6vh, 18px); }
 #card-create .host-links { justify-content: space-between; }
+
+/* Copy link: beside the room code on the waiting screen and beside "Room ABCD" in the control panel. */
+.p-code-row { flex: none; display: flex; align-items: center; justify-content: center; gap: 2vh; }
+.p-code-row .p-code { margin: 1.2vh 0 0.6vh; }
+.p-link { display: flex; flex-direction: column; align-items: flex-start; gap: 0.6vh; }
+.p-link button { font-size: 2.2vh; }
+.p-link-box {
+  box-sizing: border-box; width: 36vh; font: inherit; font-size: 2vh; padding: 0.4vh 0.8vh;
+  background: var(--tile); color: var(--tile-ink); border: 2px solid var(--tile-edge); border-radius: 8px;
+}
+.ctl-room button { margin-left: 8px; font-size: 14px; padding: 3px 10px; }
+.ctl-linkbox {
+  display: block; margin: 10px 0 0; width: 100%; box-sizing: border-box; font: inherit; font-size: 15px;
+  background: var(--tile); color: var(--tile-ink); border: 2px solid var(--tile-edge); border-radius: 8px; padding: 6px 8px;
+}
