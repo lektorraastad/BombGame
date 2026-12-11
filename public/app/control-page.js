@@ -18,7 +18,7 @@ const store = safeStore(() => localStorage);
 // The shared host link (/control#secret): first thing, so the secret leaves the address bar at once.
 // Same small module as /host; the secret is never kept, only the key the server gives back.
 const linking = claimLink({
-  hash: location.hash,
+  hash: /** @type {any} */ (window).__wordfireHash ?? location.hash, // control.html moved it out of the address bar
   replaceUrl: (url) => history.replaceState(null, "", url),
   path: location.pathname + location.search,
   store,

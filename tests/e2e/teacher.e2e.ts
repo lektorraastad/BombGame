@@ -63,6 +63,7 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
 
   test("the host link leaves the address bar and remembers the computer", async () => {
     const page = await newPage(`/host#${DEV_LINK_SECRET}`, "domcontentloaded");
+    assert.ok(!page.url().includes("#"), "the secret is gone as soon as the document is parsed");
     assert.ok(page.url().endsWith("/host"), page.url());
     const key = await waitForKey(page, "t1.");
     assert.ok(!(await page.content()).includes(DEV_LINK_SECRET), "the secret is never on the page");
@@ -195,6 +196,32 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     // Straight away, in the first view: no second view is needed.
     await page.locator('[data-mode="everyone"][aria-pressed="true"]').waitFor({ timeout: WAIT });
     await page.locator('[data-preset="gentle"][aria-pressed="true"]').waitFor({ timeout: WAIT });
+  });
+
+  test("How a lesson works on an unremembered computer shows the steps without the You're in claims, and the demo says what is missing", async () => {
+    const page = await newPage("/host");
+    await page.click("#havepass");
+    await page.click("#create-steps");
+    await page.locator("#card-welcome").waitFor({ state: "visible" });
+    assert.equal(await page.locator("#welcome-heading").textContent(), "How a lesson works");
+    assert.ok(!(await page.locator("#card-welcome").innerText()).includes("You're in"));
+    assert.ok(!(await page.locator("#card-welcome").innerText()).includes("can now host"));
+    await page.click("#welcome-demo");
+    await page.locator("#createerror", { hasText: "Type the host passcode" }).waitFor({ state: "visible", timeout: WAIT });
+    assert.equal(await page.locator("#card-welcome").isHidden(), true);
+  });
+
+  test("How a lesson works, then Try the demo, then Leave the demo returns to the Create card", async () => {
+    const page = await newPage(`/host#${DEV_LINK_SECRET}`, "domcontentloaded");
+    await page.locator("#welcome-heading", { hasText: "You're in" }).waitFor({ timeout: WAIT });
+    await page.click("#welcome-create");
+    await page.click("#create-steps");
+    assert.equal(await page.locator("#welcome-heading").textContent(), "How a lesson works");
+    await page.click("#welcome-demo");
+    await page.locator(".p-code").waitFor({ timeout: WAIT });
+    await page.click("[data-demo-leave]");
+    await page.locator("#createbtn").waitFor({ state: "visible", timeout: WAIT });
+    assert.equal(await page.locator("#card-welcome").isHidden(), true);
   });
 
   test("a computer that isn't remembered sees \"Open your host link\"; the passcode box is behind a link", async () => {

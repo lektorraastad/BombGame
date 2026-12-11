@@ -54,10 +54,11 @@ const deps = () => ({
 /** True once this visit's link made this computer remembered (it held no key before): the welcome shows. */
 let justLinked = false;
 /** The link is being checked: the host link card says so until the answer is in. */
-const linkPending = linkSecretFrom(location.hash) !== null;
+const pageHash = /** @type {any} */ (window).__wordfireHash ?? location.hash; // host.html moved it out of the address bar
+const linkPending = linkSecretFrom(pageHash) !== null;
 const hadKey = readHostKey(store) !== null;
 const linking = claimLink({
-  hash: location.hash,
+  hash: pageHash,
   replaceUrl: (url) => history.replaceState(null, "", url),
   path: location.pathname,
   store,
@@ -133,6 +134,10 @@ function render() {
   const card = chooseCard({ hasKey: remembered, justLinked, passcodeOpen, rejoinOpen, stepsOpen });
   for (const name of CARDS) $(CARD_IDS[name]).hidden = name !== card;
   $("join-line").textContent = card === "welcome" ? WELCOME_LINE : LEFT_LINE;
+  // "You're in" is only true right after the host link; reached from "How a lesson works" it is just the steps.
+  $("welcome-title").textContent = justLinked ? "You're in" : "How a lesson works";
+  $("welcome-tick").style.display = justLinked ? "" : "none";
+  $("welcome-note").hidden = !justLinked;
   $("signin-first").hidden = remembered;
   $("signin-back").hidden = !remembered;
   $("rejoinpass-row").hidden = remembered;
@@ -295,6 +300,8 @@ async function startDemo() {
   startForm = "create";
   const cred = credentials(passBox.value, rememberBox.checked);
   justLinked = false;
+  stepsOpen = false; // a card with a message line shows: the Create card, or the passcode box
+  /** @type {HTMLDetailsElement} */ ($("steps")).open = false;
   render();
   if (!cred) return void setStartError("Type the host passcode");
   demoBusy = true;
@@ -1034,8 +1041,8 @@ linking.then((result) => {
   if (result === "linked") {
     justLinked = !hadKey;
     render();
-  } else {
-    setStartError(linkMessage(result)); // "off" and "none" say nothing
+  } else if (linkMessage(result) !== "") {
+    setStartError(linkMessage(result)); // "off" and "none" say nothing, and never clear another message
   }
 });
 {

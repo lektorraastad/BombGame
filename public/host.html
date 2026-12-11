@@ -4,6 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Wordfire: host</title>
+  <script>
+    // The host link's secret leaves the address bar before the page's modules load; they read it from here.
+    if (location.hash) { window.__wordfireHash = location.hash; history.replaceState(null, "", location.pathname + location.search); }
+  </script>
   <link rel="stylesheet" href="/app/themes.css">
   <link rel="stylesheet" href="/app/style.css">
 </head>
@@ -17,8 +21,8 @@
     <div class="join-card host-card">
       <section id="card-welcome" aria-labelledby="welcome-heading" hidden>
         <p class="host-tag">For teachers</p>
-        <h2 id="welcome-heading" class="host-welcome host-in"><svg class="host-tick" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="currentColor"/><path d="M6.5 12.5l3.7 3.7 7.3-7.6" fill="none" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>You're in</h2>
-        <p class="host-note">This computer can now host Wordfire. Next time there is nothing to type.</p>
+        <h2 id="welcome-heading" class="host-welcome host-in"><svg id="welcome-tick" class="host-tick" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="currentColor"/><path d="M6.5 12.5l3.7 3.7 7.3-7.6" fill="none" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="welcome-title">You're in</span></h2>
+        <p id="welcome-note" class="host-note">This computer can now host Wordfire. Next time there is nothing to type.</p>
         <button id="welcome-create" class="spark-button" type="button">Create a room</button>
         <p class="host-under">When your class can see the screen.</p>
         <details id="steps" class="host-choice">
