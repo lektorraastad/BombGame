@@ -166,6 +166,7 @@ async function newPage(path: string, viewport: { width: number; height: number }
 /** Opens /host and creates a room: the projector page, the room code and a control connection. */
 async function createRoom(): Promise<{ host: any; code: string; ctl: Control }> {
   const host = await newPage("/host", PROJECTOR);
+  await host.click("#havepass");
   await host.fill("#passcode", PASSCODE);
   await host.click("#createbtn");
   const code = (await host.locator(".p-code").textContent({ timeout: WAIT })).replace(/\s/g, "");
@@ -356,6 +357,7 @@ async function hostSignIn(): Promise<void> {
   const laptop = await newPage("/host", LAPTOP);
   await laptop.check("#practice");
   await shoot(laptop, "workshop-40-host-signin-practice");
+  await first.click("#havepass");
   await first.fill("#passcode", PASSCODE);
   await first.check("#remember");
   await first.click("#createbtn");

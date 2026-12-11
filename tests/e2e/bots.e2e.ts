@@ -31,6 +31,7 @@ async function newPage(path: string): Promise<any> {
 
 async function hostRoom(): Promise<{ host: any; code: string }> {
   const host = await newPage("/host");
+  await host.click("#havepass");
   await host.fill("#passcode", "test");
   await host.click("#createbtn");
   const code = (await host.locator(".p-code").textContent({ timeout: WAIT })).trim();

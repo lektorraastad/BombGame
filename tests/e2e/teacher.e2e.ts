@@ -77,6 +77,7 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
 
   test("a passcode-remembered computer keeps its key when it opens the link", async () => {
     const host = await newPage("/host");
+    await host.click("#havepass");
     await host.fill("#passcode", PASSCODE);
     await host.check("#remember");
     await host.click("#createbtn");
@@ -84,7 +85,7 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     const before = await waitForKey(host, "v1.");
     const tab = await newTab(host, `/host#${DEV_LINK_SECRET}`, "domcontentloaded");
     await tab.locator("#signin-back").waitFor({ timeout: WAIT });
-    await tab.waitForTimeout(1000); // the answer has had time to come
+    await tab.waitForSelector('body[data-link="linked"]', { timeout: WAIT }); // the server has answered
     assert.equal(await storedKey(tab), before, "the passcode key is kept");
     const stats = await newTab(host, "/stats/");
     await stats.locator("#signin-back").waitFor({ timeout: WAIT });
@@ -94,8 +95,85 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
 
   test("a wrong link says so", async () => {
     const page = await newPage("/host#wrong-wrong-wrong-wrong", "domcontentloaded");
-    await page.locator("#createerror", { hasText: "This host link has stopped working. Ask for the new one." }).waitFor({ timeout: WAIT });
+    await page.locator("#linkerror", { hasText: "This host link has stopped working. Ask for the new one." }).waitFor({ timeout: WAIT });
+    assert.equal(await page.locator("#card-link").isVisible(), true);
     assert.ok(page.url().endsWith("/host"), page.url());
     assert.equal(await storedKey(page), null);
+  });
+
+  test("first visit with the link shows the welcome, steps closed", async () => {
+    const page = await newPage(`/host#${DEV_LINK_SECRET}`, "domcontentloaded");
+    await page.locator("#welcome-heading", { hasText: "You're in" }).waitFor({ timeout: WAIT });
+    assert.ok((await page.locator("#join-line").textContent()).startsWith("A word game for English lessons."));
+    await page.locator("summary", { hasText: "Four steps, one minute to read." }).waitFor({ state: "visible" });
+    assert.equal(await page.locator("#steps").evaluate((d: HTMLDetailsElement) => d.open), false);
+    assert.equal(await page.locator("#steps .host-steps").isVisible(), false);
+    await page.locator("summary >> text=Show steps").click();
+    assert.equal(await page.locator("#steps .host-steps li").count(), 4);
+    await page.locator("summary >> text=Hide steps").waitFor({ state: "visible" });
+    assert.equal(await page.locator("#welcome-demo-row").isHidden(), true, "the demo comes later");
+    assert.equal(await page.locator("#more-link").getAttribute("href"), "/teachers");
+    await page.click("#welcome-create");
+    await page.locator("#signin-back", { hasText: "Welcome back" }).waitFor({ state: "visible", timeout: WAIT });
+    assert.equal(await page.locator("#card-welcome").isHidden(), true);
+    assert.equal(await page.locator(".join-line").textContent(), "Open this page on the screen the class can see.");
+  });
+
+  test("the Create screen remembers mode, setup and theme but never Practice", async () => {
+    const page = await newPage(`/host#${DEV_LINK_SECRET}`, "domcontentloaded");
+    await page.click("#welcome-create");
+    await page.click('[data-create-mode="random"]');
+    await page.click('[data-create-preset="fast"]');
+    assert.equal(await page.locator("#setup-line").textContent(), "Mixed letters · 2 lives · 6–20 s");
+    assert.equal(await page.locator("#mode-line").textContent(), "Like Classic, but nobody knows who is next.");
+    await page.check("#practice");
+    await page.click("#createbtn");
+    await page.locator(".p-code").waitFor({ timeout: WAIT });
+    await page.locator('[data-mode="random"][aria-pressed="true"]').waitFor({ timeout: WAIT });
+    await page.locator('[data-preset="fast"][aria-pressed="true"]').waitFor({ timeout: WAIT });
+    // End the room: the tab's room is forgotten, so the next /host visit starts at the Create screen.
+    const again = await newTab(page, "/host");
+    await again.locator('[data-create-mode="random"][aria-pressed="true"]').waitFor({ timeout: WAIT });
+    await again.locator('[data-create-preset="fast"][aria-pressed="true"]').waitFor({ timeout: WAIT });
+    assert.equal(await again.locator("#practice").isChecked(), false);
+    assert.equal(await again.evaluate(() => localStorage.getItem("wordfire.practice")), null);
+  });
+
+  test("a new room is made with the chosen choices", async () => {
+    const page = await newPage(`/host#${DEV_LINK_SECRET}`, "domcontentloaded");
+    await page.click("#welcome-create");
+    await page.click('[data-create-mode="everyone"]');
+    await page.click('[data-create-preset="gentle"]');
+    assert.equal(await page.locator("#setup-line").textContent(), "Mostly easy letters · 3 lives · 25 s rounds");
+    await page.click("#createbtn");
+    // Straight away, in the first view: no second view is needed.
+    await page.locator('[data-mode="everyone"][aria-pressed="true"]').waitFor({ timeout: WAIT });
+    await page.locator('[data-preset="gentle"][aria-pressed="true"]').waitFor({ timeout: WAIT });
+  });
+
+  test("a computer that isn't remembered sees \"Open your host link\"; the passcode box is behind a link", async () => {
+    const page = await newPage("/host");
+    await page.locator("#link-heading", { hasText: "Open your host link on this computer" }).waitFor({ state: "visible" });
+    assert.equal(await page.locator("#card-link .host-note").textContent(), "Teachers get a host link from Roy. Open it once on this computer.");
+    assert.equal(await page.locator("#passcode").isVisible(), false);
+    assert.equal(await page.locator("#join-link").getAttribute("href"), "/");
+    await page.click("#havepass");
+    await page.locator("#passcode").waitFor({ state: "visible" });
+    await page.fill("#passcode", PASSCODE);
+    await page.click("#createbtn");
+    await page.locator(".p-code").waitFor({ timeout: WAIT });
+  });
+
+  test("Reconnect to a running room is reachable from the Create card and from the host link card", async () => {
+    const link = await newPage("/host");
+    await link.click("#reconnect-link-3");
+    await link.locator("#rejoincode").waitFor({ state: "visible" });
+    await link.click("#rejoin-back");
+    await link.locator("#card-link").waitFor({ state: "visible" });
+    const create = await newPage(`/host#${DEV_LINK_SECRET}`, "domcontentloaded");
+    await create.click("#welcome-create");
+    await create.click("#reconnect-link");
+    await create.locator("#rejoincode").waitFor({ state: "visible" });
+    assert.equal(await create.locator("#rejoinpass").isHidden(), true, "a remembered computer needs no passcode");
   });
 });

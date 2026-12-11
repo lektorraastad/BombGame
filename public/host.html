@@ -12,42 +12,105 @@
     <div class="join-show">
       <h1 id="joinlogo" class="joinlogo"></h1>
       <div id="joinbomb" class="joinbomb"></div>
-      <p class="join-line">Open this page on the screen the class can see.</p>
+      <p id="join-line" class="join-line">Open this page on the screen the class can see.</p>
     </div>
     <div class="join-card host-card">
-      <p class="host-tag">For teachers</p>
-      <form id="createform" autocomplete="off" novalidate>
-        <div id="signin-first">
-          <div class="join-label"><label for="passcode">Host passcode</label></div>
-          <input id="passcode" name="passcode" type="password" autocomplete="current-password">
-          <label class="remember"><input id="remember" type="checkbox"> Remember me on this computer</label>
+      <section id="card-welcome" aria-labelledby="welcome-heading" hidden>
+        <p class="host-tag">For teachers</p>
+        <h2 id="welcome-heading" class="host-welcome host-in"><svg class="host-tick" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="currentColor"/><path d="M6.5 12.5l3.7 3.7 7.3-7.6" fill="none" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>You're in</h2>
+        <p class="host-note">This computer can now host Wordfire. Next time there is nothing to type.</p>
+        <button id="welcome-create" class="spark-button" type="button">Create a room</button>
+        <p class="host-under">When your class can see the screen.</p>
+        <details id="steps" class="host-choice">
+          <summary><span class="choice-name">How a lesson works</span><span class="choice-toggle"><span class="when-closed">Show steps</span><span class="when-open">Hide steps</span></span><span class="choice-line">Four steps, one minute to read.</span></summary>
+          <ol class="host-steps">
+            <li>Create a room on the screen the class can see.</li>
+            <li>Students go to <b>wordfire.netlify.app</b> and type the code.</li>
+            <li>Click the bomb to start.</li>
+            <li>Short on time? Click <b>Sudden death</b>.</li>
+          </ol>
+        </details>
+        <div id="welcome-demo-row" class="host-choice" hidden>
+          <button id="welcome-demo" class="choice-link" type="button">Try the demo</button>
+          <p class="choice-line">Play a round with computer players.</p>
         </div>
-        <div id="signin-back" hidden>
-          <h2 class="host-welcome">Welcome back</h2>
-          <p class="host-note">This computer is remembered, so you don't need the passcode.</p>
+        <div class="host-foot">
+          <p>Open your host link once on every computer you teach from.</p>
+          <p><a id="more-link" href="/teachers">More for teachers: settings and what is stored</a></p>
+          <p><a id="welcome-forget" class="quiet" href="#">Forget this computer</a></p>
         </div>
-        <label class="remember practice"><input id="practice" type="checkbox"> Practice room (not counted)</label>
-        <p class="counts-note">Wordfire keeps anonymous counts of answers and refused words to improve the letters. Never who typed what.</p>
-        <button id="createbtn" class="spark-button" type="submit">Create a room</button>
-        <p id="createerror" class="error" role="alert"></p>
-      </form>
-      <form id="rejoinform" autocomplete="off" novalidate hidden>
-        <h2 class="host-welcome">Reconnect to a running room</h2>
-        <div class="join-label"><label for="rejoincode">Room code</label><span class="join-hint">It's on the big screen</span></div>
-        <div class="codebox"><div id="rejoin-slots" class="code-slots" aria-hidden="true"></div><input id="rejoincode" name="rejoincode" type="text" maxlength="4" autocapitalize="characters" autocorrect="off" spellcheck="false"></div>
-        <div id="rejoinpass-row">
-          <div class="join-label"><label for="rejoinpass">Host passcode</label></div>
-          <input id="rejoinpass" name="rejoinpass" type="password" autocomplete="current-password">
-          <label class="remember"><input id="rejoinremember" type="checkbox"> Remember me on this computer</label>
-        </div>
-        <button id="rejoinbtn" class="spark-button" type="submit">Reconnect</button>
-        <p id="rejoinerror" class="error" role="alert"></p>
-      </form>
-      <p class="host-links">
-        <a id="reconnect-link" href="#">Reconnect to a running room</a>
-        <a id="join-link" class="quiet" href="/">Join as a player</a>
-        <a id="forget-link" class="quiet" href="#" hidden>Forget this computer</a>
-      </p>
+      </section>
+
+      <section id="card-create" hidden>
+        <p class="host-tag">For teachers</p>
+        <form id="createform" autocomplete="off" novalidate>
+          <div id="signin-first">
+            <div class="join-label"><label for="passcode">Host passcode</label></div>
+            <input id="passcode" name="passcode" type="password" autocomplete="current-password">
+            <label class="remember"><input id="remember" type="checkbox"> Remember me on this computer</label>
+          </div>
+          <div id="signin-back" hidden>
+            <h2 class="host-welcome">Welcome back</h2>
+          </div>
+          <div class="seg-field" role="group" aria-labelledby="mode-label">
+            <span id="mode-label" class="seg-label">Mode</span>
+            <div class="seg">
+              <button type="button" data-create-mode="classic" aria-pressed="true">Classic</button>
+              <button type="button" data-create-mode="random" aria-pressed="false">Random</button>
+              <button type="button" data-create-mode="everyone" aria-pressed="false">Everyone at once</button>
+            </div>
+            <p id="mode-line" class="seg-line"></p>
+          </div>
+          <div class="seg-field" role="group" aria-labelledby="setup-label">
+            <span id="setup-label" class="seg-label">Setup</span>
+            <div class="seg">
+              <button type="button" data-create-preset="gentle" aria-pressed="false">Gentle</button>
+              <button type="button" data-create-preset="normal" aria-pressed="true">Normal</button>
+              <button type="button" data-create-preset="fast" aria-pressed="false">Fast</button>
+            </div>
+            <p id="setup-line" class="seg-line"></p>
+            <p class="seg-line">Lives, timer and more are under More settings on the next screen.</p>
+          </div>
+          <label class="remember practice"><input id="practice" type="checkbox"> Practice room (not counted)</label>
+          <button id="createbtn" class="spark-button" type="submit">Create a room</button>
+          <p id="createerror" class="error" role="alert"></p>
+        </form>
+        <p class="host-links">
+          <a id="create-demo" href="#" hidden>Try the demo</a>
+          <a id="create-steps" href="#">How a lesson works</a>
+          <a id="reconnect-link" href="#">Reconnect to a running room</a>
+          <a id="forget-link" class="quiet" href="#">Forget this computer</a>
+        </p>
+      </section>
+
+      <section id="card-link" aria-labelledby="link-heading" hidden>
+        <p class="host-tag">For teachers</p>
+        <h2 id="link-heading" class="host-welcome">Open your host link on this computer</h2>
+        <p class="host-note">Teachers get a host link from Roy. Open it once on this computer.</p>
+        <p id="linkerror" class="error" role="alert"></p>
+        <p class="host-links">
+          <a id="havepass" href="#">I have the host passcode</a>
+          <a id="reconnect-link-3" href="#">Reconnect to a running room</a>
+          <a id="join-link" class="quiet" href="/">Join as a player</a>
+        </p>
+      </section>
+
+      <section id="card-rejoin" hidden>
+        <p class="host-tag">For teachers</p>
+        <form id="rejoinform" autocomplete="off" novalidate>
+          <h2 class="host-welcome">Reconnect to a running room</h2>
+          <div class="join-label"><label for="rejoincode">Room code</label><span class="join-hint">It's on the big screen</span></div>
+          <div class="codebox"><div id="rejoin-slots" class="code-slots" aria-hidden="true"></div><input id="rejoincode" name="rejoincode" type="text" maxlength="4" autocapitalize="characters" autocorrect="off" spellcheck="false"></div>
+          <div id="rejoinpass-row">
+            <div class="join-label"><label for="rejoinpass">Host passcode</label></div>
+            <input id="rejoinpass" name="rejoinpass" type="password" autocomplete="current-password">
+            <label class="remember"><input id="rejoinremember" type="checkbox"> Remember me on this computer</label>
+          </div>
+          <button id="rejoinbtn" class="spark-button" type="submit">Reconnect</button>
+          <p id="rejoinerror" class="error" role="alert"></p>
+        </form>
+        <p class="host-links"><a id="rejoin-back" href="#">Back</a></p>
+      </section>
     </div>
   </div>
   <div id="projector" class="projector" hidden></div>

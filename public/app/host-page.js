@@ -14,7 +14,8 @@ import { finaleCues } from "./finale.js";
 import { renderLogo } from "./logo.js";
 import { cleanCode, codeSlots, joinExample } from "./join-form.js";
 import { safeStore, readHostKey, saveHostKey, forgetHostKey, readChoices, rememberChoices, createChoices, forgetPractice } from "./host-memory.js";
-import { claimLink } from "./host-link.js";
+import { claimLink, linkSecretFrom } from "./host-link.js";
+import { chooseCard, modeLine, createSetupLine } from "./host-cards.js";
 import { renderHostBar, barShown, barFocusAfter, END_CONFIRM_MS } from "./host-bar.js";
 
 const HOST_TOKEN = "bomb.hostToken";
@@ -44,8 +45,11 @@ const deps = () => ({
 
 // The shared host link (/host#secret): first thing, so the secret leaves the address bar at once.
 // The key it gives is kept like a remembered computer's; the secret itself is never kept.
-/** True once this visit signed the computer in with the host link (the welcome card will use it). */
+/** True once this visit's link made this computer remembered (it held no key before): the welcome shows. */
 let justLinked = false;
+/** The link is being checked: the host link card says so until the answer is in. */
+const linkPending = linkSecretFrom(location.hash) !== null;
+const hadKey = readHostKey(store) !== null;
 const linking = claimLink({
   hash: location.hash,
   replaceUrl: (url) => history.replaceState(null, "", url),
@@ -91,7 +95,7 @@ $("joinbomb").innerHTML = joinExample();
 
 const passBox = /** @type {HTMLInputElement} */ ($("passcode"));
 const rememberBox = /** @type {HTMLInputElement} */ ($("remember"));
-/** Practice room (not counted): this computer remembers the tick. */
+/** Practice room (not counted): never remembered. */
 const practiceBox = /** @type {HTMLInputElement} */ ($("practice"));
 // The Practice room tick is never remembered: it starts unticked, and the old stored value goes.
 practiceBox.checked = false;
@@ -104,21 +108,44 @@ const rejoinRemember = /** @type {HTMLInputElement} */ ($("rejoinremember"));
 /** Which start-page form sent the last hello, so its error shows under it. @type {"create" | "rejoin"} */
 let startForm = "create";
 
-/** Shows the card's state for this computer: the passcode box, or "Welcome back" when it is remembered. */
-function showSignIn() {
+/** What the start page shows: which card, and its parts. */
+let passcodeOpen = false;
+let rejoinOpen = false;
+let stepsOpen = false;
+/** The Create card's Mode, Setup and theme: this computer's last ones, or Classic and Normal. */
+let choices = createChoices(readChoices(store));
+
+const CARDS = ["welcome", "create", "link-needed", "rejoin"];
+/** @type {Record<string, string>} */
+const CARD_IDS = { welcome: "card-welcome", create: "card-create", "link-needed": "card-link", rejoin: "card-rejoin" };
+const LEFT_LINE = "Open this page on the screen the class can see.";
+const WELCOME_LINE = "A word game for English lessons. Students play on their laptops, and you run it from the big screen.";
+
+/** Shows the one card for this computer's state, with the Create card's choices painted. */
+function render() {
   const remembered = readHostKey(store) !== null;
+  const card = chooseCard({ hasKey: remembered, justLinked, passcodeOpen, rejoinOpen, stepsOpen });
+  for (const name of CARDS) $(CARD_IDS[name]).hidden = name !== card;
+  $("join-line").textContent = card === "welcome" ? WELCOME_LINE : LEFT_LINE;
   $("signin-first").hidden = remembered;
   $("signin-back").hidden = !remembered;
   $("rejoinpass-row").hidden = remembered;
-  $("join-link").hidden = remembered;
-  $("forget-link").hidden = !remembered;
+  for (const b of document.querySelectorAll("[data-create-mode]")) b.setAttribute("aria-pressed", String(/** @type {HTMLElement} */ (b).dataset.createMode === choices.mode));
+  for (const b of document.querySelectorAll("[data-create-preset]")) b.setAttribute("aria-pressed", String(/** @type {HTMLElement} */ (b).dataset.createPreset === choices.preset));
+  $("mode-line").textContent = modeLine(choices.mode);
+  $("setup-line").textContent = createSetupLine(choices.mode, choices.preset);
 }
 
-/** Opens or closes the reconnect form in the card, in place of Create a room. @param {boolean} open */
+/** Shows the text under the start card's button, or under the host link card when that is the card. @param {string} text */
+function setStartError(text) {
+  $("createerror").textContent = text;
+  $("linkerror").textContent = text;
+}
+
+/** Opens or closes the reconnect card, in place of the others. @param {boolean} open */
 function showRejoin(open) {
-  $("createform").hidden = open;
-  $("rejoinform").hidden = !open;
-  $("reconnect-link").textContent = open ? "Back to Create a room" : "Reconnect to a running room";
+  rejoinOpen = open;
+  render();
   if (open) rejoinCode.focus();
   paintCode();
 }
@@ -140,8 +167,8 @@ function showStart(text) {
   $("start").hidden = false;
   $("projector").hidden = true;
   $("netstatus").hidden = true;
-  showSignIn();
-  $("createerror").textContent = startForm === "create" ? text : "";
+  render();
+  setStartError(startForm === "create" ? text : "");
   $("rejoinerror").textContent = startForm === "rejoin" ? text : "";
   /** @type {HTMLButtonElement} */ ($("createbtn")).disabled = false;
   /** @type {HTMLButtonElement} */ ($("rejoinbtn")).disabled = false;
@@ -179,12 +206,12 @@ $("createform").addEventListener("submit", (ev) => {
   ev.preventDefault();
   startForm = "create";
   const cred = credentials(passBox.value, rememberBox.checked);
-  if (!cred) return void ($("createerror").textContent = "Type the host passcode");
-  $("createerror").textContent = "Connecting…";
+  if (!cred) return void setStartError("Type the host passcode");
+  setStartError("Connecting…");
   /** @type {HTMLButtonElement} */ ($("createbtn")).disabled = true;
   // A practice room's games are never counted (set once, when the room is made).
   const practice = practiceBox.checked ? { practice: true } : {};
-  connect({ t: "create", token: tabToken("bomb.token"), ...cred, ...practice, settings: createChoices(readChoices(store)) });
+  connect({ t: "create", token: tabToken("bomb.token"), ...cred, ...practice, settings: { ...choices } });
 });
 
 // A projector tab that was closed or crashed: reattach to the running room with its code and the
@@ -207,16 +234,56 @@ $("rejoinform").addEventListener("submit", (ev) => {
   connect({ t: "host", code: roomCode, token: tabToken("bomb.token"), ...cred });
 });
 
-$("reconnect-link").addEventListener("click", (ev) => {
-  ev.preventDefault();
-  showRejoin($("rejoinform").hidden);
+/** Link clicks on the cards: they change what shows, never reload the page. @param {string} id @param {() => void} fn */
+function onLink(id, fn) {
+  $(id).addEventListener("click", (ev) => {
+    ev.preventDefault();
+    fn();
+  });
+}
+onLink("reconnect-link", () => showRejoin(true));
+onLink("reconnect-link-3", () => showRejoin(true));
+onLink("rejoin-back", () => showRejoin(false));
+onLink("havepass", () => {
+  passcodeOpen = true;
+  setStartError("");
+  render();
+  passBox.focus();
 });
-$("forget-link").addEventListener("click", (ev) => {
-  ev.preventDefault();
+onLink("create-steps", () => {
+  stepsOpen = true;
+  /** @type {HTMLDetailsElement} */ ($("steps")).open = true;
+  render();
+});
+/** Forget this computer: its key goes, and the host link card shows. */
+function forgetComputer() {
   forgetHostKey(store);
-  showSignIn();
-  $("createerror").textContent = "";
+  justLinked = false;
+  stepsOpen = false;
+  passcodeOpen = false;
+  render();
+  setStartError("");
   $("rejoinerror").textContent = "";
+}
+onLink("forget-link", forgetComputer);
+onLink("welcome-forget", forgetComputer);
+// "Create a room" on the welcome only swaps the card for the Create screen: it creates nothing yet.
+$("welcome-create").addEventListener("click", () => {
+  justLinked = false;
+  stepsOpen = false;
+  render();
+  /** @type {HTMLElement} */ ($("createbtn")).focus();
+});
+// Mode and Setup on the Create card.
+$("card-create").addEventListener("click", (ev) => {
+  const el = /** @type {HTMLElement} */ (ev.target).closest("button");
+  if (!el) return;
+  const mode = el.dataset.createMode;
+  const preset = el.dataset.createPreset;
+  if (mode === "classic" || mode === "random" || mode === "everyone") choices = { ...choices, mode };
+  else if (preset === "gentle" || preset === "normal" || preset === "fast") choices = { ...choices, preset };
+  else return;
+  render();
 });
 
 /** @param {any} msg */
@@ -252,7 +319,10 @@ function onMessage(msg) {
     if (msg.reason === "bad-host-key") {
       // A key from another passcode, or older than a year: this computer signs in again.
       forgetHostKey(store);
-      return showStart(reasonText(msg.reason));
+      rejoinOpen = false;
+      passcodeOpen = false;
+      showStart("");
+      return void ($("linkerror").textContent = "This computer's host link has stopped working. Ask for the new one.");
     }
     if (!hosting && startForm === "rejoin" && msg.reason === "no-room") return showStart("No running room has that code. Check the code, or create a new room.");
     showStart(hosting || msg.reason === "no-room" ? "That room has closed. Create a new one." : createErrorText(msg.reason));
@@ -653,15 +723,19 @@ function cycleSound() {
   draw();
 }
 
-// The card's state for this computer, and a refresh rejoins the room this tab is hosting.
-showSignIn();
+// The card for this computer, and a refresh rejoins the room this tab is hosting.
+if (sessionStorage.getItem(HOST_CODE) && !hadKey) passcodeOpen = true; // it was made with the passcode
+render();
 paintCode();
+if (linkPending) $("linkerror").textContent = "Opening your host link…";
 linking.then((result) => {
+  document.body.dataset.link = result; // for the tests: the answer is in
+  if (linkPending) $("linkerror").textContent = "";
   if (result === "linked") {
-    justLinked = true;
-    showSignIn();
-  } else if (result === "wrong") {
-    $("createerror").textContent = "This host link has stopped working. Ask for the new one.";
+    justLinked = !hadKey;
+    render();
+  } else if (result === "wrong" || result === "off") {
+    setStartError("This host link has stopped working. Ask for the new one.");
   }
 });
 {
@@ -669,7 +743,7 @@ linking.then((result) => {
   const storedToken = sessionStorage.getItem(HOST_TOKEN);
   if (storedCode && storedToken) {
     code = storedCode;
-    $("createerror").textContent = "Reconnecting to your room…";
+    setStartError("Reconnecting to your room…");
     connect({ t: "host", code: storedCode, token: tabToken("bomb.token"), hostToken: storedToken });
   }
 }
