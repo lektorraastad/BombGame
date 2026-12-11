@@ -31,6 +31,8 @@ export function mountPanel(root, opts) {
   let message = "";
   // Whether "More settings" is open. The panel redraws on every view, so the fold's state lives here.
   let moreOpen = false;
+  // Whether the "Settings (locked during a game)" fold is open, kept the same way.
+  let settingsOpen = false;
   // Copy words: "Copied" for a moment, or the words in a box when the clipboard refuses.
   let copied = false;
   /** @type {any} */ let copiedTimer = null;
@@ -53,8 +55,10 @@ export function mountPanel(root, opts) {
     // Roy opens and closes the fold with the browser's own <details>: read it before it is replaced.
     const fold = /** @type {HTMLDetailsElement | null} */ (root.querySelector("details.more"));
     if (fold) moreOpen = fold.open;
+    const lockedFold = /** @type {HTMLDetailsElement | null} */ (root.querySelector("details.locked-settings"));
+    if (lockedFold) settingsOpen = lockedFold.open;
     const keepBox = act && root.contains(act) && act.matches("[data-copy-fallback]");
-    root.innerHTML = renderControl(view, { overlay: opts.overlay, confirmKick, renaming, message, moreOpen, copied, copyFallback, linkCopied, linkFallback, origin: location.origin, endArmed, sdArmed });
+    root.innerHTML = renderControl(view, { overlay: opts.overlay, confirmKick, renaming, message, moreOpen, settingsOpen, copied, copyFallback, linkCopied, linkFallback, origin: location.origin, endArmed, sdArmed });
     if (keepBox) selectFallback();
     if (act && root.contains(act) && act.matches("[data-link-fallback]")) selectLinkBox();
     if (keepBtn) {
@@ -83,6 +87,7 @@ export function mountPanel(root, opts) {
     if (el.hasAttribute("data-copy-link")) return ["button[data-copy-link]"];
     if (d.action === "kick" && d.pid) return [`button[data-action="kick"][data-pid="${CSS.escape(d.pid)}"]`];
     if (el.matches("details.more > summary")) return ["details.more > summary"];
+    if (el.matches("details.locked-settings > summary")) return ["details.locked-settings > summary"];
     return null;
   }
 

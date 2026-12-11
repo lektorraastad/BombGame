@@ -1060,6 +1060,10 @@ body.bar-shown .p-examples { opacity: 0; }
 @container (min-width: 900px) {
   .ctl-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: start; }
 }
+.ctl-running { max-width: 640px; }
+.ctl details.locked-settings { margin: 18px 0 0; }
+.ctl details.locked-settings > summary { cursor: pointer; font-family: var(--font-display); font-weight: 800; font-size: 17px; padding: 6px 0; }
+.ctl details.locked-settings > summary:focus-visible { outline: 3px solid var(--names); outline-offset: 2px; }
 .ctl-status { margin: 18px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--panel); font-size: 18px; }
 .ctl-overlay .ctl-status { background: var(--stage); }
 .ctl-status strong { color: var(--names); font-family: var(--font-display); font-weight: 800; letter-spacing: 0.06em; }
