@@ -2772,7 +2772,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
 
     // A refused key: back to the passcode box.
     const stale = await newTab(host, "/stats/");
-    await stale.evaluate(() => localStorage.setItem("wordfire.hostKey", "not-a-real-key"));
+    await stale.evaluate(() => localStorage.setItem("wordfire.hostKey", "v1.not-a-real-key"));
     await stale.reload();
     await stale.click("#statsbtn");
     await stale.locator("#statserror", { hasText: "isn't remembered any more" }).waitFor({ timeout: WAIT });

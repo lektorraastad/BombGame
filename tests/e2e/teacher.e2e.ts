@@ -101,6 +101,52 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     assert.equal(await storedKey(page), null);
   });
 
+  test("the link on a phone opens the control panel with the room code only", async () => {
+    const host = await newPage(`/host#${DEV_LINK_SECRET}`, "domcontentloaded");
+    await host.click("#welcome-create");
+    await host.click("#createbtn");
+    const code = ((await host.locator(".p-code").first().textContent({ timeout: WAIT })) ?? "").replace(/[^A-Za-z]/g, "").toUpperCase();
+    assert.equal(code.length, 4, code);
+    const ctx = await browser.newContext({ ...pw.devices["iPhone 13"] });
+    contexts.push(ctx);
+    const phone = await ctx.newPage();
+    phone.on("pageerror", (e: Error) => pageErrors.push(`/control: ${e.message}`));
+    await phone.goto(`${server.url}/control#${DEV_LINK_SECRET}`, { waitUntil: "domcontentloaded" });
+    assert.ok(phone.url().endsWith("/control"), phone.url());
+    await phone.waitForSelector('body[data-link="linked"]', { timeout: WAIT });
+    await waitForKey(phone, "t1.");
+    await phone.locator("#signin-back").waitFor({ timeout: WAIT });
+    assert.equal(await phone.locator("#passcode").isHidden(), true, "no passcode box");
+    assert.ok(!(await phone.content()).includes(DEV_LINK_SECRET), "the secret is never on the page");
+    await phone.fill("#code", code);
+    await phone.click("#controlbtn");
+    await phone.locator("#panel").waitFor({ state: "visible", timeout: WAIT });
+  });
+
+  test("a wrong link on /control says so and asks for the passcode", async () => {
+    const phone = await newPage("/control#wrong-wrong-wrong-wrong", "domcontentloaded");
+    await phone.locator("#controlerror", { hasText: "This host link has stopped working. Ask for the new one." }).waitFor({ timeout: WAIT });
+    assert.ok(phone.url().endsWith("/control"), phone.url());
+    assert.equal(await phone.locator("#passcode").isVisible(), true);
+    assert.equal(await storedKey(phone), null);
+  });
+
+  test("a teacher key never opens /stats/", async () => {
+    const page = await newPage(`/host#${DEV_LINK_SECRET}`, "domcontentloaded");
+    await waitForKey(page, "t1.");
+    const sent: string[] = [];
+    const stats = await page.context().newPage();
+    stats.on("pageerror", (e: Error) => pageErrors.push(`/stats/: ${e.message}`));
+    stats.on("websocket", (ws: any) => ws.on("framesent", (f: any) => sent.push(String(f.payload))));
+    await stats.goto(server.url + "/stats/", { waitUntil: "load" });
+    await stats.locator("#statspass").waitFor({ state: "visible", timeout: WAIT });
+    assert.equal(await stats.locator("#signin-back").isHidden(), true);
+    await stats.click("#statsbtn");
+    await stats.locator("#statserror", { hasText: "Type the host passcode" }).waitFor({ timeout: WAIT });
+    assert.deepEqual(sent.filter((f) => f.includes("hostKey")), [], "no key is sent to the stats page");
+    assert.ok((await storedKey(stats))!.startsWith("t1."), "the teacher key stays for the host pages");
+  });
+
   test("first visit with the link shows the welcome, steps closed", async () => {
     const page = await newPage(`/host#${DEV_LINK_SECRET}`, "domcontentloaded");
     await page.locator("#welcome-heading", { hasText: "You're in" }).waitFor({ timeout: WAIT });
