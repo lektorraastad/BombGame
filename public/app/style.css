@@ -1977,7 +1977,7 @@ p.sd-line { margin: 4px 0 0; font-weight: 600; color: var(--names); }
   background: var(--tile); color: var(--tile-ink); border: 2px solid var(--tile-edge); border-radius: 8px; padding: 6px 8px;
 }
 
-/* The demo strip: top right of the projector, clear of the logo, the credits and the host bar. */
-.p-demo { position: absolute; top: 1.2vh; right: 2vw; z-index: 3; display: flex; align-items: center; gap: 1vh; padding: 0.6vh 1.2vh; border: 0.2vh solid var(--muted); border-radius: 1vh; background: var(--panel, var(--stage)); color: var(--names); font-size: min(2.2vh, 1.4vw); }
-.p-demo p { margin: 0; }
-.p-demo button { font: inherit; font-weight: 600; padding: 0.4vh 1vh; border: 0.2vh solid var(--names); border-radius: 0.8vh; background: none; color: var(--names); cursor: pointer; }
+/* The demo strip: top right corner of the projector (the top left has the game's small logo), a compact block clear of the logo, the join line, the code and the seats. */
+.p-demo { position: absolute; width: max-content; top: 1.2vh; right: 1.2vw; z-index: 3; display: grid; grid-template-columns: 1fr 1fr; gap: 0.6vh 0.8vh; padding: 0.6vh 1vh; border: 0.2vh solid var(--muted); border-radius: 1vh; background: var(--panel, var(--stage)); color: var(--names); font-size: min(1.7vh, 1.05vw); }
+.p-demo p { margin: 0; grid-column: 1 / -1; white-space: nowrap; }
+.p-demo button { margin: 0; width: auto; font: inherit; font-weight: 600; padding: 0.3vh 0.8vh; border: 0.2vh solid var(--names); border-radius: 0.8vh; box-shadow: none; background: none; color: var(--names); cursor: pointer; }

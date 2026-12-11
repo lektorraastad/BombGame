@@ -776,6 +776,11 @@ async function teacherSide(): Promise<void> {
   await demo.locator("#projector [data-seat]").nth(5).waitFor({ timeout: WAIT });
   await sleep(1500); // the join pops are over
   await shoot(demo, "workshop-54-projector-demo");
+  // The same demo during a game: the strip stays in the top right corner, clear of the seats.
+  await demo.click("#projector [data-start]");
+  await demo.locator(".p-classic").waitFor({ timeout: WAIT });
+  await sleep(2500);
+  await shoot(demo, "workshop-60-projector-demo-game");
 
   // The name box: a click on a seat on the waiting screen.
   const { host, code } = await createRoom();
