@@ -989,9 +989,9 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     assert.deepEqual(await host.locator(".seat .name").allTextContents(), ["Ann"]);
   });
 
-  test("the student join page has no link to /host", async () => {
+  test("the student join page shows no link to /host", async () => {
     const page = await newPage("/");
-    assert.equal(await page.locator('a[href="/host"]').count(), 0);
+    assert.equal(await page.locator('a[href="/host"]:visible').count(), 0);
   });
 
   test("the join page: the code's four slots, typing, pasting and deleting, the reconnect case, and it fits", async () => {

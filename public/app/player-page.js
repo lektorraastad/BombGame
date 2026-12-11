@@ -11,6 +11,7 @@ import { createMotion } from "./motion.js";
 import { createKnockoutMoments, OUT_LEAD_MS } from "./knockout-moments.js";
 import { initialJoin, saveJoin, clearJoin, terminalError, joinStatusText, submitOutcome, rememberKick, wasKicked, KICKED_TEXT, promptKey, putBack, sendingExpired } from "./session.js";
 import { renderLogo } from "./logo.js";
+import { safeStore, readHostKey } from "./host-memory.js";
 import { cleanCode, codeSlots, joinExample } from "./join-form.js";
 
 const TYPING_GAP_MS = 100; // at most 10 typing messages a second
@@ -138,6 +139,10 @@ function currentPick() {
   }
   return { from: pickSwing.from, to: pickSwing.to, elapsedMs };
 }
+
+// A computer that holds a host key (of either kind) is offered "Host a game". Only its presence
+// matters: the value is never read out, shown or sent. Without a valid key /host lets nobody in.
+$("hostgame").hidden = readHostKey(safeStore(() => localStorage)) === null;
 
 /** @param {string} text */
 function joinError(text) {

@@ -208,4 +208,37 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     assert.equal(await box.inputValue(), `${server.url}/?code=${shown}`);
   });
 
+  test("a student laptop never shows Host a game", async () => {
+    const page = await newPage("/");
+    assert.equal(await page.locator("#hostgame").isHidden(), true);
+  });
+
+  test("a remembered computer shows Host a game, and it leads to /host", async () => {
+    const host = await newPage(`/host#${DEV_LINK_SECRET}`, "domcontentloaded");
+    await waitForKey(host, "t1.");
+    const front = await newTab(host, "/");
+    const link = front.locator("#hostgame");
+    await link.waitFor({ state: "visible", timeout: WAIT });
+    assert.equal((await link.textContent())!.trim(), "Host a game");
+    assert.equal(await link.getAttribute("href"), "/host");
+    await link.click();
+    await front.waitForURL("**/host", { timeout: WAIT });
+    await front.locator('[data-create-mode="classic"]').waitFor({ state: "visible", timeout: WAIT });
+  });
+
+  test("Host a game hides once the student is in a room", async () => {
+    const host = await newPage(`/host#${DEV_LINK_SECRET}`, "domcontentloaded");
+    await waitForKey(host, "t1.");
+    await host.click("#welcome-create");
+    await host.click("#createbtn");
+    await host.locator(".p-code").waitFor({ timeout: WAIT });
+    const code = (await host.locator(".p-code").textContent())!.trim();
+    const front = await newTab(host, `/?code=${code}`);
+    await front.locator("#hostgame").waitFor({ state: "visible", timeout: WAIT });
+    await front.fill("#nick", "Ola");
+    await front.click("#joinbtn");
+    await front.locator("#game").waitFor({ state: "visible", timeout: WAIT });
+    assert.equal(await front.locator("#hostgame").isHidden(), true);
+  });
+
 });

@@ -81,10 +81,9 @@ test("serves the join page and the check page", async () => {
   const root = await fetch(server.url + "/");
   assert.equal(root.status, 200);
   assert.match(root.headers.get("content-type") ?? "", /^text\/html/);
-  // Students would hammer the passcode, so the join page doesn't link to /host. Roy finds it in the README.
+  // The "Host a game" link is in the page but hidden; the page shows it only on a computer with a host key.
   const joinPage = await root.text();
-  assert.doesNotMatch(joinPage, /href="\/host"/);
-  assert.doesNotMatch(joinPage, /Host a game/);
+  assert.match(joinPage, /<a id="hostgame"[^>]*href="\/host"[^>]*\bhidden\b/);
 
   const check = await fetch(server.url + "/check/");
   assert.equal(check.status, 200);
