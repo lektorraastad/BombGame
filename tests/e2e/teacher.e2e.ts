@@ -207,4 +207,5 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     await box.waitFor({ timeout: WAIT });
     assert.equal(await box.inputValue(), `${server.url}/?code=${shown}`);
   });
+
 });

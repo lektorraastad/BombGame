@@ -1937,10 +1937,10 @@ p.sd-line { margin: 4px 0 0; font-weight: 600; color: var(--names); }
 #card-create .host-links { justify-content: space-between; }
 
 /* Copy link: beside the room code on the waiting screen and beside "Room ABCD" in the control panel. */
-.p-code-row { flex: none; display: flex; align-items: center; justify-content: center; gap: 2vh; }
+.p-code-row { flex: none; position: relative; display: flex; justify-content: center; }
 .p-code-row .p-code { margin: 1.2vh 0 0.6vh; }
-.p-link { display: flex; flex-direction: column; align-items: flex-start; gap: 0.6vh; }
-.p-link button { font-size: 2.2vh; }
+.p-link { position: absolute; left: calc(50% + 29vh); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: flex-start; gap: 0.6vh; }
+.p-link button { font-size: 2.2vh; white-space: nowrap; }
 .p-link-box {
   box-sizing: border-box; width: 36vh; font: inherit; font-size: 2vh; padding: 0.4vh 0.8vh;
   background: var(--tile); color: var(--tile-ink); border: 2px solid var(--tile-edge); border-radius: 8px;

@@ -8,12 +8,11 @@ import { reasonText } from "./render-player.js";
 import { CREDITS } from "./credits.js";
 import { mountPanel } from "./panel-page.js";
 import { themeOf } from "./theme.js";
-import { joinLink } from "./join-form.js";
 import { BOMB_CSS } from "./bomb.js";
 import { createMotion } from "./motion.js";
 import { finaleCues } from "./finale.js";
 import { renderLogo } from "./logo.js";
-import { cleanCode, codeSlots, joinExample } from "./join-form.js";
+import { cleanCode, codeSlots, joinExample, joinLink } from "./join-form.js";
 import { safeStore, readHostKey, saveHostKey, forgetHostKey, readChoices, rememberChoices, createChoices, forgetPractice } from "./host-memory.js";
 import { claimLink, linkSecretFrom } from "./host-link.js";
 import { chooseCard, modeLine, createSetupLine, linkMessage } from "./host-cards.js";
@@ -156,8 +155,20 @@ function paintCode() {
   $("rejoin-slots").innerHTML = codeSlots(rejoinCode.value, document.activeElement === rejoinCode);
 }
 
+/** How long Copy link says "Copied". */
+const COPIED_MS = 2000;
+// Copy link on the waiting screen: "Copied" for a moment, or the link in a box when the clipboard refuses.
+// Both belong to one room: showStart() clears them when the room ends.
+let linkCopied = false;
+let linkFallbackOpen = false;
+/** @type {any} */ let linkTimer = null;
+
 /** @param {string} text */
 function showStart(text) {
+  if (linkTimer !== null) clearTimeout(linkTimer);
+  linkTimer = null;
+  linkCopied = false;
+  linkFallbackOpen = false;
   hosting = false;
   view = null;
   closeOverlay();
@@ -378,6 +389,7 @@ function focusedButton() {
     const v = act.getAttribute(attr);
     if (v !== null) return `[${attr}="${CSS.escape(v)}"]`;
   }
+  if (act.hasAttribute("data-link-fallback")) return "[data-link-fallback]";
   for (const attr of ["data-start", "data-more", "data-sound", "data-copy-link"]) if (act.hasAttribute(attr)) return `[${attr}]`;
   return null;
 }
@@ -396,7 +408,7 @@ function draw(again = true) {
     examples: motion.examplesShown(shown) ? shown.examples : null,
     examplesPrompt: motion.examplesShown(shown) ? shown.examplesPrompt ?? null : null,
     lobbyHover, soundText: SOUND_TEXT[soundLevel],
-    linkCopied, linkFallback,
+    linkCopied, linkFallback: linkFallbackOpen && view.code ? joinLink(location.origin, String(view.code)) : null,
   };
   /** @param {number | undefined} maxWords */
   const paint = (maxWords) => void ($("projector").innerHTML = renderProjector(shown, { ...ui, maxWords }));
@@ -409,6 +421,7 @@ function draw(again = true) {
     paint(wallFit.maxWords);
     if (shown.phase === "results" && shown.results?.step === "words") fitWall(paint, Array.isArray(shown.results.words) ? shown.results.words : []);
     if (keep) /** @type {HTMLElement | null} */ ($("projector").querySelector(keep))?.focus(/** @type {any} */ ({ focusVisible: keepRing }));
+    if (keep === "[data-link-fallback]") /** @type {HTMLInputElement | null} */ ($("projector").querySelector(keep))?.select();
   } finally {
     painting = wasPainting;
   }
@@ -455,19 +468,12 @@ $("projector").addEventListener("click", (ev) => {
   if (el.hasAttribute("data-copy-link")) return copyLink();
 });
 
-/** How long Copy link says "Copied". */
-const COPIED_MS = 2000;
-
 /** Copy link: "Copied" for a moment, or the link in a box when the clipboard refuses (as Copy words). */
-let linkCopied = false;
-/** @type {string | null} */ let linkFallback = null;
-/** @type {any} */ let linkTimer = null;
-
 function copyLink() {
   if (!view) return;
   const link = joinLink(location.origin, String(view.code ?? ""));
   const refused = () => {
-    linkFallback = link;
+    linkFallbackOpen = true;
     draw();
     const box = /** @type {HTMLInputElement | null} */ ($("projector").querySelector("[data-link-fallback]"));
     box?.focus();
@@ -477,7 +483,7 @@ function copyLink() {
   if (!clip || typeof clip.writeText !== "function") return refused();
   clip.writeText(link).then(() => {
     linkCopied = true;
-    linkFallback = null;
+    linkFallbackOpen = false;
     if (linkTimer !== null) clearTimeout(linkTimer);
     linkTimer = setTimeout(() => {
       linkTimer = null;
