@@ -152,7 +152,7 @@ Mode and Setup stay in the corner of the waiting screen. "Custom" settings are s
 
 ### The privacy wording (for Roy to approve)
 
-- **On the page**, a third paragraph under "What Wordfire stores": "Messages sent with the form at the bottom of this page are stored by Netlify, which hosts the site, and emailed to Roy. Netlify checks each message for spam and may keep the sender's network address (IP) and browser type with it. Please don't write student names in them."
+- **On the page**, a third paragraph under "What Wordfire stores": "Messages sent with the form at the bottom of this page are stored by Netlify, which hosts the site, and emailed to Roy. Netlify checks each message for spam and keeps the sender's network address (IP) with it. Please don't write student names in them." **Changed on 11 December** (Roy's choice): a test message showed Netlify keeps the IP, and no browser type, so "may keep … and browser type" became "keeps".
 - **In `CLAUDE.md`**, added to the Privacy rule: "Messages a teacher sends with the Tell Roy form on `/teachers` are stored by Netlify Forms (with what Netlify keeps about the sender, such as the IP address) and emailed to Roy. The form asks teachers not to write student names, and nothing from it is ever shown on the site. Roy approved this wording on (date)."
 - **In the README**, the same sentences at the end of "What Wordfire counts".
 

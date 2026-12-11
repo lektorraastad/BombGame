@@ -210,7 +210,7 @@ The game was tested with 32 computer players answering at the same time on one t
 
 Wordfire keeps anonymous counts of answers and refused words to improve the letters. Never who typed what. It doesn't store nicknames, room codes or times, and a typed word only shows up on the stats page once it has been typed in at least 3 different rooms.
 
-Messages a teacher sends with the Tell Roy form on `/teachers` are stored by Netlify Forms (with what Netlify keeps about the sender, such as the IP address) and emailed to Roy. The form asks teachers not to write student names, and nothing from it is ever shown on the site.
+Messages a teacher sends with the Tell Roy form on `/teachers` are stored by Netlify Forms (with the sender's IP address) and emailed to Roy. The form asks teachers not to write student names, and nothing from it is ever shown on the site.
 
 - **Not counted:** games with fewer than 4 players, **Everyone at once**, practice rooms (see the **Practice room** box under "Running a lesson") and demo rooms (**Try the demo**). Test copies (deploy previews) and your own computer never write to the real counts.
 - A game ended early with **End game** still counts its turns, but not its length.
