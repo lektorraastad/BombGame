@@ -1,4 +1,4 @@
-// The bots' brain for the /bots/ test page (deploy previews only, never on the live game).
+// The bots' brain for the computer players (the demo room and the /bots/ test page).
 // Pure: from each player view it decides what one bot sends and how many milliseconds from now.
 // Design: docs/superpowers/specs/2026-12-02-bot-page-design.md
 

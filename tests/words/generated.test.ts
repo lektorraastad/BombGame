@@ -250,7 +250,7 @@ test("over every prompt in prompts.json, every example is a beginner or everyday
 });
 
 test("the bot page's word list is the known words (npm run build:words writes both)", () => {
-  assert.equal(readFileSync(join(root, "public", "bots", "words.txt"), "utf8"), gen("known.txt"));
+  assert.equal(readFileSync(join(root, "public", "app", "bot-words.txt"), "utf8"), gen("known.txt"));
 });
 
 test("batch 11's extra lists: the bigger SCOWL size, ENABLE and the modern words are accepted", () => {
