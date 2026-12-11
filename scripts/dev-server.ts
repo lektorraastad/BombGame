@@ -269,7 +269,13 @@ async function serveStatic(req: IncomingMessage, res: ServerResponse, pathname: 
 }
 
 /** The shared host link's secret on the dev server: open /host#<secret> to try it. */
-export const DEV_LINK_SECRET = process.env.HOST_LINK_SECRET ?? "test-link-secret-1234";
+export const DEV_LINK_SECRET = "test-link-secret-1234";
+
+/** The start line. A real HOST_LINK_SECRET in the environment is never printed. */
+export function startLine(url: string, env: { HOST_LINK_SECRET?: string }): string {
+  const link = env.HOST_LINK_SECRET ? "host link: on (HOST_LINK_SECRET)" : `host link: /host#${DEV_LINK_SECRET}`;
+  return `Bomb game dev server: ${url} (host passcode: HOST_PASSCODE or "test"; ${link})`;
+}
 
 export function startDevServer(
   port: number,
@@ -304,7 +310,7 @@ export function startDevServer(
     random: Math.random,
   };
   const counting = new CountKeeper({ store: memoryStore(), target: "test", log });
-  const hub = words ? new Hub({ deps, words, passcode: process.env.HOST_PASSCODE ?? "test", linkSecret: DEV_LINK_SECRET, log, counting }) : null;
+  const hub = words ? new Hub({ deps, words, passcode: process.env.HOST_PASSCODE ?? "test", linkSecret: process.env.HOST_LINK_SECRET || DEV_LINK_SECRET, log, counting }) : null;
   const sockets = new Set<WsConnection>();
 
   const server = createServer((req, res) => {
@@ -386,7 +392,7 @@ export function startDevServer(
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = Number(process.env.PORT ?? 8888);
   startDevServer(port, (event, n) => console.log(n === undefined ? `hub: ${event}` : `hub: ${event} ${n}`)).then(
-    ({ url }) => console.log(`Bomb game dev server: ${url} (host passcode: HOST_PASSCODE or "test"; host link: /host#${DEV_LINK_SECRET})`),
+    ({ url }) => console.log(startLine(url, process.env)),
     (e) => {
       console.error(e);
       process.exit(1);

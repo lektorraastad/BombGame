@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { connect as tcpConnect, type Socket } from "node:net";
 import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
-import { startDevServer } from "../../scripts/dev-server.ts";
+import { startDevServer, startLine, DEV_LINK_SECRET } from "../../scripts/dev-server.ts";
 import { health, wordsErrorKind } from "../../src/server/health.ts";
 
 delete process.env.HOST_PASSCODE; // the dev server then uses "test"
@@ -365,4 +365,11 @@ test("an upgrade to any other path is refused", async () => {
     );
   });
   assert.match(res, /^HTTP\/1\.1 404/);
+});
+
+test("the start line names the dev link secret but never a real one", () => {
+  assert.ok(startLine("http://x", {}).includes(`/host#${DEV_LINK_SECRET}`));
+  assert.ok(startLine("http://x", { HOST_LINK_SECRET: "" }).includes(`/host#${DEV_LINK_SECRET}`));
+  const real = "a-real-secret-that-must-not-print";
+  assert.ok(!startLine("http://x", { HOST_LINK_SECRET: real }).includes(real));
 });
