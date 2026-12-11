@@ -292,7 +292,7 @@ function nameBox(seated, box) {
   const pos = seatPosition(i, seated.length);
   const error = box.error ? `<p class="name-error" role="alert">${esc(box.error)}</p>` : `<p class="name-error" role="alert"></p>`;
   return `<div class="name-box" data-name-box style="--x:${pos.left.toFixed(1)}%;--y:${pos.top.toFixed(1)}%">`
-    + `<input type="text" data-name-input maxlength="16" aria-label="New name" value="${esc(seated[i].nickname)}">`
+    + `<input type="text" data-name-input data-name-pid="${esc(box.pid)}" maxlength="16" aria-label="New name" value="${esc(seated[i].nickname)}">`
     + `<div class="name-buttons"><button type="button" data-name-save>Save</button>`
     + `<button type="button" class="name-remove${box.armed ? " armed" : ""}" data-name-remove>${box.armed ? "Really remove?" : "Remove"}</button>`
     + `<button type="button" data-name-close>Close</button></div>${error}</div>`;

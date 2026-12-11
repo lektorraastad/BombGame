@@ -564,7 +564,8 @@ function draw(again = true) {
   const paint = (maxWords) => void ($("projector").innerHTML = renderProjector(shown, { ...ui, maxWords }));
   // The name box's text box: keep its text, cursor and focus (a view or an animation can redraw while the host types).
   const nameIn = /** @type {HTMLInputElement | null} */ ($("projector").querySelector("[data-name-input]"));
-  if (nameIn && nameBox) {
+  // Only the text of this seat's own box: after a press on another seat the old box's input is not read.
+  if (nameIn && nameBox && nameIn.dataset.namePid === nameBox.pid) {
     nameText = nameIn.value;
     nameSel = [nameIn.selectionStart ?? nameIn.value.length, nameIn.selectionEnd ?? nameIn.value.length];
     nameFocus = document.activeElement === nameIn;
@@ -620,6 +621,7 @@ const send = (msg) => conn?.send(msg) ?? false;
 $("projector").addEventListener("click", (ev) => {
   const el = /** @type {HTMLElement} */ (ev.target).closest("button");
   if (!el || !view) return;
+  if (ev.detail > 0 && el.matches("[data-name-save], [data-name-remove], [data-name-close]")) return; // done on the press
   if (el.hasAttribute("data-demo-join")) return void window.open(joinLink(location.origin, code), "_blank");
   if (el.hasAttribute("data-demo-leave")) return leaveDemo();
   if (el.matches("[data-start]")) {
@@ -685,6 +687,14 @@ function removeName() {
 }
 
 $("projector").addEventListener("pointerdown", (ev) => {
+  if (ev.button !== 0) return;
+  // The box's buttons act on the press too (a redraw between press and release would lose the click);
+  // the click that follows a mouse press (detail > 0) is then skipped. A keyboard click (detail 0) still works.
+  const act = /** @type {HTMLElement} */ (ev.target).closest("[data-name-save], [data-name-remove], [data-name-close]");
+  if (act) {
+    ev.preventDefault();
+    return act.hasAttribute("data-name-save") ? saveName() : act.hasAttribute("data-name-remove") ? removeName() : closeNameBox(true);
+  }
   const seat = /** @type {HTMLElement} */ (ev.target).closest("[data-seat]");
   if (!(seat instanceof HTMLElement) || !seat.dataset.seat) return;
   // The press opens the box; the rest of this press (focus, click) must not undo it.

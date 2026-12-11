@@ -703,6 +703,46 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     await host.locator("[data-name-box]").waitFor({ state: "detached", timeout: WAIT });
   });
 
+  test("Save pressed while players are still joining is not lost", async () => {
+    const { host, code } = await waitingRoom();
+    await joinSocket(code, "Bot0");
+    await host.locator("#projector [data-seat]").first().waitFor({ timeout: WAIT });
+    await pressSeat(host, "Bot0");
+    await host.keyboard.type("Sue");
+    const joining = (async () => {
+      for (let i = 1; i < 10; i++) {
+        await joinSocket(code, `Bot${i}`);
+        await new Promise((r) => setTimeout(r, 100));
+      }
+    })();
+    // Press Save by hand-like down and up at its middle while the views keep coming.
+    for (let i = 0; i < 8 && (await host.locator("[data-name-box]").count()) > 0; i++) {
+      const at = await host.evaluate(() => {
+        const r = document.querySelector("[data-name-save]")?.getBoundingClientRect();
+        return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null;
+      });
+      if (at) await host.mouse.click(at.x, at.y);
+      await host.waitForTimeout(150);
+    }
+    await joining;
+    await host.locator('#projector [data-seat] .name', { hasText: /^Sue$/ }).waitFor({ timeout: WAIT });
+  });
+
+  test("pressing another seat with a box open gives that seat its own name, and Save renames only it", async () => {
+    const { host, code } = await waitingRoom();
+    await joinSocket(code, "Ann");
+    await joinSocket(code, "Ben");
+    await host.waitForFunction(() => document.querySelectorAll("#projector [data-seat]").length === 2, null, { timeout: WAIT });
+    await pressSeat(host, "Ann");
+    await host.keyboard.type("Zed");
+    await pressSeat(host, "Ben");
+    assert.equal(await host.locator("[data-name-input]").inputValue(), "Ben");
+    await host.keyboard.type("Bo");
+    await host.click("[data-name-save]");
+    await host.locator('#projector [data-seat] .name', { hasText: /^Bo$/ }).waitFor({ timeout: WAIT });
+    assert.equal(await host.locator('#projector [data-seat] .name', { hasText: /^Ann$/ }).count(), 1, "Ann keeps her name");
+  });
+
   test("Enter saves and Esc shuts the box; a seat opens from the keyboard", async () => {
     const { host, code } = await waitingRoom();
     await joinSocket(code, "Ann");
