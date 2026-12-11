@@ -371,7 +371,7 @@
 
 **Interfaces:**
 - Produces:
-  - `<form name="tell-roy" method="POST" data-netlify="true" netlify-honeypot="company">` with `<input type="hidden" name="form-name" value="tell-roy">`, fields `word` (input), `message` (textarea), `from` (input), and a hidden `company` trap field.
+  - `<form name="tell-roy" method="POST" data-netlify="true" netlify-honeypot="bot-field">` with `<input type="hidden" name="form-name" value="tell-roy">`, fields `word` (input), `message` (textarea), `from` (input), and a hidden `bot-field` trap field (not "company": browsers autofill that name).
   - `tellRoyBody(form: FormData): string | null` → URL-encoded body; null when `word` and `message` are both blank.
   - `sendTellRoy(fetch, body): Promise<"sent" | "failed">` posting to `/teachers.html` with `Content-Type: application/x-www-form-urlencoded`; ok status → `"sent"`.
   - Texts: blank → "Write a word or a message first."; sent → "Sent. Thank you!" (and the fields are cleared); failed → "That didn't send. Try again in a moment."

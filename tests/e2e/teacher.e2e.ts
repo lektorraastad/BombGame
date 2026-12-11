@@ -564,16 +564,16 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
 
   test("Tell Roy: the form is in the static HTML, with a hidden trap field and real labels", async () => {
     const html = await (await fetch(server.url + "/teachers.html")).text();
-    assert.ok(html.includes('data-netlify="true"') && html.includes('netlify-honeypot="company"'), "Netlify can find the form");
+    assert.ok(html.includes('data-netlify="true"') && html.includes('netlify-honeypot="bot-field"'), "Netlify can find the form");
     const page = await newPage("/teachers");
     for (const [id, text] of [["tell-word", "A word that should count"], ["tell-message", "Anything else"], ["tell-from", "Your name or school (if you like)"]]) {
       assert.equal((await page.locator(`label[for="${id}"]`).innerText()).trim(), text);
     }
     assert.equal(await page.locator("#tell-form button[type=submit]").innerText(), "Send to Roy");
-    const box = await page.locator('#tell-form [name="company"]').boundingBox();
+    const box = await page.locator('#tell-form [name="bot-field"]').boundingBox();
     assert.ok(!box || box.x + box.width < 0, "the trap is off screen");
     assert.equal(await page.locator("#tell-form .t-trap").getAttribute("aria-hidden"), "true");
-    assert.equal(await page.locator('#tell-form [name="company"]').getAttribute("tabindex"), "-1");
+    assert.equal(await page.locator('#tell-form [name="bot-field"]').getAttribute("tabindex"), "-1");
   });
 
   test("Tell Roy: blank asks for a word or a message and sends nothing", async () => {
@@ -608,7 +608,7 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     assert.equal(p.get("form-name"), "tell-roy");
     assert.equal(p.get("word"), "grandma");
     assert.equal(p.get("message"), "Please add it");
-    assert.equal(p.get("company"), "");
+    assert.equal(p.get("bot-field"), "");
     assert.equal(await page.inputValue("#tell-word"), "");
     assert.equal(await page.inputValue("#tell-message"), "");
     assert.equal(await page.locator("#tell-form button[type=submit]").isDisabled(), false);

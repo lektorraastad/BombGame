@@ -128,9 +128,9 @@
         <h2 id="tell-h">Tell Roy</h2>
         <div class="part-body">
           <p>Roy reads everything. A word that was refused but should count goes straight onto his list. Please don't write student names.</p>
-          <form id="tell-form" name="tell-roy" method="POST" action="/teachers.html" data-netlify="true" netlify-honeypot="company" autocomplete="off">
+          <form id="tell-form" name="tell-roy" method="POST" action="/teachers.html" data-netlify="true" netlify-honeypot="bot-field" autocomplete="off">
             <input type="hidden" name="form-name" value="tell-roy">
-            <div class="t-trap" aria-hidden="true"><label for="tell-company">Leave this empty</label><input type="text" id="tell-company" name="company" tabindex="-1" autocomplete="off"></div>
+            <div class="t-trap" aria-hidden="true"><label for="tell-bot-field">Leave this empty</label><input type="text" id="tell-bot-field" name="bot-field" tabindex="-1" autocomplete="off"></div>
             <label for="tell-word">A word that should count</label>
             <input type="text" id="tell-word" name="word" maxlength="200">
             <label for="tell-message">Anything else</label>

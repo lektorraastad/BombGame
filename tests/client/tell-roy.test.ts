@@ -10,20 +10,20 @@ function form(fields: Record<string, string>): FormData {
 }
 
 test("blank word and message give no body", () => {
-  assert.equal(tellRoyBody(form({ word: "  ", message: "", from: "Anna", company: "" })), null);
+  assert.equal(tellRoyBody(form({ word: "  ", message: "", from: "Anna", "bot-field": "" })), null);
 });
 
 test("a word alone is enough, and the body is URL-encoded with the form name", () => {
-  const body = tellRoyBody(form({ word: "grandma", message: "", from: "", company: "" }));
+  const body = tellRoyBody(form({ word: "grandma", message: "", from: "", "bot-field": "" }));
   assert.ok(body);
   const p = new URLSearchParams(body!);
   assert.equal(p.get("form-name"), "tell-roy");
   assert.equal(p.get("word"), "grandma");
-  assert.equal(p.get("company"), "");
+  assert.equal(p.get("bot-field"), "");
 });
 
 test("a message alone is enough, and special characters are encoded", () => {
-  const body = tellRoyBody(form({ word: "", message: "a&b=c d", from: "", company: "" }));
+  const body = tellRoyBody(form({ word: "", message: "a&b=c d", from: "", "bot-field": "" }));
   assert.ok(body);
   assert.ok(!body!.includes("a&b=c d"));
   assert.equal(new URLSearchParams(body!).get("message"), "a&b=c d");
