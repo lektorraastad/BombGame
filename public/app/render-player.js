@@ -187,6 +187,21 @@ const wordBox = (state, placeholder, hearts = null, cb = null) =>
   + `<div id="word-tiles" class="word-tiles" aria-hidden="true"></div>`
   + `<input id="word" class="word ${state}" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="40" placeholder="${placeholder}" aria-label="Your word"></div>`;
 
+/** The rule's lead for each kind of prompt, in the word box's hint (polish batch 1). */
+const RULE = { contains: "A word with", starts: "A word that starts with", ends: "A word that ends with" };
+
+/**
+ * The rule, written in the word box as its hint: "A word with PAN…" (polish batch 1). The bomb leaves
+ * "CONTAINS" off in a contains-only room, so every box (on the turn, waiting and as a ghost) says it.
+ * Null with no prompt, so the box keeps its old wording.
+ * @param {{ text?: unknown, type?: unknown } | null | undefined} prompt
+ * @returns {string | null}
+ */
+export function ruleHint(prompt) {
+  if (!prompt || typeof prompt.text !== "string" || prompt.text === "" || typeof prompt.type !== "string" || !Object.hasOwn(RULE, prompt.type)) return null;
+  return `${RULE[/** @type {keyof typeof RULE} */ (prompt.type)]} ${esc(prompt.text.toUpperCase())}…`;
+}
+
 /**
  * What the text box shows: the typed letters as tiles, with a steady caret where the cursor is.
  * The cursor position is an input's selectionStart (UTF-16 units); a letter made of two units (an
@@ -334,7 +349,7 @@ function screen(view, ui) {
     const meter = a.comebackOn === true && a.comebackAvailable === true ? backMeter(a.streak, a.comebackStreak, false) : "";
     return `<main class="ghost">${ghostLook("", null)}${paused}${corner(me, ghostPoints)}${arena(view, ui)}`
       + `<div class="status">${turnLine(view)}<p class="hint ghost-say">${view.suddenDeath === true ? "Sudden death: no comebacks. Keep answering for ghost points" : "You're a ghost: keep answering for ghost points"}</p>${suddenStatus(view, ui)}</div>`
-      + `${wordBox("ghost", "Ghost answer…")}${resultLine(ui.lastResult, prompt)}${meter}</main>`;
+      + `${wordBox("ghost", ruleHint(prompt) ?? "Ghost answer…")}${resultLine(ui.lastResult, prompt)}${meter}</main>`;
   }
 
   if (!me.alive) {
@@ -347,7 +362,7 @@ function screen(view, ui) {
     // data-turn-start marks the start of a turn; the pulse itself runs in CSS as main.turn-on appears.
     return `<main class="turn-on${cb === null ? "" : " comeback"}" data-turn-start>${comebackLook(cb, ui.comebackNeed)}${paused}${corner(me)}${arena(view, ui)}`
       + `<div class="status"><div class="yourturn">YOUR TURN!</div>${suddenStatus(view, ui)}</div>`
-      + `${wordBox("my-turn", "type a word...", boxHearts(me.lives, ui.maxLives, ui.heartBreak, ui.heartUp), cb)}${resultLine(ui.lastResult, prompt, ui.escHint === true)}${letters}${comebackMoment(cb)}</main>`;
+      + `${wordBox("my-turn", ruleHint(prompt) ?? "type a word...", boxHearts(me.lives, ui.maxLives, ui.heartBreak, ui.heartUp), cb)}${resultLine(ui.lastResult, prompt, ui.escHint === true)}${letters}${comebackMoment(cb)}</main>`;
   }
   return waitingScreen(view, ui, paused, letters);
 }
@@ -362,7 +377,7 @@ function waitingScreen(view, ui, paused, letters) {
   const hint = me.canAnswerSilently ? "You can answer silently for points" : "Wait for your turn";
   // Random with "You're next!" on: only this student's own view says so (never the projector).
   const nextUp = me.next === true && me.alive !== false && !me.isOn ? `<p class="next-up">You're next!</p>` : "";
-  const placeholder = me.canAnswerSilently ? "Answer silently..." : "Wait for your turn";
+  const placeholder = me.canAnswerSilently ? ruleHint(view.prompt) ?? "Answer silently..." : "Wait for your turn";
   return `<main class="waiting${cb === null ? "" : " comeback"}">${comebackLook(cb, ui.comebackNeed)}${paused}${corner(me)}${arena(view, ui)}`
     + `<div class="status">${turnLine(view)}${nextUp}<p class="hint">${hint}</p>${suddenStatus(view, ui)}</div>`
     + `${wordBox("calm", placeholder, boxHearts(me.lives, ui.maxLives, ui.heartBreak, ui.heartUp), cb)}${resultLine(ui.lastResult, view.prompt)}${letters}${comebackMoment(cb)}</main>`;

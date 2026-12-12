@@ -811,7 +811,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const ghost = out.locator("main.ghost");
     await ghost.waitFor({ timeout: WAIT });
     assert.equal(await ghost.locator(".ghost-tab").textContent(), "👻 GHOST");
-    assert.equal(await out.locator("#word").getAttribute("placeholder"), "Ghost answer…");
+    assert.match(await out.locator("#word").getAttribute("placeholder"), /^A word (with|that starts with|that ends with) [A-Z]+…$/);
     assert.equal(await out.locator("#word").inputValue(), "", "the box starts empty");
     assert.match(await ghost.locator(".ghost-say").textContent(), /keep answering for ghost points/);
     assert.match(await ghost.locator(".corner").textContent(), /Ghost points 0/);

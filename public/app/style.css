@@ -389,7 +389,9 @@ main.turn-on, main.waiting, main.ghost, main.out, main.knocked {
 #word {
   position: relative; z-index: 1; display: block; height: 62px; background: transparent; color: transparent; caret-color: transparent;
 }
-#word::placeholder { color: var(--muted); opacity: 1; }
+/* The hint (the rule, "A word with PAN…") is light cream, so it reads clearly; typed letters show as tiles,
+   so it can't be mistaken for typing (polish batch 1). */
+#word::placeholder { color: color-mix(in srgb, var(--names) 72%, transparent); opacity: 1; }
 /* Waiting and as a ghost the box is calm: a muted border on a surface nearer the stage. On the
    student's turn it glows in the highlight colour on a brighter surface, and pulses once as the turn
    begins (turn-pulse, with the moments below). */
@@ -1769,7 +1771,7 @@ main.ghost .status .hint { color: var(--ghost); }
 .wordbox.ghost-box { background: var(--ghost-glow); box-shadow: 0 0 26px color-mix(in srgb, var(--ghost) 30%, transparent); }
 .word.ghost { border-color: var(--ghost); }
 .wordbox.ghost-box #word, .wordbox.ghost-box .word-tiles { padding-left: 64px; }
-.wordbox.ghost-box #word::placeholder { color: color-mix(in srgb, var(--ghost) 80%, transparent); }
+.wordbox.ghost-box #word::placeholder { color: var(--ghost); }
 .wordbox.ghost-box::before {
   content: "👻"; position: absolute; left: 18px; top: 50%; margin-top: -0.6em; z-index: 2; font-size: 30px; line-height: 1.2; pointer-events: none;
 }

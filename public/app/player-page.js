@@ -309,7 +309,7 @@ function replaceAround(root, html, oldBox) {
   oldWrap.before(...kids.slice(0, at));
   oldWrap.after(...kids.slice(at + 1));
   // The new screen's class (main.turn-on starts the turn's pulse as it appears), its turn marker, and
-  // the box's class and placeholder (calm and "Answer silently..." while waiting, glowing on the turn).
+  // the box's class and placeholder (calm while waiting, glowing on the turn; the rule, "A word with PAN…").
   oldMain.className = newMain.className;
   oldMain.toggleAttribute("data-turn-start", newMain.hasAttribute("data-turn-start"));
   oldBox.className = /** @type {HTMLInputElement} */ (newBox).className;
