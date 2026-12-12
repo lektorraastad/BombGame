@@ -752,7 +752,8 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
   color: var(--names); background: var(--tile-ink); border-radius: 0.4em; padding: 0.2em 0.45em 0.25em;
 }
 /* Three letters or more ("long", from onBomb) are 24/27 of the two-letter size here too, as on the
-   laptop: with a hidden fuse they hid the back of the arrow when it pointed sideways. */
+   laptop, but only with a hidden fuse: there they hid the back of the arrow when it pointed sideways.
+   With a countdown the tiles are already smaller, the whole arrow shows, and they stay at least 60px. */
 .p-prompt { font-size: 25cqw; line-height: 1; }
 .p-prompt.long { font-size: 22.2cqw; }
 .p-prompt .tiles { flex-wrap: nowrap; max-width: none; }
@@ -761,10 +762,10 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
    number's foot stays on the dark body, clear of the light rim. */
 .circle-centre:has([data-countdown]) .p-ask { font-size: 6cqw; margin-top: -13cqw; }
 .circle-centre:has([data-countdown]) .p-prompt { font-size: 23cqw; }
-.circle-centre:has([data-countdown]) .p-prompt.long { font-size: 20.4cqw; }
 .circle:has(.seat.small) .p-ask { font-size: 6cqw; }
 .circle:has(.seat.small) .p-prompt { font-size: 23cqw; }
 .circle:has(.seat.small) .p-prompt.long { font-size: 20.4cqw; }
+.circle:has(.seat.small) .circle-centre:has([data-countdown]) .p-prompt.long { font-size: 23cqw; }
 /* Two rings with a countdown: the stack is taller than the small bomb's body, so it moves up (the
    label may sit over the top of the rim) and the number stays on the bomb. */
 .circle:has(.seat.small) .circle-centre:has([data-countdown]) .p-ask { font-size: 5cqw; margin-top: -12cqw; }

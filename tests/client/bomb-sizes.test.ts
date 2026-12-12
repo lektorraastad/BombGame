@@ -45,17 +45,25 @@ test("on the laptop a prompt of three letters or more is 24/27 of the two-letter
   }
 });
 
-test("on the projector too a prompt of three letters or more is 24/27 of the two-letter size (the tiles hid the arrow there as well)", () => {
+test("on the projector a hidden fuse's prompt of three letters or more is 24/27 of the two-letter size (the tiles hid the arrow there too)", () => {
   const cqw = (sel: string) => Number(value(sel, "font-size").replace("cqw", ""));
   const cases: [string, string, number][] = [
     [".p-prompt", ".p-prompt.long", 22.2],
-    [".circle-centre:has([data-countdown]) .p-prompt", ".circle-centre:has([data-countdown]) .p-prompt.long", 20.4],
     [".circle:has(.seat.small) .p-prompt", ".circle:has(.seat.small) .p-prompt.long", 20.4],
   ];
   for (const [short, long, want] of cases) {
     assert.equal(cqw(long), want, long);
     assert.ok(Math.abs(cqw(long) - (cqw(short) * 24) / 27) < 0.06, `${long} is 24/27 of ${short}`);
   }
+});
+
+test("on the projector with a countdown the prompt keeps its size: the arrow showed there, and the letters stay at least 60px", () => {
+  assert.ok(!/\n\.circle-centre:has\(\[data-countdown\]\) \.p-prompt\.long\s*\{/.test(CSS), "no smaller long prompt with a countdown, one ring");
+  assert.equal(
+    value(".circle:has(.seat.small) .circle-centre:has([data-countdown]) .p-prompt.long", "font-size"),
+    value(".circle-centre:has([data-countdown]) .p-prompt", "font-size"),
+    "two rings with a countdown: a long prompt is the countdown's usual size",
+  );
 });
 
 test("the finale rope has the new fuse's dark edge (polish batch 1)", () => {
