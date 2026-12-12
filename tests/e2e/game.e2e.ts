@@ -273,10 +273,11 @@ async function startGame(host: any): Promise<void> {
   await host.locator(".p-classic, .p-everyone").waitFor({ timeout: WAIT });
 }
 
-/** The prompt the projector shows. */
+/** The prompt the projector shows. A room that deals "contains" alone has no label on the bomb. */
 async function projectorPrompt(host: any): Promise<Prompt> {
-  const ask = (await host.locator("#projector .p-ask").textContent({ timeout: WAIT })).trim();
-  const text = (await host.locator("#projector .p-prompt").textContent()).trim();
+  const text = (await host.locator("#projector .p-prompt").textContent({ timeout: WAIT })).trim();
+  const label = host.locator("#projector .p-ask");
+  const ask = (await label.count()) > 0 ? (await label.textContent()).trim() : "CONTAINS";
   return { text, type: TYPE_OF[ask] };
 }
 

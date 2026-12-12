@@ -160,7 +160,8 @@ function bombOf(view, ui) {
 }
 
 /**
- * What sits on the bomb: the prompt type, then the prompt on tiles. Shared with the student screens.
+ * What sits on the bomb: the prompt type (not in a contains-only room), then the prompt on tiles.
+ * Shared with the student screens.
  * @param {any} view a projector or player view
  * @returns {string}
  */
@@ -169,7 +170,9 @@ export function onBomb(view) {
   if (!p || typeof p.text !== "string") return "";
   // Three letters or more are marked "long": the screens draw them a little smaller (style.css), so the arrow shows.
   const long = p.text.length >= 3 ? " long" : "";
-  return `<div class="p-ask">${ASK[p.type] ?? ""}</div><div class="p-prompt${long}">${tiles(p.text.toUpperCase())}</div>`;
+  // A room that deals "contains" alone leaves the label out (the word box says the rule, polish batch 1).
+  const ask = view.containsOnly === true && p.type === "contains" ? "" : `<div class="p-ask">${ASK[p.type] ?? ""}</div>`;
+  return `${ask}<div class="p-prompt${long}">${tiles(p.text.toUpperCase())}</div>`;
 }
 
 /**

@@ -65,6 +65,8 @@ export type ProjectorView = {
   theme: string;
   players: ProjectorPlayer[];
   prompt: { text: string; type: PromptType } | null;
+  /** The room deals "contains" alone (the Prompt types setting): the screens leave "CONTAINS" off the bomb (polish batch 1). */
+  containsOnly: boolean;
   /** The mode's own view data, or null before the first game. */
   mode: Record<string, unknown> | null;
   /** Sudden death is on in this game. Never true while it only waits for Resume (the students see nothing yet). */
@@ -119,6 +121,9 @@ export type ControlView = Omit<ProjectorView, "players"> & {
   suddenDeathButton: "ready" | "waiting" | null;
 };
 
+/** A non-empty list of prompt types that holds only "contains". */
+const containsOnly = (types: unknown) => Array.isArray(types) && types.length > 0 && types.every((t) => t === "contains");
+
 const running = (room: Room) => room.phase === "playing" || room.phase === "paused";
 
 export function projectorView(room: Room): ProjectorView {
@@ -140,6 +145,7 @@ export function projectorView(room: Room): ProjectorView {
       return out;
     }),
     prompt: prompt ? { text: prompt.text, type: prompt.type } : null,
+    containsOnly: containsOnly(room.settings.promptTypes),
     mode: room.phase === "lobby" ? null : mode,
     suddenDeath: room.phase !== "lobby" && room.suddenDeath() === "on",
   };
