@@ -109,7 +109,7 @@ test("the countdown number leaves room on the bomb for the prompt above it", () 
   assert.ok(size("\\.urgent \\.bomb-count") > size("\\.bomb-count"), "bigger when urgent");
 });
 
-test("the arrow starts outside the prompt's tiles, stays short of the inner ring, and is drawn above the flame", () => {
+test("the arrow starts outside the prompt's tiles, stays short of the inner ring, and the flame is drawn above it", () => {
   const html = renderBomb(still({ arrow: { from: 0, to: 90, elapsedMs: 5_000 }, fuse: { totalMs: 10_000, elapsedMs: 2_000 } }), "");
   const points = (html.match(/<g class="bomb-arrow[^>]*><polygon points="([^"]+)"/)?.[1] ?? "")
     .split(" ")
@@ -128,9 +128,65 @@ test("the arrow starts outside the prompt's tiles, stays short of the inner ring
   assert.ok(nearest >= 50, `the arrow starts ${nearest.toFixed(1)} units from the middle`);
   // The tip may poke out past the bomb's box, but not so far that it reaches the inner ring's seats.
   assert.ok(furthest <= 72, `the tip is ${furthest.toFixed(1)} units from the middle`);
-  // Where it crosses the fuse and the flame (pointing up and to the right), the arrow is on top.
-  assert.ok(html.indexOf('class="bomb-arrow') > html.indexOf('class="bomb-flame"'), "arrow after the flame");
+  // Where it crosses the fuse (pointing up and to the right) the arrow is on top; the flame, beyond the
+  // arrow's tip, is drawn last, so the arrow never covers it (polish batch 1, bomb-changes.md change 1).
+  assert.ok(html.indexOf('class="bomb-flame"') > html.indexOf('class="bomb-arrow'), "flame after the arrow");
   assert.ok(html.indexOf('class="bomb-arrow') > html.indexOf('class="bomb-fuse'), "arrow after the fuse");
+});
+
+// ---- The new bomb (polish batch 1: docs/polish/bomb-changes.md, changes 1, 2 and 6) ----
+
+/** The declarations of the first BOMB_CSS rule whose selector is exactly `sel`. */
+const rule = (sel: string) => {
+  const esc = sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return BOMB_CSS.match(new RegExp(`(?:^|\\n|\\}|,)\\s*${esc}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+};
+
+test("the body is the bigger ball (radius 41) and the face follows it", () => {
+  const html = renderBomb(still(), "");
+  assert.match(html, /<circle class="bomb-shell" cx="60" cy="60" r="41"\/>/);
+  assert.match(html, /<circle class="bomb-ring" cx="60" cy="60" r="44.2"\/>/);
+  assert.match(rule(".bomb-shell"), /fill: var\(--bomb\)/);
+  assert.match(rule(".bomb-face"), /width: 68.3%; height: 68.3%/);
+});
+
+test("the new look: ring, bottom edge, outline, gloss and cap", () => {
+  const html = renderBomb(still(), "");
+  assert.match(rule(".bomb-ring"), /stroke: var\(--bomb-rim\); stroke-width: 2.6/);
+  assert.match(html, /<path class="bomb-shade" d="M100.75 55.5 A41 41 0 1 1 19.25 55.5 A41 41 0 0 0 100.75 55.5 Z"\/>/);
+  assert.match(rule(".bomb-shade"), /fill: var\(--bomb-shade\)/);
+  assert.match(html, /<circle class="bomb-outline" cx="60" cy="60" r="41"\/>/);
+  assert.match(rule(".bomb-outline"), /stroke: var\(--tile-ink\); stroke-width: 2.8/);
+  assert.match(html, /<path class="bomb-gloss" d="M27.1 48.0 A35 35 0 0 1 45.2 28.3"\/>/);
+  assert.match(rule(".bomb-gloss"), /stroke: white; stroke-width: 4.6; stroke-linecap: round; opacity: 0.42/);
+  assert.match(html, /<circle class="bomb-gloss-dot" cx="25.6" cy="54.6" r="2.1"\/>/);
+  assert.match(rule(".bomb-cap"), /fill: var\(--tile\); stroke: var\(--tile-ink\); stroke-width: 2.6/);
+  // The cap sits on the bigger ball: its centre 43 units out at 45° (43 / √2 = 30.4).
+  assert.match(html, /<rect class="bomb-cap"[^>]*transform="rotate\(45 90.4 29.6\)"/);
+});
+
+test("the fuse is a rope: a dark edge and a tan core", () => {
+  assert.match(rule(".bomb-fuse-edge"), /stroke: var\(--tile-ink\); stroke-width: 8.5/);
+  assert.match(rule(".bomb-fuse-core"), /stroke: var\(--tile\); stroke-width: 4.6/);
+});
+
+test("the flame sits beyond the arrow's tip (72 units out)", () => {
+  const html = renderBomb(still(), "");
+  const [x, y] = (html.match(/class="bomb-flame-out" transform="translate\(([\d.]+) ([\d.]+)\)"/) ?? []).slice(1).map(Number);
+  assert.ok(Math.hypot(x - 60, y - 60) >= 75, `the flame's base is ${Math.hypot(x - 60, y - 60).toFixed(1)} units out`);
+});
+
+test("a shadow under the ball, drawn first, that jolts with it", () => {
+  const calm = renderBomb(still(), "");
+  assert.match(calm, /<svg class="bomb-svg"[^>]*>\n<ellipse class="bomb-shadow" cx="60" cy="109.5" rx="32" ry="4.6"\/>/);
+  assert.match(rule(".bomb-shadow"), /fill: black; opacity: 0.34; transform-origin: 60px 109.5px/);
+  const boom = renderBomb(still({ explosion: { elapsedMs: 300 } }), "");
+  assert.match(boom, /<ellipse class="bomb-shadow"[^>]* style="animation-delay:-300ms"\/>/);
+  assert.match(rule(".bomb.exploding .bomb-shadow"), /animation: bomb-shadow-jolt 1200ms ease-out both/);
+  const jolt = (k: string) => BOMB_CSS.match(new RegExp(`@keyframes ${k} \\{([^]*?)\\n\\}`))?.[1].replace(/\s+/g, " ").trim();
+  assert.equal(jolt("bomb-shadow-jolt"), jolt("bomb-jolt"), "the same steps as the ball's jolt");
+  const reduce = BOMB_CSS.slice(BOMB_CSS.indexOf("prefers-reduced-motion: reduce"));
+  assert.match(reduce, /\.bomb\.exploding \.bomb-shadow[^{]*\{ animation: none; \}/);
 });
 
 test("tension grows the flame in one CSS animation from the turn's age, up to 1.45; absent when null", () => {
