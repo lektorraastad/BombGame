@@ -157,3 +157,9 @@ test("the picker shows on the lobby and spectator screens only", () => {
   const results = renderPlayer(view({ phase: "results", results: { winners: [], ghostRanking: [], longestWord: null } }), ui());
   assert.ok(!results.includes("data-avatar="));
 });
+
+test("the emoji page's bomb is unlit: no flame there (polish batch 1, Roy's choice)", () => {
+  const html = renderLobby(view(), ui(), "lobby");
+  assert.match(html, /data-bomb/);
+  assert.ok(!/flame/.test(html), "no flame on the emoji page");
+});
