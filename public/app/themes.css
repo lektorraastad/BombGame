@@ -20,8 +20,8 @@
 
 /* Workshop: Roy's choice and the default, also used before the first view arrives. */
 :root, :root[data-theme="workshop"] {
-  --stage: #1F2A36;
-  --panel: #17202A;
+  --stage: #182238;
+  --panel: #101828;
   --tile: #E8C48C;
   --tile-edge: #B48A4E;
   --tile-ink: #2B1D10;
@@ -38,7 +38,7 @@
   --plate: #F3EDE2;
   --plate-ink: #2B1D10;
   --turn-ink: #FFF4E6;
-  --stage-light: #253240;
+  --stage-light: #1E2A42;
   --ghost: #B9B4E8;
   --ghost-glow: #2A2940;
   --ghost-sky: #191828;

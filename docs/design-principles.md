@@ -28,7 +28,7 @@ The bomb, its animated flame and the turn arrow are one self-contained drawing i
 
 ## 6. Identity: "letter tiles and a lit fuse"
 - **The game's identity comes from its subject:** words made of letters, and a bomb with a fuse. The prompt, the matched letters and the text box all use the same chunky letter-tile style, like modern game pieces. There's no wood grain or letter points, so it doesn't copy a specific board game.
-- Boldness goes in one place: the bomb. The flame flickers and the arrow swings once per turn. The explosion is the single big animation. A few short moments, each under a second, mark a correct word, a refused word and a lost heart, and the end of a game gets its own finale: a lit fuse round the circle that reveals the top three (batch 8, agreed with Roy). Before a game, a little more may move (batch 7, agreed with Roy): the join page's bomb flickers, and on the emoji page the bomb flickers, its arrow swings when a student picks, and their large emoji pops once when it changes. Nothing else moves, and nothing new moves on the playing, ghost or out screens. Reduced-motion settings are respected: everything shows its end state without movement.
+- Boldness goes in one place: the bomb. The flame flickers and the arrow swings once per turn. The explosion is the single big animation. A few short moments, each under a second, mark a correct word, a refused word and a lost heart, and the end of a game gets its own finale: a lit fuse round the circle that reveals the top three (batch 8, agreed with Roy). Before a game, a little more may move (batch 7, agreed with Roy): the join page's bomb flickers, and on the emoji page the bomb flickers, its arrow swings when a student picks, and their large emoji pops once when it changes. The bomb should be the main focus. Reduced-motion settings are respected: everything shows its end state without movement.
 - **Two typefaces:**
   - **Lexend for reading:** player words, the text box and messages. It's designed for easier reading, which suits second-language readers.
   - **Rubik, in a heavy weight, for display:** letter tiles, names, headings and the Wordfire logo.
@@ -41,7 +41,7 @@ The bomb, its animated flame and the turn arrow are one self-contained drawing i
 
   | Colour | Use | Hex |
   |---|---|---|
-  | Stage | Background | `#1F2A36` |
+  | Stage | Background | `#182238` |
   | Letter tiles | Tiles | `#E8C48C` |
   | Tile edge | Tile shading | `#B48A4E` |
   | Tile ink | Text on tiles | `#2B1D10` |
@@ -51,6 +51,8 @@ The bomb, its animated flame and the turn arrow are one self-contained drawing i
   | Names on stage | Player names | `#F3EDE2` |
   | Muted | Secondary text | `#8D9AA8` |
   | Lives | Hearts | `#FF6B6B` |
+
+  Ink navy since 12 December 2026 (polish batch 1); the soft light behind the bomb is `#1E2A42` and the panels `#101828`.
 
 - **Saved for later: "Slate and violet".** Roy wants to expand on it later. Sketch colours: background `#2C3442`, ring `#384152`, tiles `#EEF1F6`, ink `#151A23`, prompt `#FFE14D`, whose turn `#7C5CFF`, matched letters `#0F9F6E`, lives `#FF5C7A`.
 - **Shipped with the redesign as extra themes** (the host picks one under **Look → Theme** in the settings):
