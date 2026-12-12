@@ -57,3 +57,7 @@ test("on the projector too a prompt of three letters or more is 24/27 of the two
     assert.ok(Math.abs(cqw(long) - (cqw(short) * 24) / 27) < 0.06, `${long} is 24/27 of ${short}`);
   }
 });
+
+test("the finale rope has the new fuse's dark edge (polish batch 1)", () => {
+  assert.equal(value(".finale .fuse .edge", "stroke"), "var(--tile-ink)");
+});
