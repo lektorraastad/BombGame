@@ -483,18 +483,25 @@ main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main
 .arena .circle.compact:has(.seat.small) { --seat-size: max(10px, 3cqh); }
 .circle.compact .seat.small .name { padding-left: 0.2em; padding-right: 0.2em; }
 .circle.compact .seat.small.on { font-size: calc(var(--seat-size) * 0.8); }
+/* Three letters or more ("long", from onBomb) are wider than the red ball, so on the laptop they are
+   24/27 of the two-letter size in every case below: the whole arrow shows beside them when it points
+   sideways (polish batch 1, Roy's choice "1B"). Two-letter prompts keep their size. */
 .circle.compact .p-ask { font-size: 9cqw; }
 .circle.compact .p-prompt { font-size: 27cqw; }
+.circle.compact .p-prompt.long { font-size: 24cqw; }
 .circle.compact:has(.seat.small) .p-ask { font-size: 9cqw; }
 .circle.compact:has(.seat.small) .p-prompt { font-size: 22cqw; }
+.circle.compact:has(.seat.small) .p-prompt.long { font-size: 19.6cqw; }
 /* With the countdown the stack is taller than the bomb's body: the label moves up over the top rim
    (it is on its own dark label) and the tiles shrink a little, so the number sits on the body, clear
    of the light rim. On the laptop's small bomb the tiles and label stay narrow enough (a three-letter
    prompt within about 0.44 x the bomb's width) that the arrow's base, 0.44 out, isn't hidden. */
 .circle.compact .circle-centre:has([data-countdown]) .p-ask { font-size: 8cqw; margin-top: -15cqw; }
 .circle.compact .circle-centre:has([data-countdown]) .p-prompt { font-size: 21.5cqw; }
+.circle.compact .circle-centre:has([data-countdown]) .p-prompt.long { font-size: 19.1cqw; }
 .circle.compact:has(.seat.small) .circle-centre:has([data-countdown]) .p-ask { font-size: 8cqw; margin-top: -13cqw; }
 .circle.compact:has(.seat.small) .circle-centre:has([data-countdown]) .p-prompt { font-size: 20cqw; }
+.circle.compact:has(.seat.small) .circle-centre:has([data-countdown]) .p-prompt.long { font-size: 17.8cqw; }
 
 /* ---- Letter tiles (tiles.js): words, names and the prompt as a row of chunky tiles ---- */
 /* Sized in em, so a row takes the size of wherever it sits. Light tiles with a dark outline. */
@@ -744,15 +751,20 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
   font-family: var(--font-display); font-weight: 800; font-size: 6.5cqw; line-height: 1; letter-spacing: 0.04em; white-space: nowrap;
   color: var(--names); background: var(--tile-ink); border-radius: 0.4em; padding: 0.2em 0.45em 0.25em;
 }
+/* Three letters or more ("long", from onBomb) are 24/27 of the two-letter size here too, as on the
+   laptop: with a hidden fuse they hid the back of the arrow when it pointed sideways. */
 .p-prompt { font-size: 25cqw; line-height: 1; }
+.p-prompt.long { font-size: 22.2cqw; }
 .p-prompt .tiles { flex-wrap: nowrap; max-width: none; }
 /* With the countdown the stack is taller than the bomb's body: the label moves up over the top of
    the rim (it is on its own dark label) and the tiles shrink a little (68px at 1920x1080), so the
    number's foot stays on the dark body, clear of the light rim. */
 .circle-centre:has([data-countdown]) .p-ask { font-size: 6cqw; margin-top: -13cqw; }
 .circle-centre:has([data-countdown]) .p-prompt { font-size: 23cqw; }
+.circle-centre:has([data-countdown]) .p-prompt.long { font-size: 20.4cqw; }
 .circle:has(.seat.small) .p-ask { font-size: 6cqw; }
 .circle:has(.seat.small) .p-prompt { font-size: 23cqw; }
+.circle:has(.seat.small) .p-prompt.long { font-size: 20.4cqw; }
 /* Two rings with a countdown: the stack is taller than the small bomb's body, so it moves up (the
    label may sit over the top of the rim) and the number stays on the bomb. */
 .circle:has(.seat.small) .circle-centre:has([data-countdown]) .p-ask { font-size: 5cqw; margin-top: -12cqw; }

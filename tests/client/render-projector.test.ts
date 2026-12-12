@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { renderProjector } from "../../public/app/render-projector.js";
+import { renderProjector, onBomb } from "../../public/app/render-projector.js";
 import { renderResults } from "../../public/app/render-results.js";
 import { setupLine } from "../../public/app/host-bar.js";
 import { WORD_LIST_CREDITS } from "../../src/words/credits.ts";
@@ -614,4 +614,12 @@ test("the name box escapes the name and shows nothing but it; a box for a player
   const other = renderProjector(lobbyView(2), ui());
   assert.ok(!/data-seat/.test(renderProjector({ ...lobbyView(2), phase: "playing", mode: { current: null, seats: [] } }, ui())));
   assert.ok(other.includes("data-seat"));
+});
+
+test("a prompt of three letters or more is marked long, so the laptop can draw it smaller (polish batch 1)", () => {
+  const on = (text: string) => onBomb({ prompt: { text, type: "contains" } });
+  assert.match(on("rea"), /<div class="p-prompt long">/);
+  assert.match(on("ing"), /<div class="p-prompt long">/);
+  assert.match(on("es"), /<div class="p-prompt">/);
+  assert.ok(!on("es").includes("long"));
 });
