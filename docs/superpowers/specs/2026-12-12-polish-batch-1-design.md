@@ -1,6 +1,6 @@
 # The polish round, batch 1: design (12 December 2026)
 
-**For Roy to approve.** The brief is `docs/polish/handover-polish-batch-1.md`. Everything in it is Roy's decision, and the values are in the docs it names (`docs/polish/`). This design doesn't repeat them. It covers how the batch is built, the calls Claude Code makes along the way, and the questions left for Roy.
+**Approved by Roy on 12 December 2026**, with Claude Code's picks: shadow B, the lift on Create a room too, and remembering the row for Rename and Kick. The brief is `docs/polish/handover-polish-batch-1.md`. Everything in it is Roy's decision, and the values are in the docs it names (`docs/polish/`). This design doesn't repeat them. It covers how the batch is built, the calls Claude Code makes along the way, and the questions left for Roy.
 
 ## Why
 Roy shares Wordfire with the other English teachers at his school in the week of 14 December 2026. This batch polishes what a new colleague and their class meet in their first lessons.
@@ -38,9 +38,11 @@ The brief decides what is built and in what order. Three building choices were o
 - **Letters typed anywhere (pull request 2):** plain letters only, only where the word box exists, never while another field or a button has the keyboard.
 - **The theme colour:** set from `theme.js`, so it follows the room's theme. Pages with no room yet use Workshop's ink navy.
 
-## Questions for Roy
+## Roy's answers (12 December 2026)
 
 ### 1. The ground shadow when the bomb explodes
+**Roy: B, the shadow follows the ball.**
+
 You asked to see this. The new bomb has a soft shadow under it. When the bomb explodes, the ball jolts (it grows, shrinks and settles in about half a second) and the burst covers it. Three options, side by side in the pictures in `2026-12-12-polish-batch-1-mockups/`:
 - **A. The shadow stays still.** When the ball grows, its bottom runs over the shadow for a moment.
 - **B. The shadow follows the ball** (Claude Code's pick). It widens and narrows with the jolt, as a real shadow would, then settles.
@@ -49,9 +51,13 @@ You asked to see this. The new bomb has a soft shadow under it. When the bomb ex
 The burst covers most of it either way, so the difference is small. B looks the most natural. With reduced motion there's no jolt, so all three look the same. In the finale the shadow leaves with the bomb, because it is part of the same drawing.
 
 ### 2. Should "Create a room" lift too?
+**Roy: yes.**
+
 You decided the small 3 px lift under the mouse for "Join the game". The teachers' **Create a room** button looks and presses the same way today. **Claude Code's pick: yes**, so the two first screens match.
 
 ### 3. Rename and Kick, if they blink (animation item 11)
+**Roy: remember the row under the mouse.**
+
 Claude Code will first check whether Rename and Kick blink under a still mouse during a game. If they don't, nothing changes. If they do, which fix?
 - **Remember the row under the mouse** (Claude Code's pick). The buttons stay where they are now, shown only on the row you point at, and they stop blinking.
 - **Always show them**, as on a touch screen. This is the smallest change, but with 30 students the panel shows 60 small buttons.
