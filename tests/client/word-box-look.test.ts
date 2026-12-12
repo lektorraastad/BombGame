@@ -19,3 +19,16 @@ test("the hint is light cream, and full lilac in the ghost box", () => {
   assert.equal(value("#word::placeholder", "color"), "color-mix(in srgb, var(--names) 72%, transparent)");
   assert.equal(value(".wordbox.ghost-box #word::placeholder", "color"), "var(--ghost)");
 });
+
+test("You're back! is placed in the flow, just above the status line, not a fixed distance from the bottom", () => {
+  assert.equal(value(".comeback-moment", "position"), "relative");
+  assert.equal(value(".comeback-moment", "height"), "0");
+  assert.ok(!/\.comeback-moment\s*\{[^}]*bottom:\s*160px/.test(CSS), "no fixed 160px");
+});
+
+test("the ghost outline's corners start outside the top bar's column, and keep their height", () => {
+  assert.equal(value(".ghost-look > .ghost-outline", "--ghost-corner-x"), "min(30vw, 44vh, max(0px, (100vw - 1100px) / 2 + 2px))");
+  assert.equal(value(".ghost-look > .ghost-outline", "--ghost-corner-y"), "min(30vw, 44vh)");
+  assert.equal(value(".ghost-look > .ghost-outline", "border-radius"),
+    "var(--ghost-corner-x) var(--ghost-corner-x) 0 0 / var(--ghost-corner-y) var(--ghost-corner-y) 0 0");
+});

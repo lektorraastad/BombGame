@@ -360,9 +360,9 @@ function screen(view, ui) {
   const cb = comebackMs(ui.comeback);
   if (me.isOn) {
     // data-turn-start marks the start of a turn; the pulse itself runs in CSS as main.turn-on appears.
-    return `<main class="turn-on${cb === null ? "" : " comeback"}" data-turn-start>${comebackLook(cb, ui.comebackNeed)}${paused}${corner(me)}${arena(view, ui)}`
+    return `<main class="turn-on${cb === null ? "" : " comeback"}" data-turn-start>${comebackLook(cb, ui.comebackNeed)}${paused}${corner(me)}${arena(view, ui)}${comebackMoment(cb)}`
       + `<div class="status"><div class="yourturn">YOUR TURN!</div>${suddenStatus(view, ui)}</div>`
-      + `${wordBox("my-turn", ruleHint(prompt) ?? "type a word...", boxHearts(me.lives, ui.maxLives, ui.heartBreak, ui.heartUp), cb)}${resultLine(ui.lastResult, prompt, ui.escHint === true)}${letters}${comebackMoment(cb)}</main>`;
+      + `${wordBox("my-turn", ruleHint(prompt) ?? "type a word...", boxHearts(me.lives, ui.maxLives, ui.heartBreak, ui.heartUp), cb)}${resultLine(ui.lastResult, prompt, ui.escHint === true)}${letters}</main>`;
   }
   return waitingScreen(view, ui, paused, letters);
 }
@@ -378,9 +378,9 @@ function waitingScreen(view, ui, paused, letters) {
   // Random with "You're next!" on: only this student's own view says so (never the projector).
   const nextUp = me.next === true && me.alive !== false && !me.isOn ? `<p class="next-up">You're next!</p>` : "";
   const placeholder = me.canAnswerSilently ? ruleHint(view.prompt) ?? "Answer silently..." : "Wait for your turn";
-  return `<main class="waiting${cb === null ? "" : " comeback"}">${comebackLook(cb, ui.comebackNeed)}${paused}${corner(me)}${arena(view, ui)}`
+  return `<main class="waiting${cb === null ? "" : " comeback"}">${comebackLook(cb, ui.comebackNeed)}${paused}${corner(me)}${arena(view, ui)}${comebackMoment(cb)}`
     + `<div class="status">${turnLine(view)}${nextUp}<p class="hint">${hint}</p>${suddenStatus(view, ui)}</div>`
-    + `${wordBox("calm", placeholder, boxHearts(me.lives, ui.maxLives, ui.heartBreak, ui.heartUp), cb)}${resultLine(ui.lastResult, view.prompt)}${letters}${comebackMoment(cb)}</main>`;
+    + `${wordBox("calm", placeholder, boxHearts(me.lives, ui.maxLives, ui.heartBreak, ui.heartUp), cb)}${resultLine(ui.lastResult, view.prompt)}${letters}</main>`;
 }
 
 /** The ghost's wavy hem, along the bottom of the screen (viewBox 0 0 100 4). */
@@ -424,6 +424,8 @@ const comebackLook = (cb, need = 3) => (cb === null ? "" : ghostLook(`${backMete
  * "You're back! ❤" with a small burst, over the screen, as the ghost look fades.
  * @param {number | null} cb
  */
+// Placed between the circle and the status line (a zero-height row), so "You're back!" sits just above
+// whose turn it is in every window and never covers it (polish batch 1).
 const comebackMoment = (cb) => (cb === null ? ""
   : `<div class="comeback-moment" style="--t:-${cb}ms"><span class="back-msg">You're back! <b>❤</b></span>`
     + `<span class="burst">${Array.from({ length: 8 }, (_, i) => `<i style="--a:${i * 45}deg"></i>`).join("")}</span></div>`);

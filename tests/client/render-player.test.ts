@@ -963,3 +963,14 @@ test("every word box says the rule: on the turn, waiting with silent answers on,
   bare.prompt = null;
   assert.match(wordInput(renderPlayer(bare, ui())), /placeholder="Ghost answer…"/);
 });
+
+test("You're back! comes just before the status line, on the turn and waiting screens (polish batch 1)", () => {
+  for (const html of [renderPlayer(waitingView({}, { lives: 1, alive: true }), ui({ comeback: 1500, maxLives: 3 })), renderPlayer(onTurn(), ui({ comeback: 1500, maxLives: 3 }))]) {
+    const moment = html.indexOf('<div class="comeback-moment"');
+    const status = html.indexOf('<div class="status">');
+    assert.ok(moment > 0 && status > moment, "the moment comes before the status line");
+    const between = html.slice(moment, status);
+    assert.ok(between.endsWith("</span></div>"), `only the moment between them: ${between}`);
+    assert.ok(!html.slice(status).includes("comeback-moment"), "and not again after it");
+  }
+});

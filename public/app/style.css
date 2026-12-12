@@ -1752,9 +1752,16 @@ main.knocked .out-button .keycap {
   background-size: 170px 130px, 250px 190px; background-position: 26px 36px, 118px 90px;
 }
 .ghost-sky .stars.s2 { background-size: 300px 210px, 140px 160px; background-position: 196px 12px, 52px 116px; }
+/* The rounded top keeps its height, min(30vw, 44vh), but its corners are ovals that start outside the
+   1100px column, so the curve never crosses the top bar's logo and room code, which sit right under the
+   line, nor the Ghost points box (polish batch 1). On a wide screen they are round, as before; in a
+   window narrower than the column they are square. */
 .ghost-look > .ghost-outline {
+  --ghost-corner-x: min(30vw, 44vh, max(0px, (100vw - 1100px) / 2 + 2px));
+  --ghost-corner-y: min(30vw, 44vh);
   position: fixed; inset: 8px 8px 22px; z-index: -1; pointer-events: none;
-  border: 3px solid var(--ghost); border-bottom: 0; border-radius: min(30vw, 44vh) min(30vw, 44vh) 0 0;
+  border: 3px solid var(--ghost); border-bottom: 0;
+  border-radius: var(--ghost-corner-x) var(--ghost-corner-x) 0 0 / var(--ghost-corner-y) var(--ghost-corner-y) 0 0;
   filter: drop-shadow(0 0 5px color-mix(in srgb, var(--ghost) 90%, transparent)) drop-shadow(0 0 14px color-mix(in srgb, var(--ghost) 55%, transparent));
 }
 .ghost-outline .ghost-hem { position: absolute; left: -3px; right: -3px; top: 100%; width: calc(100% + 6px); height: 18px; overflow: visible; }
@@ -1792,9 +1799,11 @@ main.ghost .result.good:not(:empty) { border-color: var(--ghost); color: var(--g
    part runs from --t (a negative delay), so a redraw part-way picks it up where it is. */
 .ghost-look.fading > .back-meter { opacity: 0; }
 .ghost-look.fading > .flyer { position: absolute; z-index: 6; width: 30px; height: 28px; fill: var(--lives); opacity: 0; pointer-events: none; }
-.comeback-moment { position: absolute; left: 0; right: 0; bottom: 160px; z-index: 5; height: 0; pointer-events: none; }
+/* A zero-height row between the circle and the status line (polish batch 1): the message's foot sits just
+   above whose turn it is, in every window, instead of a fixed 160px from the bottom. */
+.comeback-moment { position: relative; flex: none; width: 100%; height: 0; z-index: 5; pointer-events: none; }
 .comeback-moment .back-msg {
-  position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); opacity: 0; white-space: nowrap;
+  position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); opacity: 0; white-space: nowrap;
   font-family: var(--font-display); font-weight: 800; font-size: 40px; line-height: 1.2; color: var(--names);
   background: var(--panel); border: 3px solid var(--lives); border-radius: 18px; padding: 4px 26px 6px;
 }
