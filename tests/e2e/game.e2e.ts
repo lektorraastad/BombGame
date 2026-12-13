@@ -1965,14 +1965,16 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       }));
       assert.deepEqual(spill, [], `${where}: inside their cards`);
       // Every label on one line, and every card's names on the same line at the bottom (1366×641 too).
-      const lineUp = () => host.evaluate(() => [...document.querySelectorAll("#projector .r-card")].map((c) => {
+      type Lined = { kind: string; lines: number; bottom: number };
+      const lineUp = (): Promise<Lined[]> => host.evaluate(() => [...document.querySelectorAll("#projector .r-card")].map((c) => {
         const lbl = c.querySelector(".r-lbl")!;
         const names = [...c.querySelectorAll(".r-names")].pop()!.getBoundingClientRect();
         return { kind: (c as HTMLElement).dataset.kind, lines: Math.round(lbl.getBoundingClientRect().height / parseFloat(getComputedStyle(lbl).lineHeight || "0")), bottom: names.bottom };
       }));
       const at1920 = await lineUp();
+      const at1366 = await host.setViewportSize({ width: 1366, height: 641 }).then(() => host.waitForTimeout(300)).then(lineUp);
       assert.deepEqual(at1920.filter((c) => c.lines !== 1).map((c) => c.kind), [], `${where}: labels on one line`);
-      for (const [size, cs] of [["1920", at1920], ["1366", await host.setViewportSize({ width: 1366, height: 641 }).then(() => host.waitForTimeout(300)).then(lineUp)]] as const) {
+      for (const [size, cs] of [["1920", at1920], ["1366", at1366]] as [string, Lined[]][]) {
         const bottoms = cs.map((c) => c.bottom);
         assert.ok(Math.max(...bottoms) - Math.min(...bottoms) <= 1, `${where} at ${size}: the names' bottoms ${bottoms.map((b) => b.toFixed(1))}`);
       }
