@@ -102,19 +102,6 @@ export function firstScreen(note) {
 }
 
 /**
- * The example on the control page's sign-in card: the game's own bomb, lit, with "CONTAINS" and the tiles "OR" on it,
- * then the word "word" with "or" raised, as a matched answer looks in a game. The same for everyone.
- * @returns {string}
- */
-export function joinExample() {
-  const bomb = renderBomb(
-    { lit: true, arrow: null, countdownMs: null, fuse: null, explosion: null, tension: null },
-    `<div class="p-ask">CONTAINS</div><div class="p-prompt">${tiles("OR")}</div>`,
-  );
-  return `${bomb}<div class="join-word">${matchedTiles("word", { text: "or", type: "contains" })}</div>`;
-}
-
-/**
  * The address a student opens to join this room: the site and the room code, nothing else.
  * @param {string} origin e.g. "https://wordfire.netlify.app"
  * @param {string} code

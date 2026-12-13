@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanCode, codeSlots, joinExample, joinLink, firstScreen, firstFocus, movesToName } from "../../public/app/join-form.js";
+import { cleanCode, codeSlots, joinLink, firstScreen, firstFocus, movesToName } from "../../public/app/join-form.js";
 import { tiles } from "../../public/app/tiles.js";
 
 /** How many times needle occurs in s. */
@@ -24,11 +24,6 @@ test("codeSlots: typed letters are tiles, the next slot is marked only when focu
 test("codeSlots never shows more than four slots and escapes", () => {
   assert.equal(count(codeSlots("ABCDEFG", true), "<span"), 4);
   assert.ok(!codeSlots("<b>", true).includes("<b>"));
-});
-
-test("the control page's example is the game's own bomb and tiles", () => {
-  const h = joinExample();
-  assert.ok(h.includes("CONTAINS") && h.includes(tiles("OR")) && h.includes('class="tile matched"'));
 });
 
 /** The text a screen reader or a reader gets, tags gone and spaces evened. */

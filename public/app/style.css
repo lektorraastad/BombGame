@@ -100,17 +100,13 @@ button:disabled { cursor: default; }
 }
 :is(#join, .hostpage) .joinlogo { margin: 0 0 clamp(20px, 7.4vh, 52px); line-height: 0; }
 .joinlogo .logo { height: clamp(44px, 9.1vh, 64px); }
-.joinbomb { --bomb-size: clamp(150px, 34vh, 240px); display: flex; flex-direction: column; align-items: center; }
-.joinbomb .p-ask { font-size: 5.5cqw; }
-.joinbomb .p-prompt { font-size: 19cqw; }
-.join-word { font-size: clamp(28px, 6.3vh, 44px); margin: clamp(4px, 1.4vh, 10px) 0 clamp(14px, 4vh, 28px); }
 .join-line { font-size: clamp(16px, 3.1vh, 22px); margin: 0; max-width: 21em; }
 
 /* The first screens' drawing (layout B3-3, polish batch 1). The bomb and the SVG (rope, name, flame)
    fill one box sized from --draw, the bomb's size, so the rope always meets the cap; the ratios come
    from join-form.js (--first-w the box's width, --first-x the "w"'s left edge, --first-y the
    sentence's top). The sentence flows in the box from the "w", every line the same height. The
-   joinlogo, joinbomb, join-word and join-line rules above stay for control.html's sign-in card. */
+   joinlogo and join-line rules above stay for the stats page's sign-in card. */
 /* The drawing is sized from its own column (a container), not the window, so a scrollbar or a narrow
    window shrinks the whole drawing, bomb and name together, and never squeezes one part of it. */
 .join-show { container-type: inline-size; }

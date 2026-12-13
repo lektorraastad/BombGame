@@ -118,6 +118,12 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     await waitForKey(phone, "t1.");
     await phone.locator("#signin-back").waitFor({ timeout: WAIT });
     assert.equal(await phone.locator("#passcode").isHidden(), true, "no passcode box");
+    // The same drawing as the first screens, with the control page's own line under it (polish batch 1).
+    assert.equal(await phone.locator(".first-line").textContent(), "Type a word with the bomb's letters in it, before it explodes.");
+    assert.equal(await phone.locator("#join-line").textContent(), "Control the game from this phone or window.");
+    assert.ok(!(await phone.locator("#start").textContent())!.includes("CONTAINS"));
+    const fits = await phone.evaluate(() => document.querySelector(".first")!.getBoundingClientRect().right <= innerWidth);
+    assert.equal(fits, true, "the drawing fits the phone");
     assert.ok(!(await phone.content()).includes(DEV_LINK_SECRET), "the secret is never on the page");
     await phone.fill("#code", code);
     await phone.click("#controlbtn");
