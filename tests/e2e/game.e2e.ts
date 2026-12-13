@@ -3,7 +3,7 @@
 import { test, before, after, beforeEach, afterEach, describe } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { startDevServer } from "../../scripts/dev-server.ts";
+import { startDevServer, DEV_LINK_SECRET } from "../../scripts/dev-server.ts";
 import { findPlaywright, notFound } from "../../scripts/playwright-path.ts";
 import { FINALE } from "../../public/app/finale.js";
 
@@ -1107,6 +1107,40 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     await page.locator("#nick").press("End");
     await page.keyboard.type("a");
     assert.equal(await page.locator("#joinerror").textContent(), "", "a change to the name clears it");
+  });
+
+  test("the first screens' drawing stays one piece in a column narrowed by a scrollbar, on the join page and the host page (polish batch 1)", async () => {
+    // Playwright's scrollbars take no room; a Windows laptop's take about 17 px. Narrow the page by that much.
+    const measure = (p: any) => p.evaluate(() => {
+      const bombSvg = document.querySelector(".first-bomb .bomb-svg") as SVGSVGElement;
+      const cap = bombSvg.createSVGPoint();
+      cap.x = 60 + 49 * Math.SQRT1_2; cap.y = 60 - 49 * Math.SQRT1_2;
+      const c = cap.matrixTransform(bombSvg.getScreenCTM()!);
+      const rope = document.querySelector(".first-svg path") as SVGPathElement;
+      const r = rope.getPointAtLength(0).matrixTransform(rope.getScreenCTM()!);
+      const [w, line] = [".first-svg text", ".first-line"].map((s) => document.querySelector(s)!.getBoundingClientRect());
+      return { gap: Math.hypot(c.x - r.x, c.y - r.y), off: Math.abs(w.left - line.left) };
+    });
+    for (const path of ["/", `/host#${DEV_LINK_SECRET}`]) {
+      for (const size of [{ width: 1366, height: 768 }, { width: 1366, height: 620 }]) {
+        const page = await newPage(path, size);
+        await page.locator(".first-line").waitFor({ timeout: WAIT });
+        await page.evaluate(() => { document.body.style.marginRight = "17px"; });
+        const d = await measure(page);
+        const at = `${path} at ${size.width}x${size.height}`;
+        assert.ok(d.gap < 2, `the rope starts at the cap on ${at} (${d.gap.toFixed(1)} px off)`);
+        assert.ok(d.off < 3, `the sentence lines up with the "w" on ${at} (${d.off.toFixed(1)} px off)`);
+        await page.close();
+      }
+    }
+  });
+
+  test("a student who reloads into a room that has closed is told the game has ended, not that the code is wrong", async () => {
+    const page = await newPage("/", { width: 1366, height: 768 });
+    // As after a welcome: the code and name are saved for this tab, so a reload joins again by itself.
+    await page.evaluate(() => { sessionStorage.setItem("bomb.code", "ZZZQ"); sessionStorage.setItem("bomb.nickname", "Ann"); });
+    await page.reload();
+    await page.locator("#joinerror", { hasText: "This game has ended" }).waitFor({ timeout: WAIT });
   });
 
   test("projector refresh keeps the game", async () => {

@@ -111,8 +111,11 @@ button:disabled { cursor: default; }
    from join-form.js (--first-w the box's width, --first-x the "w"'s left edge, --first-y the
    sentence's top). The sentence flows in the box from the "w", every line the same height. The
    joinlogo, joinbomb, join-word and join-line rules above stay for control.html's sign-in card. */
-.join-show { --draw: clamp(150px, min(33.4vh, 18.7vw), 256px); }
+/* The drawing is sized from its own column (a container), not the window, so a scrollbar or a narrow
+   window shrinks the whole drawing, bomb and name together, and never squeezes one part of it. */
+.join-show { container-type: inline-size; }
 .first {
+  --draw: min(33.4vh, 100cqw / var(--first-w), 256px);
   position: relative; box-sizing: border-box; width: calc(var(--draw) * var(--first-w)); max-width: 100%;
   min-height: var(--draw); padding: calc(var(--draw) * var(--first-y)) 0 0 calc(var(--draw) * var(--first-x));
   text-align: left;
@@ -249,7 +252,6 @@ button:disabled { cursor: default; }
 @media (max-width: 899px) {
   :is(#join, .hostpage).joinpage { grid-template-columns: minmax(0, 1fr); align-content: start; row-gap: 40px; padding: 24px 16px 40px; }
   .join-card { order: -1; justify-self: center; }
-  .join-show { --draw: min(33.4vh, (100vw - 32px) / 2.16, 256px); }
 }
 @media (max-width: 480px) {
   .join-card { padding-left: 20px; padding-right: 20px; }

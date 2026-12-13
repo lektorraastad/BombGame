@@ -174,11 +174,16 @@ $("joinform").addEventListener("submit", (ev) => {
   connect(code, nickname);
 });
 
-/** @param {string} code @param {string} nickname */
-function connect(code, nickname) {
+/** Whether this join is a reload of a game the student was in (the saved code and name): a closed
+ * room then means the game has ended, not a mistyped code. */
+let rejoining = false;
+
+/** @param {string} code @param {string} nickname @param {boolean} [again] joining again after a reload */
+function connect(code, nickname, again = false) {
   joinError("");
   conn?.close();
   joined = false;
+  rejoining = again;
   pending = { code, nickname };
   conn = createConnection(
     {
@@ -197,7 +202,7 @@ function connect(code, nickname) {
 if (start.auto && wasKicked(localStorage, start.code)) {
   clearJoin(sessionStorage);
   joinError(KICKED_TEXT);
-} else if (start.auto) connect(start.code, start.nickname);
+} else if (start.auto) connect(start.code, start.nickname, true);
 
 /** @param {any} msg */
 function onMessage(msg) {
@@ -247,7 +252,7 @@ function onMessage(msg) {
     paintWord(); // the sending tiles go
     draw();
   } else if (msg.t === "error") {
-    const end = terminalError(msg.reason, joined);
+    const end = terminalError(msg.reason, joined || rejoining);
     if (end) {
       if (msg.reason === "kicked" && pending) rememberKick(localStorage, pending.code);
       conn?.close();
