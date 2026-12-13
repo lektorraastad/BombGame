@@ -119,15 +119,16 @@ test("ties name everyone in join order, up to 8", () => {
   assert.deepEqual(awardsOf(room).find((x) => x.kind === "mostWords"), { kind: "mostWords", players: tied.map((id) => who(room, id)) });
 });
 
-test("more than 8 tied: no names, tied = n (Most words)", () => {
+test("more than 8 tied: no Most words card", () => {
   const { room, ids } = setup(10);
   for (const id of ids.filter((x) => x !== cur(room))) silent(room, id, "stone");
   turn(room, "street");
   room.context().endGame([]);
-  assert.deepEqual(awardsOf(room).find((x) => x.kind === "mostWords"), { kind: "mostWords", players: [], tied: 10 });
+  assert.ok(!kinds(room).includes("mostWords"), String(kinds(room)));
+  assert.ok(kinds(room).length > 0, "the word cards still show");
 });
 
-test("more than 8 tied: no names, tied = n (Comeback)", () => {
+test("more than 8 tied: no Comeback card, and Best ghost takes its place", () => {
   const { room, ids } = setup(12, { settings: { comeback: true, comebackStreak: 2 } });
   const ghosts = ids.filter((id) => id !== cur(room)).slice(0, 9);
   for (const g of ghosts) room.context().loseLife(g);
@@ -136,7 +137,10 @@ test("more than 8 tied: no names, tied = n (Comeback)", () => {
   for (const g of ghosts) ghost(room, g, "stone");
   assert.ok(ghosts.every((g) => room.players().find((p) => p.id === g)!.comebackUsed));
   room.context().endGame([]);
-  assert.deepEqual(awardsOf(room).find((x) => x.kind === "comeback"), { kind: "comeback", players: [], tied: 9 });
+  assert.ok(!kinds(room).includes("comeback"), String(kinds(room)));
+  // The card left out frees its place: Best ghost shows.
+  assert.ok(kinds(room).includes("bestGhost"), String(kinds(room)));
+  for (const a of awardsOf(room)) assert.ok(a.players.length > 0, `${a.kind} names someone`);
 });
 
 /** Two ghosts; g1 comes back. Public words: street, then strong. */
@@ -274,7 +278,7 @@ test("more than 8 tied: every tied student's own summary still lists the award",
     for (const id of ids.filter((x) => x !== cur(room))) silent(room, id, "stone");
     turn(room, "street");
     room.context().endGame([]);
-    assert.deepEqual(awardsOf(room).find((x) => x.kind === "mostWords"), { kind: "mostWords", players: [], tied: 10 });
+    assert.ok(!kinds(room).includes("mostWords"));
     for (const id of ids) assert.ok(summaryOf(room, id)!.awards.includes("mostWords"), "mostWords for every tied student");
   }
   {
@@ -285,18 +289,18 @@ test("more than 8 tied: every tied student's own summary still lists the award",
     turn(room, "street");
     for (const g of ghosts) ghost(room, g, "stone");
     room.context().endGame([]);
-    assert.deepEqual(awardsOf(room).find((x) => x.kind === "comeback"), { kind: "comeback", players: [], tied: 9 });
+    assert.ok(!kinds(room).includes("comeback"));
     for (const g of ghosts) assert.ok(summaryOf(room, g)!.awards.includes("comeback"), "comeback for every tied student");
     for (const id of ids.filter((x) => !ghosts.includes(x))) assert.ok(!summaryOf(room, id)!.awards.includes("comeback"));
   }
 });
 
-test("awards carry only kind, players, word and tied", () => {
+test("awards carry only kind, players and word", () => {
   const { room, ids } = setup(10);
   for (const id of ids.filter((x) => x !== cur(room))) silent(room, id, "stone");
   turn(room, "street");
   room.context().endGame([]);
-  for (const a of awardsOf(room)) for (const k of Object.keys(a)) assert.ok(["kind", "players", "word", "tied"].includes(k), `no key ${k}`);
+  for (const a of awardsOf(room)) for (const k of Object.keys(a)) assert.ok(["kind", "players", "word"].includes(k), `no key ${k}`);
 });
 
 test("a summary lists every award earned, even one the 4-card limit leaves off the screen", () => {

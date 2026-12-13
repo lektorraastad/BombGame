@@ -1932,13 +1932,14 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       await host.waitForTimeout(FINALE_END_MS + 500); // the finale is over: the top three are up and the cards are in
       const where = `${n} players`;
       // The winner is the first, in the finale's middle (the rest went out together: too many to
-      // show as second); Most words names the 8 tied (15) or says how many tied (30); the ghost has Best ghost.
+      // show as second); Most words names the 8 tied (15), or with 29 tied (30) has no card; the ghost has Best ghost.
       assert.deepEqual(await host.locator('#projector .p-finale .gname[data-place="1"] .tiles').allTextContents(), [CLASS_30[0].replace(/ /g, "")], where);
       const kinds = await host.locator("#projector .r-card").evaluateAll((els: Element[]) => els.map((e) => (e as HTMLElement).dataset.kind));
-      assert.ok(kinds.includes("mostWords") && kinds.includes("bestGhost") && (kinds.includes("longestRarest") || kinds.includes("rarest")), `${where}: ${kinds}`);
+      assert.ok(kinds.includes("bestGhost") && (kinds.includes("longestRarest") || kinds.includes("rarest")), `${where}: ${kinds}`);
       const most = host.locator('#projector .r-card[data-kind="mostWords"]');
       if (n === 15) assert.deepEqual(await most.locator(".r-plate").allTextContents(), CLASS_30.slice(0, 8), where);
-      else assert.equal((await most.locator(".r-tied").textContent()).trim(), "29 students tied", where);
+      else assert.equal(await most.count(), 0, `${where}: no card for 29 tied`);
+      assert.ok(!(await host.locator("#projector").textContent())!.includes("tied"), `${where}: never "N students tied"`);
       await showBar(host);
       await host.waitForTimeout(300); // the bar has slid in
       const g = await drawnBoxes(host, {
@@ -1948,7 +1949,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       assert.equal(g.logo.length, 1, `${where}: the logo shows`);
       assert.equal(await host.locator("#projector .p-results > h1, #projector .p-podium").count(), 0, `${where}: no "Game over" and no podium`);
       assert.ok(g.name.length >= 1 && g.top.length === g.name.length, `${where}: ${g.name.length} names, ${g.top.length} seats in the middle`);
-      assert.ok(g.card.length >= 3 && g.card.length <= 4, `${where}: ${g.card.length} cards`);
+      assert.ok(g.card.length >= (n === 15 ? 3 : 2) && g.card.length <= 4, `${where}: ${g.card.length} cards`);
       assert.deepEqual([
         ...withinProblems("card", g.card),
         ...boxProblems(g, [["logo", "name"], ["logo", "top"], ["logo", "card"], ["name", "card"], ["top", "card"], ["card", "button"], ["name", "button"], ["top", "button"]]),
@@ -1957,7 +1958,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       // Each card's names and word stay inside the card.
       const spill = await host.evaluate(() => [...document.querySelectorAll("#projector .r-card")].flatMap((c) => {
         const r = c.getBoundingClientRect();
-        return [...c.querySelectorAll(".tile, .r-plate, .avatar, .r-tied")].filter((el) => {
+        return [...c.querySelectorAll(".tile, .r-plate, .avatar")].filter((el) => {
           const b = el.getBoundingClientRect();
           return b.left < r.left - 0.5 || b.right > r.right + 0.5 || b.top < r.top - 0.5 || b.bottom > r.bottom + 0.5;
         }).map((el) => `${(c as HTMLElement).dataset.kind}: ${el.textContent}`);
@@ -2319,11 +2320,11 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const { host, code } = await everyoneGame(["Ann", "Ben", "Cat", "Dan"], { ghostGame: true });
     await host.locator('#projector .r-card[data-kind="bestGhost"]').waitFor({ timeout: WAIT });
     await host.waitForTimeout(2500);
-    /** The projector's text with its two allowed numbers taken out: "N students tied" and the wall's "N words". */
+    /** The projector's text with its one allowed number taken out: the wall's "N words". */
     const digits = async () => {
       const text = await host.evaluate(() => {
         const main = document.querySelector("#projector main.p-results")!;
-        const parts = [...main.querySelectorAll("*")].filter((el) => !el.closest(".r-tied, .r-count, .tiles.place")).flatMap((el) =>
+        const parts = [...main.querySelectorAll("*")].filter((el) => !el.closest(".r-count, .tiles.place")).flatMap((el) =>
           [...el.childNodes].filter((c) => c.nodeType === Node.TEXT_NODE).map((c) => c.textContent ?? ""));
         return parts.join(" ");
       });

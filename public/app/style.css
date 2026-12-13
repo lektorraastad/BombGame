@@ -969,7 +969,6 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
   font-family: var(--font-display); font-weight: 800; background: var(--plate); color: var(--plate-ink); overflow-wrap: anywhere;
   border-radius: 999px; padding: 0.08em 0.5em 0.12em; box-shadow: 0 0.08em 0.22em color-mix(in srgb, var(--stage) 60%, black);
 }
-.r-tied { margin: 0; font-size: 2.8vh; font-weight: 600; color: var(--names); }
 
 /* The words step: "Words we played" and the count at the top, then every word on tiles. host-page.js
    sets the wall's font size so the words fill its box, with tiles at least 18px tall. */

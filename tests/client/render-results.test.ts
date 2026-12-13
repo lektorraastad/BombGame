@@ -108,16 +108,15 @@ test("longestRarest shows one card and one wall label", () => {
   assert.ok(text(wall).includes("Longest and rarest"));
 });
 
-test("8 tied names, then N students tied", () => {
+test("8 tied names on one card; a card naming nobody shows no count", () => {
   const eight = Array.from({ length: 8 }, (_, i) => ({ id: `q${i}`, nickname: `Kid${i}`, avatar: i }));
   const html = renderResults(view({ awards: [{ kind: "mostWords", players: eight }] }), {});
   const card = cards(html)[0].html;
   for (const p of eight) assert.ok(text(card).includes(p.nickname));
   assert.ok(card.includes("r-many"), "many names are smaller");
   const many = renderResults(view({ awards: [{ kind: "comeback", players: [], tied: 12 }] }), {});
-  const c = cards(many)[0].html;
-  assert.ok(text(c).includes("12 students tied"));
-  assert.ok(!c.includes("avatar"), "no names or emoji");
+  assert.ok(!text(many).includes("tied"), "never \"N students tied\"");
+  assert.ok(!many.includes("r-tied"));
 });
 
 test("the words step shows the wall alphabetically with the award words glowing", () => {
