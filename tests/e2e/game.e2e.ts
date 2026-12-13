@@ -1964,6 +1964,18 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
         }).map((el) => `${(c as HTMLElement).dataset.kind}: ${el.textContent}`);
       }));
       assert.deepEqual(spill, [], `${where}: inside their cards`);
+      // Every label on one line, and every card's names on the same line at the bottom (1366×641 too).
+      const lineUp = () => host.evaluate(() => [...document.querySelectorAll("#projector .r-card")].map((c) => {
+        const lbl = c.querySelector(".r-lbl")!;
+        const names = [...c.querySelectorAll(".r-names")].pop()!.getBoundingClientRect();
+        return { kind: (c as HTMLElement).dataset.kind, lines: Math.round(lbl.getBoundingClientRect().height / parseFloat(getComputedStyle(lbl).lineHeight || "0")), bottom: names.bottom };
+      }));
+      const at1920 = await lineUp();
+      assert.deepEqual(at1920.filter((c) => c.lines !== 1).map((c) => c.kind), [], `${where}: labels on one line`);
+      for (const [size, cs] of [["1920", at1920], ["1366", await host.setViewportSize({ width: 1366, height: 641 }).then(() => host.waitForTimeout(300)).then(lineUp)]] as const) {
+        const bottoms = cs.map((c) => c.bottom);
+        assert.ok(Math.max(...bottoms) - Math.min(...bottoms) <= 1, `${where} at ${size}: the names' bottoms ${bottoms.map((b) => b.toFixed(1))}`);
+      }
       await closeContexts();
     }
   });
@@ -1974,8 +1986,11 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       await command(host, code, "showWords");
       await host.locator("#projector .step-words .r-word").first().waitFor({ timeout: WAIT });
       await host.waitForTimeout(400);
+      const headTop = () => host.evaluate(() => document.querySelector("#projector .r-wallhead")!.getBoundingClientRect().top);
+      const before = await headTop();
       await showBar(host);
       await host.waitForTimeout(300); // the bar has slid in
+      assert.equal(await headTop(), before, "the heading stays put when the bar shows");
       const unique = new Set(seen).size; // with 30, a word can come up twice (a prompt with few words)
       const where = `${n} players, ${unique} words`;
       const g = await drawnBoxes(host, { word: "#projector .r-word", head: "#projector .r-wallhead", logo: "=#projector .logo-small", screen: "=#projector", button: "#hostbar .host-bar" });
@@ -1985,7 +2000,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       assert.equal((await host.locator("#projector .r-count").textContent()).trim(), `${unique} words`, where);
       assert.deepEqual([
         ...outside("word", g.word, g.screen[0]), ...withinProblems("word", g.word),
-        ...boxProblems(g, [["word", "head"], ["word", "logo"], ["logo", "head"], ["word", "button"]]),
+        ...boxProblems(g, [["word", "head"], ["word", "logo"], ["logo", "head"], ["word", "button"], ["head", "button"]]),
       ], [], where);
       const tile = await host.evaluate(() => document.querySelector("#projector .r-word:not(.hl) .tile")!.getBoundingClientRect().height);
       assert.ok(tile >= 18, `${where}: tiles are ${tile.toFixed(1)} px tall`);
@@ -2228,6 +2243,39 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       ...boxProblems(g, [["name", "top"], ["name", "card"], ["top", "card"], ["logo", "name"], ["logo", "top"], ["logo", "card"]]),
       ...outside("name", g.name, g.screen[0]), ...outside("card", g.card, g.screen[0]),
     ], []);
+  });
+
+  test("the finale's top three land at the same height with one ring and two, near the cards, at 1920×1080 and 1366×641", async () => {
+    /** Where the top three end up, as fractions of the screen's height. */
+    const landing = async (host: any) => host.evaluate(() => {
+      const scr = document.querySelector("#projector")!.getBoundingClientRect();
+      const win = document.querySelector('#projector .p-finale .gname[data-place="1"]')!.getBoundingClientRect();
+      const group = [...document.querySelectorAll("#projector .p-finale .seat.hi, #projector .p-finale .gname")].map((e) => e.getBoundingClientRect());
+      const cards = document.querySelector("#projector .r-awards")!.getBoundingClientRect();
+      const h = scr.height;
+      return { winner: (win.top + win.height / 2 - scr.top) / h, top: (Math.min(...group.map((b) => b.top)) - scr.top) / h, gap: (cards.top - Math.max(...group.map((b) => b.bottom))) / h };
+    });
+    const got: Record<string, { winner: number; top: number; gap: number }> = {};
+    for (const n of [15, 30]) {
+      const { host } = await everyoneGame(CLASS_30.slice(0, n), { topThree: true });
+      await host.locator("#projector .has-finale > .r-awards").waitFor({ timeout: WAIT });
+      await host.waitForTimeout(FINALE_END_MS + 500);
+      for (const [w, h] of [[1920, 1080], [1366, 641]]) {
+        await host.setViewportSize({ width: w, height: h });
+        await host.waitForTimeout(300);
+        got[`${n}@${w}`] = await landing(host);
+      }
+      await closeContexts();
+    }
+    for (const w of [1920, 1366]) {
+      const one = got[`15@${w}`];
+      const two = got[`30@${w}`];
+      assert.ok(Math.abs(one.winner - two.winner) <= 0.02, `${w}: the winner at ${one.winner.toFixed(3)} (one ring) and ${two.winner.toFixed(3)} (two)`);
+      for (const [k, g] of [["one ring", one], ["two rings", two]] as const) {
+        assert.ok(g.gap >= 0 && g.gap <= 0.14, `${w}, ${k}: ${(g.gap * 100).toFixed(1)}% of the screen between the top three and the cards`);
+        assert.ok(g.top >= 0.08, `${w}, ${k}: the top three start ${(g.top * 100).toFixed(1)}% down, clear of the logo`);
+      }
+    }
   });
 
   test("each laptop shows its own Your game numbers", async () => {

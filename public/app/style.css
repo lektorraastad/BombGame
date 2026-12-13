@@ -1484,7 +1484,8 @@ main:not(.p-lobby) .finale .seat:not(.small) { --av: 1.5em; }
    height: 2.8vh with one ring, 4vh with two), so the circle doesn't jump when the results come. The
    award cards sit over the bottom of the ring, which has faded by then. From FINALE.CARDS_AT (--c on
    .p-finale) the dim seats, the ash, the dashed circles and the warm light fade, and the top three
-   lift 13vh together (the whole ring moves; everything else in it has gone). */
+   lift 7vh together in 600 ms (the whole ring moves; everything else in it has gone), so they sit
+   just above the cards. */
 .projector main.p-results.has-finale { gap: 0; padding-bottom: calc(1.35 * 2.8vh); }
 .projector main.p-results.has-finale:has(.seat.small) { padding-bottom: calc(1.35 * 4vh); }
 .has-finale > .r-awards { position: absolute; left: 50%; bottom: 7vh; translate: -50% 0; margin: 0; z-index: 8; }
@@ -1492,11 +1493,12 @@ main:not(.p-lobby) .finale .seat:not(.small) { --av: 1.5em; }
 .has-finale:has(> .r-awards) .p-finale .fuse,
 .has-finale:has(> .r-awards) .p-finale .empty,
 .has-finale:has(> .r-awards) .p-finale .warm { opacity: 0; }
-.has-finale:has(> .r-awards) .p-finale > .circle { translate: 0 -13vh; }
+.has-finale:has(> .r-awards) .p-finale > .circle { translate: 0 -7vh; }
 /* Two rings: the top three gathered small inside the inner ring. Once the ring has gone that limit
    no longer applies, so they also grow back to about the one-ring size (1 / 0.8) and land where the
-   one-ring group does (the origin, above the middle, keeps the group's centre in place). */
-.has-finale:has(> .r-awards):has(.seat.small) .p-finale > .circle { translate: 0 -13vh; scale: 1.25; transform-origin: 50% 34%; }
+   one-ring group does (the origin, above the middle, keeps the group's centre in place; 6vh, not
+   7vh, since the grown group ends a little higher). */
+.has-finale:has(> .r-awards):has(.seat.small) .p-finale > .circle { translate: 0 -6vh; scale: 1.25; transform-origin: 50% 34%; }
 
 /* The laptop's results with places (render-player.js): the finale in the student's own circle, bare
    (no panel), beside the "Your game" card; stacked above it under 1100px (.r-two, above). An oval
@@ -1673,10 +1675,10 @@ main:not(.p-lobby) .finale .seat:not(.small) { --av: 1.5em; }
   .has-finale:has(> .r-awards) .p-finale .empty { animation: fin-fade 400ms ease-out var(--t) both, fin-ring-out 500ms var(--c) forwards; }
   .has-finale:has(> .r-awards) .p-finale .warm { animation: fin-fade 900ms ease-out var(--h) both, fin-ring-out 500ms var(--c) forwards; }
   @keyframes fin-ring-out { from { opacity: 1; } to { opacity: 0; } }
-  .has-finale:has(> .r-awards) .p-finale > .circle { animation: fin-ring-up 900ms cubic-bezier(0.4, 0, 0.2, 1) var(--c) both; }
-  @keyframes fin-ring-up { from { translate: 0 0; } to { translate: 0 -13vh; } }
-  .has-finale:has(> .r-awards):has(.seat.small) .p-finale > .circle { animation: fin-ring-up-2 900ms cubic-bezier(0.4, 0, 0.2, 1) var(--c) both; }
-  @keyframes fin-ring-up-2 { from { translate: 0 0; scale: 1; } to { translate: 0 -13vh; scale: 1.25; } }
+  .has-finale:has(> .r-awards) .p-finale > .circle { animation: fin-ring-up 600ms cubic-bezier(0.4, 0, 0.2, 1) var(--c) both; }
+  @keyframes fin-ring-up { from { translate: 0 0; } to { translate: 0 -7vh; } }
+  .has-finale:has(> .r-awards):has(.seat.small) .p-finale > .circle { animation: fin-ring-up-2 600ms cubic-bezier(0.4, 0, 0.2, 1) var(--c) both; }
+  @keyframes fin-ring-up-2 { from { translate: 0 0; scale: 1; } to { translate: 0 -6vh; scale: 1.25; } }
   .has-finale .r-card { animation: fin-card 450ms ease-out both; }
   @keyframes fin-card { from { opacity: 0; translate: 0 4vh; } to { opacity: 1; translate: 0 0; } }
 }
