@@ -1082,6 +1082,33 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     assert.equal(await ann.locator("#nick").inputValue(), "Ann");
   });
 
+  test("a mistyped code says there is no game with that code, and the message goes when the code is fixed (polish batch 1)", async () => {
+    const page = await newPage("/", { width: 1366, height: 768 });
+    await page.locator("#code").fill("ZZZQ");
+    await page.locator("#nick").fill("Ann");
+    await page.click("#joinbtn");
+    await page.locator("#joinerror", { hasText: "No game with that code. Check the big screen" }).waitFor({ timeout: WAIT });
+    assert.ok(!(await page.locator("#joinerror").textContent()).includes("ended"));
+    // Typed or pasted, a change to the code takes the message away; so does a change to the name.
+    await page.locator("#code").focus();
+    await page.keyboard.press("End");
+    await page.keyboard.press("Backspace");
+    assert.equal(await page.locator("#joinerror").textContent(), "");
+    await page.locator("#code").fill("ZZZ");
+    await page.locator("#nick").fill("Ann");
+    await page.click("#joinbtn");
+    await page.locator("#joinerror", { hasText: "The room code has 4 letters" }).waitFor({ timeout: WAIT });
+    await page.locator("#code").selectText();
+    await page.keyboard.insertText("zz qq");
+    assert.equal(await page.locator("#code").inputValue(), "ZZQQ");
+    assert.equal(await page.locator("#joinerror").textContent(), "", "a paste clears it");
+    await page.click("#joinbtn");
+    await page.locator("#joinerror", { hasText: "No game with that code" }).waitFor({ timeout: WAIT });
+    await page.locator("#nick").press("End");
+    await page.keyboard.type("a");
+    assert.equal(await page.locator("#joinerror").textContent(), "", "a change to the name clears it");
+  });
+
   test("projector refresh keeps the game", async () => {
     const { host, code } = await hostRoom();
     const players = [await joinPlayer(code, "Ann"), await joinPlayer(code, "Ben")];

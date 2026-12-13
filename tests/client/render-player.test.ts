@@ -148,6 +148,7 @@ test("reasons are in plain English", () => {
     assert.ok(!t.includes("-"), `${r} -> ${t} looks like a code`);
   }
   assert.equal(reasonText("not-your-turn"), "Not your turn yet");
+  assert.equal(reasonText("no-room"), "No game with that code. Check the big screen");
 });
 
 const bomb = (over: Record<string, unknown> = {}): any =>

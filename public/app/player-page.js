@@ -58,9 +58,15 @@ nickBox.value = start.nickname;
 paintCode();
 /** The code before the latest edit: the cursor moves to the name when it has just become four letters. */
 let codeBefore = codeBox.value;
-/** After every edit of the code: the slots, and on to the name box if the code was just completed. */
+/** An error under the button goes as soon as the student fixes the code or the name (not while joining). */
+function editedBeforeJoining() {
+  if (!joined && conn === null) joinError("");
+}
+nickBox.addEventListener("input", editedBeforeJoining);
+/** After every edit of the code (typed or pasted): the slots, any old error, and on to the name box if the code was just completed. */
 function codeEdited() {
   paintCode();
+  editedBeforeJoining();
   if (movesToName(codeBefore, codeBox.value)) nickBox.focus();
   codeBefore = codeBox.value;
 }
@@ -240,7 +246,7 @@ function onMessage(msg) {
     paintWord(); // the sending tiles go
     draw();
   } else if (msg.t === "error") {
-    const end = terminalError(msg.reason);
+    const end = terminalError(msg.reason, joined);
     if (end) {
       if (msg.reason === "kicked" && pending) rememberKick(localStorage, pending.code);
       conn?.close();
