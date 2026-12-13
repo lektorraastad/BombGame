@@ -161,6 +161,14 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     assert.equal(await page.locator("#steps .host-steps li").count(), 4);
     await page.locator("summary >> text=Hide steps").waitFor({ state: "visible" });
     assert.equal(await page.locator("#welcome-demo").isVisible(), true);
+    // "Try the demo" looks like "How a lesson works": a name at the left, not a full-width bar (polish batch 1).
+    const look = await page.evaluate(() => {
+      const [demo, name, card] = ["#welcome-demo", "#steps .choice-name", ".host-card"].map((s) => document.querySelector(s)!.getBoundingClientRect());
+      return { demo: demo.left, name: name.left, width: demo.width, card: card.width, shadow: getComputedStyle(document.querySelector("#welcome-demo")!).boxShadow };
+    });
+    assert.ok(Math.abs(look.demo - look.name) < 2, `lined up: ${look.demo} against ${look.name}`);
+    assert.ok(look.width < look.card / 2, `not full width: ${look.width} of ${look.card}`);
+    assert.equal(look.shadow, "none");
     assert.equal(await page.locator("#more-link").getAttribute("href"), "/teachers");
     await page.click("#welcome-create");
     await page.locator("#signin-back", { hasText: "Welcome back" }).waitFor({ state: "visible", timeout: WAIT });

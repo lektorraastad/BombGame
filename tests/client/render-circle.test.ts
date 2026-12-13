@@ -160,8 +160,8 @@ test("style.css: the typing caret is steady; outside the bomb only the pops, the
   for (const m of caret) assert.ok(!/animation/.test(m[2]), m[1]);
   const moments = CSS.indexOf("/* ---- The moments");
   // The emoji page's own emoji pops when it changes (spec 4.8), and a new arrival's seat pops in. The
-  // first screens' flame flickers and the room code's caret blinks (polish batch 1).
-  assert.deepEqual([...CSS.slice(0, moments).matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]).sort(), ["code-blink", "logo-flicker", "seat-pop", "you-pop"]);
+  // first screens' flame flickers, the room code's caret blinks and the o and r rise once (polish batch 1).
+  assert.deepEqual([...CSS.slice(0, moments).matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]).sort(), ["code-blink", "logo-flicker", "seat-pop", "tile-rise", "you-pop"]);
 });
 
 test("nameClass steps by length: 10 → name, 11 → long-1, 14 → long-2, 16 → long-3, and emoji count as one character", () => {

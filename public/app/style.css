@@ -128,8 +128,15 @@ button:disabled { cursor: default; }
   position: relative; margin: calc(var(--draw) * 24 / 256 * 0.7) 0 0; font-size: calc(var(--draw) * 24 / 256 * 0.8); line-height: 1.45;
   color: color-mix(in srgb, var(--names) 82%, var(--stage));
 }
-/* The flame flickers about its base, calmer than in a game (0.9 s); still without motion. */
+/* The flame flickers about its base, calmer than in a game (0.9 s); still without motion. The "o" and
+   "r" of "word" start flat and rise once, 0.6 s after the page opens and 0.12 s apart, to show how the
+   bomb's letters match the word; without motion they are simply raised. The sentence is never redrawn. */
 @media (prefers-reduced-motion: no-preference) {
+  .first-line .tile.matched { animation: tile-rise 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both; animation-delay: 600ms; }
+  .first-line .tile.matched + .tile.matched { animation-delay: 720ms; }
+  @keyframes tile-rise {
+    from { transform: translateY(0); background: var(--tile); box-shadow: inset 0 -0.12em 0 var(--tile-edge), 0 0 0 var(--tile-ink); }
+  }
   .first .logo-flame { transform-box: fill-box; transform-origin: 50% 100%; animation: logo-flicker 0.9s ease-in-out infinite; }
   @keyframes logo-flicker {
     0%, 100% { transform: scale(1, 1) rotate(0deg); }
@@ -199,6 +206,11 @@ button:disabled { cursor: default; }
   box-shadow: inset 0 -8px 0 var(--edge);
 }
 :is(#join #joinbtn, .hostpage .spark-button):active { box-shadow: inset 0 -4px 0 var(--edge); }
+/* A small lift under a mouse only, so a tap on a touch screen doesn't leave it lifted. */
+@media (hover: hover) and (pointer: fine) {
+  :is(#join #joinbtn, .hostpage .spark-button) { transition: transform 150ms ease-out; }
+  :is(#join #joinbtn, .hostpage .spark-button):hover:not(:active) { transform: translateY(-3px); }
+}
 /* Errors under the button, in today's words; no space kept for one until there is one. */
 #join #joinerror, .hostpage .error { min-height: 0; margin: 0; font-size: clamp(16px, 2.6vh, 18px); }
 :is(#join #joinerror, .hostpage .error):not(:empty) { margin-top: 12px; }
@@ -1980,6 +1992,10 @@ p.sd-line { margin: 4px 0 0; font-weight: 600; color: var(--names); }
   font-family: var(--font-display); font-weight: 800; font-size: clamp(17px, 3vh, 21px);
   text-decoration: underline; text-decoration-color: var(--tile-edge); text-decoration-thickness: 2px; text-underline-offset: 6px; cursor: pointer;
 }
+/* "Try the demo" is a <button>: it drops the general button's width, margin, rounding and shadows, so it
+   looks like "How a lesson works" above it (first-screen.md 6). The 2 px press nudge stays. */
+.choice-link { width: auto; margin: 0; border-radius: 4px; box-shadow: none; }
+.choice-link:active:not(:disabled) { box-shadow: none; }
 .choice-toggle { color: var(--muted); font-size: clamp(14px, 2.3vh, 16px); }
 .choice-line { grid-column: 1 / -1; margin: 2px 0 0; color: var(--muted); font-size: clamp(14px, 2.3vh, 16px); }
 .host-choice .when-open, .host-choice[open] .when-closed { display: none; }
