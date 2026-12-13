@@ -143,6 +143,20 @@ test("more than 8 tied: no Comeback card, and Best ghost takes its place", () =>
   for (const a of awardsOf(room)) assert.ok(a.players.length > 0, `${a.kind} names someone`);
 });
 
+test("a tie above 8 left out before the 4-card limit: with 4 cards before it, Best ghost still shows", () => {
+  const { room, ids } = setup(12, { rarity: table({ strong: 900 }), settings: { comeback: true, comebackStreak: 2 } });
+  const ghosts = ids.filter((id) => id !== cur(room)).slice(0, 9);
+  for (const g of ghosts) room.context().loseLife(g);
+  for (const g of ghosts) ghost(room, g, "station");
+  turn(room, "street");
+  for (const g of ghosts) ghost(room, g, "stone");
+  assert.ok(ghosts.every((g) => room.players().find((p) => p.id === g)!.comebackUsed), "9 came back");
+  turn(room, "strong");
+  room.context().endGame([]);
+  // Earned: longest, rarest, most words (2 tied), comeback (9 tied: no card), best ghost.
+  assert.deepEqual(kinds(room), ["longest", "rarest", "mostWords", "bestGhost"]);
+});
+
 /** Two ghosts; g1 comes back. Public words: street, then strong. */
 function comebackGame(rarity: Rarity) {
   const { room, ids } = setup(5, { rarity, settings: { comeback: true, comebackStreak: 2 } });
