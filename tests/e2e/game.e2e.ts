@@ -1020,7 +1020,15 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const page = await newPage("/", { width: 1366, height: 768 });
     assert.equal(await page.title(), "Wordfire");
     const slots = "#code-slots .slot";
-    await page.locator("#code").pressSequentially("xavu");
+    const focused = (p: typeof page) => p.evaluate(() => document.activeElement?.id ?? "");
+    // The cursor starts in the room code, its first slot lit (polish batch 1, first-screen.md 1)...
+    assert.equal(await focused(page), "code");
+    assert.equal(await page.locator(`${slots}.next`).count(), 1);
+    await page.keyboard.type("xav");
+    assert.equal(await focused(page), "code");
+    // ...and moves on to the name after the fourth letter (first-screen.md 3).
+    await page.keyboard.type("u");
+    assert.equal(await focused(page), "nick");
     assert.equal(await page.locator(`${slots}.full`).count(), 4);
     assert.equal(await page.locator("#code-slots").textContent(), "XAVU");
     // Pasted over what was there: letters only, upper case, four at most.
@@ -1058,6 +1066,11 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const [card, show] = await page.evaluate(() =>
       [".join-card", ".join-show"].map((s) => document.querySelector(s)!.getBoundingClientRect().top));
     assert.ok(card < show, `form at ${card}, example at ${show}`);
+
+    // A join link that fills the code puts the cursor in the name box.
+    const linked = await newPage("/?code=ABCD", { width: 1366, height: 768 });
+    assert.equal(await linked.locator("#code").inputValue(), "ABCD");
+    assert.equal(await focused(linked), "nick");
 
     // The reconnect case: after a reload the saved code and name fill the slots and the name box.
     const { code } = await hostRoom();

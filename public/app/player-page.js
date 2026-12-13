@@ -11,7 +11,7 @@ import { createMotion } from "./motion.js";
 import { createKnockoutMoments, OUT_LEAD_MS } from "./knockout-moments.js";
 import { initialJoin, saveJoin, clearJoin, terminalError, joinStatusText, submitOutcome, rememberKick, wasKicked, KICKED_TEXT, promptKey, putBack, sendingExpired } from "./session.js";
 import { safeStore, readHostKey } from "./host-memory.js";
-import { cleanCode, codeSlots, firstScreen } from "./join-form.js";
+import { cleanCode, codeSlots, firstScreen, firstFocus, movesToName } from "./join-form.js";
 import { takesLetter } from "./type-anywhere.js";
 
 const TYPING_GAP_MS = 100; // at most 10 typing messages a second
@@ -53,11 +53,21 @@ function paintCode() {
 const start = initialJoin(sessionStorage, location.search);
 codeBox.value = start.code;
 nickBox.value = start.nickname;
+// The cursor starts in the room code, or in the name when the code is already there (first-screen.md 1).
+(firstFocus(start.code) === "nick" ? nickBox : codeBox).focus();
 paintCode();
+/** The code before the latest edit: the cursor moves to the name when it has just become four letters. */
+let codeBefore = codeBox.value;
+/** After every edit of the code: the slots, and on to the name box if the code was just completed. */
+function codeEdited() {
+  paintCode();
+  if (movesToName(codeBefore, codeBox.value)) nickBox.focus();
+  codeBefore = codeBox.value;
+}
 codeBox.addEventListener("input", () => {
   const clean = cleanCode(codeBox.value);
   if (clean !== codeBox.value) codeBox.value = clean;
-  paintCode();
+  codeEdited();
 });
 for (const type of ["focus", "blur"]) codeBox.addEventListener(type, paintCode);
 // A paste (or anything inserted more than one letter at a time) is cleaned before the box's
@@ -73,7 +83,7 @@ codeBox.addEventListener("beforeinput", (ev) => {
   codeBox.value = cleanCode(before + codeBox.value.slice(to));
   const at = Math.min(cleanCode(before).length, codeBox.value.length);
   codeBox.setSelectionRange(at, at);
-  paintCode();
+  codeEdited();
 });
 
 /** @type {any} */ let view = null;

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanCode, codeSlots, joinExample, joinLink, firstScreen } from "../../public/app/join-form.js";
+import { cleanCode, codeSlots, joinExample, joinLink, firstScreen, firstFocus, movesToName } from "../../public/app/join-form.js";
 import { tiles } from "../../public/app/tiles.js";
 
 /** How many times needle occurs in s. */
@@ -64,6 +64,21 @@ test("the teachers' line goes under the sentence, escaped; the students' screen 
   assert.ok(firstScreen("<b>").includes('<p id="join-line" class="first-note">&lt;b&gt;</p>'));
   const h = firstScreen("Open this page");
   assert.ok(h.indexOf("first-line") < h.indexOf("join-line"));
+});
+
+test("the cursor starts in the room code, or in the name when the code is already there (first-screen.md 1)", () => {
+  assert.equal(firstFocus(""), "code");
+  assert.equal(firstFocus("XAV"), "code");
+  assert.equal(firstFocus("xavu"), "nick");
+  assert.equal(firstFocus("XAVU"), "nick");
+});
+
+test("the cursor moves to the name only when the code has just become four letters (first-screen.md 3)", () => {
+  assert.equal(movesToName("XAV", "XAVU"), true);
+  assert.equal(movesToName("", "XAVU"), true, "a paste");
+  assert.equal(movesToName("XAVU", "XAVU"), false, "fixing a letter in a full code");
+  assert.equal(movesToName("XAVU", "XAV"), false);
+  assert.equal(movesToName("XA", "XAV"), false);
 });
 
 test("joinLink is the site and the room code", () => {

@@ -19,6 +19,27 @@ export function cleanCode(raw) {
 }
 
 /**
+ * Where the cursor starts on the join page: in the room code, or in the name box when a join link
+ * (or a reload) has already filled in the whole code (first-screen.md 1).
+ * @param {string} code the code box's text when the page opens
+ * @returns {"code" | "nick"}
+ */
+export function firstFocus(code) {
+  return cleanCode(code).length === CODE_LENGTH ? "nick" : "code";
+}
+
+/**
+ * Whether the cursor moves on to the name box: only when the code has just become four letters, so a
+ * student going back to fix a letter is not thrown out of the box (first-screen.md 3).
+ * @param {string} before the code before this edit
+ * @param {string} after the code after it
+ * @returns {boolean}
+ */
+export function movesToName(before, after) {
+  return before.length < CODE_LENGTH && after.length === CODE_LENGTH;
+}
+
+/**
  * The four slots drawn under the see-through code box: a letter tile for each typed letter, the slot
  * the next letter goes in marked (only while the box has the focus), and empty slots for the rest.
  * @param {string} value the box's text
