@@ -151,14 +151,17 @@ test("style.css: the pop lasts POP_MS and is off under reduced motion", () => {
   assert.match(reduced, /\.seat\.pop[^{]*\{[^}]*animation: none/);
 });
 
-test("style.css: the caret is steady; outside the bomb only the pops and the moments animate", () => {
+test("style.css: the typing caret is steady; outside the bomb only the pops, the first screens and the moments animate", () => {
+  // The projector's typing caret (.caret) never blinks. The room code's caret on the first screens does
+  // (code-blink, polish batch 1, first-screen.md 1): it is a different caret.
   assert.ok(!/caret-blink/.test(CSS), "no caret keyframes");
   const caret = [...CSS.matchAll(/([^{}]*\.caret[^{}]*)\{([^}]*)\}/g)];
   assert.ok(caret.length > 0, "a .caret rule");
   for (const m of caret) assert.ok(!/animation/.test(m[2]), m[1]);
   const moments = CSS.indexOf("/* ---- The moments");
-  // The emoji page's own emoji pops when it changes (spec 4.8), and a new arrival's seat pops in.
-  assert.deepEqual([...CSS.slice(0, moments).matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]).sort(), ["seat-pop", "you-pop"]);
+  // The emoji page's own emoji pops when it changes (spec 4.8), and a new arrival's seat pops in. The
+  // first screens' flame flickers (polish batch 1).
+  assert.deepEqual([...CSS.slice(0, moments).matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]).sort(), ["logo-flicker", "seat-pop", "you-pop"]);
 });
 
 test("nameClass steps by length: 10 → name, 11 → long-1, 14 → long-2, 16 → long-3, and emoji count as one character", () => {
