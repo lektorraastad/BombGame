@@ -496,11 +496,11 @@ function onMessage(msg) {
   } else if (msg.t === "view") {
     view = msg.view;
     if (rememberPending) {
-      // This computer's last room, for Back to room after the tab closes. A demo is never remembered.
+      // This computer's last room, for Back to room after the tab closes. A demo is never remembered,
+      // and never forgets a real room another tab remembered.
       rememberPending = false;
       const hostToken = sessionStorage.getItem(HOST_TOKEN);
-      if (view.demo === true) forgetLastRoom(store);
-      else if (hostToken) rememberRoom(store, { code, hostToken }, Date.now());
+      if (view.demo !== true && hostToken) rememberRoom(store, { code, hostToken }, Date.now());
     }
     if (view.demo === true) {
       if (sessionStorage.getItem(DEMO_FLAG) === null) sessionStorage.setItem(DEMO_FLAG, "1");

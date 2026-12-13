@@ -11,6 +11,11 @@ if (!HAVE_PLAYWRIGHT) test("Playwright is installed", () => assert.fail(notFound
 delete process.env.HOST_PASSCODE; // the dev server then uses "test"
 const PASSCODE = "test";
 const WAIT = 15_000;
+/** /host while this computer's room still runs shows Back to room first: take "Start a new room instead". */
+async function pastBackCard(page: any): Promise<void> {
+  await page.locator("#card-back").waitFor({ state: "visible", timeout: 15_000 });
+  await page.click("#back-new");
+}
 
 let pw: any;
 let browser: any;
@@ -85,6 +90,7 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     await host.locator(".p-code").waitFor({ timeout: WAIT });
     const before = await waitForKey(host, "v1.");
     const tab = await newTab(host, `/host#${DEV_LINK_SECRET}`, "domcontentloaded");
+    await pastBackCard(tab); // the first room still runs
     await tab.locator("#signin-back").waitFor({ timeout: WAIT });
     await tab.waitForSelector('body[data-link="linked"]', { timeout: WAIT }); // the server has answered
     assert.equal(await storedKey(tab), before, "the passcode key is kept");
@@ -196,8 +202,9 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     await page.locator(".p-code").waitFor({ timeout: WAIT });
     await page.locator('[data-mode="random"][aria-pressed="true"]').waitFor({ timeout: WAIT });
     await page.locator('[data-preset="fast"][aria-pressed="true"]').waitFor({ timeout: WAIT });
-    // End the room: the tab's room is forgotten, so the next /host visit starts at the Create screen.
+    // The room still runs, so the next /host visit offers it first; Start a new room instead opens the Create screen.
     const again = await newTab(page, "/host");
+    await pastBackCard(again);
     await again.locator('[data-create-mode="random"][aria-pressed="true"]').waitFor({ timeout: WAIT });
     await again.locator('[data-create-preset="fast"][aria-pressed="true"]').waitFor({ timeout: WAIT });
     assert.equal(await again.locator("#practice").isChecked(), false);
@@ -462,6 +469,7 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     await page.locator(".p-code").waitFor({ timeout: WAIT });
     const before = await page.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => k !== "wordfire.demoId").sort()));
     const again = await newTab(page, "/host");
+    await pastBackCard(again); // the first room still runs
     await again.click("#create-demo");
     await again.locator(".p-demo").waitFor({ timeout: WAIT });
     await again.locator("[data-start]").waitFor({ timeout: WAIT });
