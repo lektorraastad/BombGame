@@ -570,6 +570,12 @@ test("lobby: Copy link sits in the bottom-right row, between the count and More 
   assert.ok(codeRow.includes("p-code") && !codeRow.includes("data-copy-link"), codeRow);
 });
 
+test("lobby: a long address (a deploy preview's) may wrap; the live one stays on one line", () => {
+  const { room } = game({});
+  assert.match(draw(room, { site: "wordfire.netlify.app" }), /<p class="p-goto">Go to <strong>wordfire\.netlify\.app<\/strong>/);
+  assert.match(draw(room, { site: "deploy-preview-24--wordfire.netlify.app" }), /<p class="p-goto long">Go to <strong>deploy-preview-24--wordfire\.netlify\.app<\/strong>/);
+});
+
 test("demoStrip: nothing without demo; with it the line and both buttons", async () => {
   const { demoStrip } = await import("../../public/app/render-projector.js");
   assert.equal(demoStrip({}), "");

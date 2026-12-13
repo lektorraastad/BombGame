@@ -838,6 +838,7 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
 /* In the lobby the address is the one thing students copy letter by letter, so it is big, and on one
    line (sized in --cu, so it holds in a laptop window and with the panel open). The logo is smaller. */
 .p-lobby .p-goto { font-size: calc(6.1 * var(--cu)); white-space: nowrap; }
+.p-lobby .p-goto.long { white-space: normal; text-wrap: balance; }
 .p-lobby .logo-large { height: 6.4vh; }
 .p-goto strong { color: var(--spark); }
 .p-code { flex: none; font-size: 10vh; margin: 1.2vh 0 0.6vh; }

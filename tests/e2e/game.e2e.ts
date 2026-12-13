@@ -1641,7 +1641,8 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
         const where = `lobby with ${n} at ${viewport.width}×${viewport.height}`;
         // The logo's own box (its letters' line box reaches a little past the drawing).
         const height = await host.evaluate(() => document.querySelector("#projector .logo-large")!.getBoundingClientRect().height);
-        if (viewport.height === 1080) assert.ok(height >= 90 && height <= 110, `${where}: the logo is ${height.toFixed(1)} px tall`);
+        // Smaller since polish batch 1 (the lobby fix 5): about 69 px at 1080, so the address can be bigger.
+        if (viewport.height === 1080) assert.ok(height >= 66 && height <= 72, `${where}: the logo is ${height.toFixed(1)} px tall`);
         assert.deepEqual(boxProblems(g, [
           ["logo", "goto"], ["logo", "code"], ["logo", "seat"], ["logo", "bomb"], ["logo", "count"], ["logo", "corner"],
           ["goto", "code"], ["goto", "seat"], ["code", "seat"], ["code", "bomb"],
@@ -2509,7 +2510,10 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       const segs = [...document.querySelectorAll("#projector .p-corner.left .p-seg")].map((e) => { const b = e.getBoundingClientRect(); return b.top + b.height / 2; });
       const goto = document.querySelector("#projector .p-goto");
       const buttons = [...document.querySelectorAll("#projector .p-corner.right button")].map((e) => e.getBoundingClientRect());
-      return { labels, segs, link: r("#projector [data-copy-link]"), more: r("#projector [data-more]"), count: r("#projector .p-count"),
+      const range = document.createRange(); range.selectNodeContents(goto); const text = range.getBoundingClientRect();
+      const box = document.getElementById("projector").getBoundingClientRect();
+      const gotoFits = text.left >= box.left - 0.5 && text.right <= box.right + 0.5;
+      return { gotoFits, labels, segs, link: r("#projector [data-copy-link]"), more: r("#projector [data-more]"), count: r("#projector .p-count"),
         gotoSize: parseFloat(getComputedStyle(goto).fontSize), gotoHeight: goto.getBoundingClientRect().height,
         logo: r("#projector .p-lobby .logo-large"), overflow: buttons.some((b) => b.right > innerWidth + 0.5 || b.left < -0.5) };
     })()`) as Promise<any>;
@@ -2522,7 +2526,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       assert.ok(Math.abs(m.labels[0] - m.labels[1]) < 1, `${tag}: Mode and Setup on one line ${m.labels}`);
       assert.ok(Math.abs(m.more.mid - m.segs[0]) < 2, `${tag}: the right buttons line up with Mode and Setup (${m.more.mid} vs ${m.segs[0]})`);
       assert.ok(Math.abs(m.link.mid - m.more.mid) < 1 && m.link.left > m.count.right && m.link.right < m.more.left, `${tag}: Copy link between the count and More settings`);
-      assert.ok(m.gotoHeight < 1.5 * m.gotoSize, `${tag}: the address is one line`);
+      assert.ok(m.gotoHeight < 1.5 * m.gotoSize && m.gotoFits, `${tag}: the address is one line, inside the screen`);
       assert.ok(!m.overflow, `${tag}: no corner button off the screen`);
       if (size.width === 1920) {
         assert.ok(Math.abs(m.gotoSize - 60) <= 1, `the address is about 60px (${m.gotoSize})`);
@@ -2548,8 +2552,44 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       const open = await measure();
       assert.equal(open.link.visible, false, `${tag}: no Copy link with the panel open`);
       assert.ok(!open.overflow, `${tag}: no corner button off the screen with the panel open`);
+      assert.ok(open.gotoHeight < 1.5 * open.gotoSize && open.gotoFits, `${tag}: the address is one line, inside the screen, with the panel open`);
       await host.click("#overlayclose");
       await host.evaluate('Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.reject(new Error("no")) }, configurable: true })');
+    }
+  });
+
+  test("a deploy preview's long address wraps onto two lines inside the screen, at the same size", async () => {
+    // As long as a preview's address (deploy-preview-24--wordfire.netlify.app, plus the dev server's port);
+    // .netlify.app itself is always sent over https by the browser, so a .test name stands in for it.
+    const long = "deploy-preview-24--wordfire.netlify.test";
+    const origin = server.url.replace("127.0.0.1", long);
+    const b = await pw.chromium.launch({ args: [`--host-resolver-rules=MAP ${long} 127.0.0.1`, "--proxy-server=direct://"] });
+    try {
+      const page = await b.newPage({ viewport: { width: 1920, height: 1080 } });
+      // A plain-http made-up name isn't a secure page, so crypto.randomUUID is missing there (the real
+      // preview is https): a stand-in, for this layout test only.
+      await page.addInitScript('if (!crypto.randomUUID) crypto.randomUUID = () => "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (c ^ (Math.random() * 16) >> (c / 4)).toString(16));');
+      await page.goto(origin + "/host");
+      await page.click("#havepass");
+      await page.fill("#passcode", PASSCODE);
+      await page.click("#createbtn");
+      await page.locator(".p-code").waitFor({ timeout: WAIT });
+      for (const size of [{ width: 1920, height: 1080 }, { width: 1366, height: 641 }]) {
+        await page.setViewportSize(size);
+        await page.waitForTimeout(300);
+        const m = await page.evaluate(`(() => {
+          const goto = document.querySelector("#projector .p-goto");
+          const range = document.createRange(); range.selectNodeContents(goto);
+          const rects = [...range.getClientRects()];
+          const box = document.getElementById("projector").getBoundingClientRect();
+          return { text: goto.textContent, size: parseFloat(getComputedStyle(goto).fontSize), cu: parseFloat(getComputedStyle(document.querySelector("#projector .p-lobby")).getPropertyValue("--cu")),
+            fits: rects.every((r) => r.left >= box.left - 0.5 && r.right <= box.right + 0.5) };
+        })()`) as any;
+        assert.ok(m.text.includes(long), m.text);
+        assert.ok(m.fits, `${size.width}x${size.height}: the long address stays inside the screen`);
+      }
+    } finally {
+      await b.close();
     }
   });
 

@@ -114,6 +114,8 @@ function segmented(label, attr, choices, chosen) {
  */
 function lobby(view, ui) {
   const site = ui.site ? esc(ui.site) : "this website";
+  // A deploy preview's address is about twice the live one's: it may wrap, at the same size, rather than run off the screen.
+  const long = String(ui.site ?? "").length > 24 ? " long" : "";
   const n = Array.isArray(view.players) ? view.players.length : 0;
   const locked = view.locked ? `<p class="p-locked">The game is locked: nobody new can join</p>` : "";
   // Nobody has lives until the game starts (the engine has everyone "not alive" in the lobby), so
@@ -130,7 +132,7 @@ function lobby(view, ui) {
   const count = n ? `<strong>${n}</strong> joined` : "Waiting for players…";
   return `<main class="p-lobby">
 ${renderLogo("large")}
-<p class="p-goto">Go to <strong>${site}</strong> and enter the code</p>
+<p class="p-goto${long}">Go to <strong>${site}</strong> and enter the code</p>
 <div class="p-code-row"><div class="p-code">${tiles(String(view.code ?? ""))}</div></div>
 ${ring({ ...view, players }, ui, bomb, centre, { ready }, true)}
 <div class="p-corner left">${segmented("Mode", "data-mode", MODES, setup.mode)}<div class="p-setup">${segmented("Setup", "data-preset", PRESETS, setup.preset)}<p class="p-setup-line">${esc(setupLine(view.setup))}</p></div></div>
