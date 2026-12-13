@@ -131,15 +131,16 @@ function lobby(view, ui) {
   return `<main class="p-lobby">
 ${renderLogo("large")}
 <p class="p-goto">Go to <strong>${site}</strong> and enter the code</p>
-<div class="p-code-row"><div class="p-code">${tiles(String(view.code ?? ""))}</div>${copyLink(ui)}</div>
+<div class="p-code-row"><div class="p-code">${tiles(String(view.code ?? ""))}</div></div>
 ${ring({ ...view, players }, ui, bomb, centre, { ready }, true)}
 <div class="p-corner left">${segmented("Mode", "data-mode", MODES, setup.mode)}<div class="p-setup">${segmented("Setup", "data-preset", PRESETS, setup.preset)}<p class="p-setup-line">${esc(setupLine(view.setup))}</p></div></div>
-<div class="p-corner right">${locked}<div class="p-corner-row"><p class="p-count">${count}</p><button type="button" data-more>⚙ More settings</button><button type="button" data-sound>${esc(ui.soundText ?? "Sound: Normal")}</button></div></div>
+<div class="p-corner right">${locked}<div class="p-corner-row"><p class="p-count">${count}</p>${copyLink(ui)}<button type="button" data-more>⚙ More settings</button><button type="button" data-sound>${esc(ui.soundText ?? "Sound: Normal")}</button></div></div>
 </main>`;
 }
 
 /**
- * "Copy link" under the code, and the link in a box when the clipboard refused. The link is only the
+ * "Copy link" in the bottom-right row, between the count and More settings, and the link in a box
+ * above the row when the clipboard refused. The link is only the
  * room code, which is on the screen already.
  * @param {ProjectorUi} ui
  */

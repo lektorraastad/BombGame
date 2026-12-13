@@ -560,6 +560,16 @@ test("lobby: Copy link beside the code; Copied after; the fallback box holds the
   assert.ok(!draw(room).includes("tok-secret"), "no tokens");
 });
 
+test("lobby: Copy link sits in the bottom-right row, between the count and More settings, not beside the code", () => {
+  const { room } = game({});
+  const html = draw(room);
+  const row = html.match(/<div class="p-corner-row">(.*?)<\/div><\/div>\n<\/main>/s)?.[1] ?? "";
+  const at = (s: string) => row.indexOf(s);
+  assert.ok(at("p-count") >= 0 && at("data-copy-link") > at("p-count") && at("data-more") > at("data-copy-link"), row);
+  const codeRow = html.match(/<div class="p-code-row">.*?<\/div>\n/s)?.[0] ?? "";
+  assert.ok(codeRow.includes("p-code") && !codeRow.includes("data-copy-link"), codeRow);
+});
+
 test("demoStrip: nothing without demo; with it the line and both buttons", async () => {
   const { demoStrip } = await import("../../public/app/render-projector.js");
   assert.equal(demoStrip({}), "");

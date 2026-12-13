@@ -2494,6 +2494,65 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     }
   });
 
+  test("the lobby's bottom line, Copy link in the corner, and the address", async () => {
+    const host = await newPage("/host", { width: 1920, height: 1080 });
+    await host.evaluate('Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.reject(new Error("no")) }, configurable: true })');
+    await host.click("#havepass");
+    await host.fill("#passcode", PASSCODE);
+    await host.click("#createbtn");
+    const code = (await host.locator(".p-code").textContent({ timeout: WAIT })).trim();
+    for (let i = 0; i < 12; i++) await wsPlayer(code, `Player${i + 1}`);
+    await host.locator("#projector .p-count strong", { hasText: "12" }).waitFor({ timeout: WAIT });
+    const measure = () => host.evaluate(`(() => {
+      const r = (sel) => { const e = document.querySelector(sel); if (!e) return null; const b = e.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left, right: b.right, width: b.width, height: b.height, mid: b.top + b.height / 2, visible: b.width > 0 && getComputedStyle(e).visibility !== "hidden" }; };
+      const labels = [...document.querySelectorAll("#projector .p-corner.left .p-group-label")].map((e) => e.getBoundingClientRect().top);
+      const segs = [...document.querySelectorAll("#projector .p-corner.left .p-seg")].map((e) => { const b = e.getBoundingClientRect(); return b.top + b.height / 2; });
+      const goto = document.querySelector("#projector .p-goto");
+      const buttons = [...document.querySelectorAll("#projector .p-corner.right button")].map((e) => e.getBoundingClientRect());
+      return { labels, segs, link: r("#projector [data-copy-link]"), more: r("#projector [data-more]"), count: r("#projector .p-count"),
+        gotoSize: parseFloat(getComputedStyle(goto).fontSize), gotoHeight: goto.getBoundingClientRect().height,
+        logo: r("#projector .p-lobby .logo-large"), overflow: buttons.some((b) => b.right > innerWidth + 0.5 || b.left < -0.5) };
+    })()`) as Promise<any>;
+    for (const size of [{ width: 1920, height: 1080 }, { width: 1366, height: 641 }]) {
+      await host.setViewportSize(size);
+      await host.waitForTimeout(300);
+      const m = await measure();
+      const tag = `${size.width}x${size.height}`;
+      assert.equal(m.labels.length, 2, tag);
+      assert.ok(Math.abs(m.labels[0] - m.labels[1]) < 1, `${tag}: Mode and Setup on one line ${m.labels}`);
+      assert.ok(Math.abs(m.more.mid - m.segs[0]) < 2, `${tag}: the right buttons line up with Mode and Setup (${m.more.mid} vs ${m.segs[0]})`);
+      assert.ok(Math.abs(m.link.mid - m.more.mid) < 1 && m.link.left > m.count.right && m.link.right < m.more.left, `${tag}: Copy link between the count and More settings`);
+      assert.ok(m.gotoHeight < 1.5 * m.gotoSize, `${tag}: the address is one line`);
+      assert.ok(!m.overflow, `${tag}: no corner button off the screen`);
+      if (size.width === 1920) {
+        assert.ok(Math.abs(m.gotoSize - 60) <= 1, `the address is about 60px (${m.gotoSize})`);
+        assert.ok(Math.abs(m.logo.height - 69) <= 1, `the lobby logo is about 69px (${m.logo.height})`);
+      }
+      // "Copied" keeps Copy link's width; a refused clipboard shows the box without moving the count.
+      await host.click("[data-copy-link]");
+      await host.locator("[data-link-fallback]").waitFor({ timeout: WAIT });
+      const after = await measure();
+      assert.ok(Math.abs(after.count.left - m.count.left) <= 1 && Math.abs(after.count.top - m.count.top) <= 1, `${tag}: the count stays put`);
+      assert.ok(Math.abs(after.link.width - m.link.width) <= 0.5, `${tag}: same width after the click`);
+      await host.reload();
+      await host.locator("#projector .p-count strong", { hasText: "12" }).waitFor({ timeout: WAIT });
+      await host.evaluate('Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.resolve() }, configurable: true })');
+      await host.click("[data-copy-link]");
+      await host.locator("[data-copy-link]", { hasText: "Copied" }).waitFor({ timeout: WAIT });
+      const copied = await measure();
+      assert.ok(Math.abs(copied.link.width - m.link.width) <= 0.5, `${tag}: Copied is as wide as Copy link (${copied.link.width} vs ${m.link.width})`);
+      assert.ok(Math.abs(copied.count.left - m.count.left) <= 0.5, `${tag}: the count doesn't jump`);
+      // With the Control panel open, the lobby's Copy link hides (the panel has its own).
+      await host.click("#projector [data-more]");
+      await host.locator("#overlay .ctl").waitFor({ timeout: WAIT });
+      const open = await measure();
+      assert.equal(open.link.visible, false, `${tag}: no Copy link with the panel open`);
+      assert.ok(!open.overflow, `${tag}: no corner button off the screen with the panel open`);
+      await host.click("#overlayclose");
+      await host.evaluate('Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.reject(new Error("no")) }, configurable: true })');
+    }
+  });
+
   test("Start is the bomb: disabled at 1 player, Enter on the focused bomb starts a game with 2", async () => {
     const { host, code } = await hostRoom();
     const start = host.locator("#projector [data-start]");
