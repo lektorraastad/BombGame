@@ -15,6 +15,7 @@ import { safeStore, readHostKey, saveHostKey, forgetHostKey, readChoices, rememb
 import { claimLink, linkSecretFrom } from "./host-link.js";
 import { chooseCard, modeLine, createSetupLine, linkMessage } from "./host-cards.js";
 import { createPlayers, loadBotWords } from "./demo-players.js";
+import { rememberRoom, readLastRoom, forgetLastRoom, checkRoom, backLineHtml } from "./host-return.js";
 import { renderHostBar, barShown, barFocusAfter, END_CONFIRM_MS } from "./host-bar.js";
 
 const HOST_TOKEN = "bomb.hostToken";
@@ -115,12 +116,16 @@ let startForm = "create";
 let passcodeOpen = false;
 let rejoinOpen = false;
 let stepsOpen = false;
+/** This computer's last room, still running (from the check on load): the back card shows. @type {{ code: string, students: number } | null} */
+let backRoom = null;
+/** The next view after a welcome says whether this room is a demo, and so whether it is remembered. */
+let rememberPending = false;
 /** The Create card's Mode, Setup and theme: this computer's last ones, or Classic and Normal. */
 let choices = createChoices(readChoices(store));
 
-const CARDS = ["welcome", "create", "link-needed", "rejoin"];
+const CARDS = ["welcome", "create", "link-needed", "rejoin", "back"];
 /** @type {Record<string, string>} */
-const CARD_IDS = { welcome: "card-welcome", create: "card-create", "link-needed": "card-link", rejoin: "card-rejoin" };
+const CARD_IDS = { welcome: "card-welcome", create: "card-create", "link-needed": "card-link", rejoin: "card-rejoin", back: "card-back" };
 const LEFT_LINE = "Open this page on the screen the class can see.";
 const WELCOME_LINE = "A word game for English lessons. Students play on their laptops, and you run it from the big screen.";
 // The students' drawing and sentence, drawn once, with the teachers' own line under it (render() changes its text).
@@ -129,7 +134,7 @@ $("first-show").innerHTML = firstScreen(LEFT_LINE);
 /** Shows the one card for this computer's state, with the Create card's choices painted. */
 function render() {
   const remembered = readHostKey(store) !== null;
-  const card = chooseCard({ hasKey: remembered, justLinked, passcodeOpen, rejoinOpen, stepsOpen });
+  const card = chooseCard({ hasKey: remembered, justLinked, passcodeOpen, rejoinOpen, stepsOpen, back: backRoom !== null });
   for (const name of CARDS) $(CARD_IDS[name]).hidden = name !== card;
   $("join-line").textContent = card === "welcome" ? WELCOME_LINE : LEFT_LINE;
   // "You're in" is only true right after the host link; reached from "How a lesson works" it is just the steps.
@@ -141,6 +146,10 @@ function render() {
   $("rejoinpass-row").hidden = remembered;
   for (const b of document.querySelectorAll("[data-create-mode]")) b.setAttribute("aria-pressed", String(/** @type {HTMLElement} */ (b).dataset.createMode === choices.mode));
   for (const b of document.querySelectorAll("[data-create-preset]")) b.setAttribute("aria-pressed", String(/** @type {HTMLElement} */ (b).dataset.createPreset === choices.preset));
+  if (backRoom) {
+    $("back-line").innerHTML = backLineHtml(backRoom.code, backRoom.students);
+    $("back-btn").textContent = `Back to room ${backRoom.code}`;
+  }
   $("mode-line").textContent = modeLine(choices.mode);
   $("setup-line").textContent = createSetupLine(choices.mode, choices.preset);
 }
@@ -226,10 +235,14 @@ function showStart(text) {
   $("rejoinerror").textContent = startForm === "rejoin" ? text : "";
   /** @type {HTMLButtonElement} */ ($("createbtn")).disabled = false;
   /** @type {HTMLButtonElement} */ ($("rejoinbtn")).disabled = false;
+  /** @type {HTMLButtonElement} */ ($("back-btn")).disabled = false;
 }
 
-/** Forget the room this tab was hosting. */
+/** Forget the room this tab was hosting, here and in this computer's memory. */
 function forgetRoom() {
+  if (code) forgetLastRoom(store, code);
+  backRoom = null;
+  rememberPending = false;
   sessionStorage.removeItem(HOST_TOKEN);
   sessionStorage.removeItem(HOST_CODE);
   sessionStorage.removeItem(DEMO_FLAG);
@@ -356,6 +369,30 @@ function leaveDemo() {
 $("welcome-demo").addEventListener("click", () => void startDemo());
 onLink("create-demo", () => void startDemo());
 
+// "Back to room": this computer's last room, found still running when the page loaded. The host
+// token goes back into this tab, as if the tab had never closed.
+/** The back card's host token (never shown). */
+let backToken = "";
+$("back-btn").addEventListener("click", () => {
+  if (!backRoom || !backToken) return;
+  startForm = "create";
+  code = backRoom.code;
+  sessionStorage.setItem(HOST_CODE, code);
+  sessionStorage.setItem(HOST_TOKEN, backToken);
+  /** @type {HTMLButtonElement} */ ($("back-btn")).disabled = true;
+  // If the room has closed after all, the Create card says so, with the passcode box on a computer
+  // that isn't remembered (as for a reloaded passcode room).
+  if (readHostKey(store) === null) passcodeOpen = true;
+  connect({ t: "host", code, token: tabToken("bomb.token"), hostToken: backToken });
+});
+onLink("back-new", () => {
+  // The old room runs on until it idles out; this visit just stops offering it.
+  backRoom = null;
+  if (readHostKey(store) === null) passcodeOpen = true; // a room made with the passcode: its box shows
+  render();
+  /** @type {HTMLElement} */ ($("createbtn")).focus();
+});
+
 // A projector tab that was closed or crashed: reattach to the running room with its code and the
 // passcode (or the remembered key).
 rejoinCode.addEventListener("input", () => {
@@ -400,6 +437,7 @@ onLink("create-steps", () => {
 /** Forget this computer: its key goes, and the host link card shows. */
 function forgetComputer() {
   forgetHostKey(store);
+  forgetLastRoom(store); // and its last room: Back to room would need nothing typed either
   justLinked = false;
   stepsOpen = false;
   /** @type {HTMLDetailsElement} */ ($("steps")).open = false;
@@ -446,6 +484,7 @@ function onMessage(msg) {
       sessionStorage.setItem(HOST_TOKEN, msg.hostToken);
       sessionStorage.setItem(HOST_CODE, msg.code);
     }
+    rememberPending = true; // the next view says whether it is a demo
     // From now on a reconnect rejoins this room; it never creates another one.
     conn?.setHello({ t: "host", code, token: tabToken("bomb.token"), hostToken: sessionStorage.getItem(HOST_TOKEN) ?? "" });
     passBox.value = "";
@@ -456,6 +495,13 @@ function onMessage(msg) {
     $("projector").hidden = false;
   } else if (msg.t === "view") {
     view = msg.view;
+    if (rememberPending) {
+      // This computer's last room, for Back to room after the tab closes. A demo is never remembered,
+      // and never forgets a real room another tab remembered.
+      rememberPending = false;
+      const hostToken = sessionStorage.getItem(HOST_TOKEN);
+      if (view.demo !== true && hostToken) rememberRoom(store, { code, hostToken }, Date.now());
+    }
     if (view.demo === true) {
       if (sessionStorage.getItem(DEMO_FLAG) === null) sessionStorage.setItem(DEMO_FLAG, "1");
       void startPlayers();
@@ -1047,11 +1093,37 @@ linking.then((result) => {
 {
   const storedCode = sessionStorage.getItem(HOST_CODE);
   const storedToken = sessionStorage.getItem(HOST_TOKEN);
+  const last = storedCode && storedToken ? null : readLastRoom(store, Date.now());
   if (storedCode && storedToken) {
     code = storedCode;
     demoClosing = sessionStorage.getItem(DEMO_FLAG) !== null;
     setStartError("Reconnecting to your room…");
     connect({ t: "host", code: storedCode, token: tabToken("bomb.token"), hostToken: storedToken });
+  } else if (last) {
+    // The tab closed while this computer's room was running: ask whether it still is, quietly.
+    const card = /** @type {HTMLElement} */ (document.querySelector(".host-card"));
+    card.classList.add("checking");
+    void checkRoom({
+      room: last,
+      token: tabToken("bomb.token"),
+      connect: (hello, onMessage) => {
+        const c = createConnection(deps(), onMessage, () => {});
+        c.setHello(hello);
+        return c;
+      },
+      setTimeout: (fn, ms) => setTimeout(fn, ms),
+      clearTimeout: (h) => clearTimeout(h),
+    }).then((found) => {
+      card.classList.remove("checking");
+      // Something else started meanwhile (a click on a link, a room): the answer no longer matters.
+      if (hosting || conn) return;
+      if (found === "gone") return void forgetLastRoom(store, last.code);
+      if (found === null) return; // no answer in time: kept for the next visit (3 hours at most)
+      backRoom = found;
+      backToken = last.hostToken;
+      render();
+      $("back-btn").focus();
+    });
   }
 }
 

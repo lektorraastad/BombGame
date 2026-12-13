@@ -3,14 +3,16 @@
 import { setupLine } from "./host-bar.js";
 
 /**
- * The four cards: "welcome" (a first visit with the host link, or "How a lesson works"), "create"
+ * The five cards: "welcome" (a first visit with the host link, or "How a lesson works"), "create"
  * (the Create screen, with the passcode box when this computer isn't remembered), "link-needed"
- * (a computer that isn't remembered and has no link) and "rejoin" (Reconnect to a running room).
- * @param {{ hasKey: boolean, justLinked: boolean, passcodeOpen: boolean, rejoinOpen: boolean, stepsOpen: boolean }} s
- * @returns {"welcome" | "create" | "link-needed" | "rejoin"}
+ * (a computer that isn't remembered and has no link), "rejoin" (Reconnect to a running room) and
+ * "back" (this computer's last room is still running: Back to room).
+ * @param {{ hasKey: boolean, justLinked: boolean, passcodeOpen: boolean, rejoinOpen: boolean, stepsOpen: boolean, back: boolean }} s
+ * @returns {"welcome" | "create" | "link-needed" | "rejoin" | "back"}
  */
 export function chooseCard(s) {
   if (s.rejoinOpen) return "rejoin";
+  if (s.back) return "back";
   if (s.justLinked || s.stepsOpen) return "welcome";
   if (s.hasKey || s.passcodeOpen) return "create";
   return "link-needed";

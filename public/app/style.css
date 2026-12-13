@@ -2026,6 +2026,12 @@ p.sd-line { margin: 4px 0 0; font-weight: 600; color: var(--names); }
 .hostpage #signin-first { margin-bottom: 4px; }
 .hostpage .remember.practice { margin: 0 0 clamp(10px, 2.4vh, 16px); font-size: clamp(15px, 2.6vh, 18px); }
 #card-create .host-links { justify-content: space-between; }
+/* "Back to room": the line reads in the names' colour, the room code in the spark colour. While the
+   page asks whether the room still runs (at most 3 s), the card is hidden, so no button changes under a click. */
+#back-line { color: var(--names); }
+.back-code { color: var(--spark); font-family: var(--font-display); font-weight: 800; letter-spacing: 0.04em; }
+.back-count { white-space: nowrap; }
+.host-card.checking { visibility: hidden; }
 
 /* Copy link: beside the room code on the waiting screen and beside "Room ABCD" in the control panel. */
 .p-code-row { flex: none; position: relative; display: flex; justify-content: center; }

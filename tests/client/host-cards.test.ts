@@ -3,7 +3,13 @@ import assert from "node:assert/strict";
 import { chooseCard, MODE_LINES, modeLine, createSetupLine, CARD_PRESETS, linkMessage } from "../../public/app/host-cards.js";
 import { PRESETS } from "../../src/engine/presets.ts";
 
-const state = (over: Record<string, unknown> = {}): any => ({ hasKey: false, justLinked: false, passcodeOpen: false, rejoinOpen: false, stepsOpen: false, ...over });
+const state = (over: Record<string, unknown> = {}): any => ({ hasKey: false, justLinked: false, passcodeOpen: false, rejoinOpen: false, stepsOpen: false, back: false, ...over });
+
+test("chooseCard: a running room of this computer's comes before every card but Reconnect", () => {
+  assert.equal(chooseCard(state({ back: true })), "back");
+  assert.equal(chooseCard(state({ back: true, hasKey: true, justLinked: true, stepsOpen: true, passcodeOpen: true })), "back");
+  assert.equal(chooseCard(state({ back: true, rejoinOpen: true })), "rejoin");
+});
 
 test("chooseCard: reconnect first, then the welcome, then Create, else the host link card", () => {
   assert.equal(chooseCard(state({ rejoinOpen: true, hasKey: true, justLinked: true })), "rejoin");

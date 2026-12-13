@@ -15,6 +15,11 @@ if (!HAVE_PLAYWRIGHT) test("Playwright is installed", () => assert.fail(notFound
 delete process.env.HOST_PASSCODE; // the dev server then uses "test"
 const PASSCODE = "test";
 const WAIT = 15_000;
+/** /host while this computer's room still runs shows Back to room first: take "Start a new room instead". */
+async function pastBackCard(page: any): Promise<void> {
+  await page.locator("#card-back").waitFor({ state: "visible", timeout: 15_000 });
+  await page.click("#back-new");
+}
 /** The finale's length, from when the results show to its end picture. */
 const FINALE_END_MS = FINALE.END;
 
@@ -2412,6 +2417,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
 
     // A second visit in the same browser: Welcome back, and Create a room needs no passcode.
     const back = await newTab(first, "/host");
+    await pastBackCard(back); // the first room still runs
     await back.locator("#signin-back").waitFor({ timeout: WAIT });
     assert.equal(await back.locator("#signin-first").isHidden(), true);
     assert.equal(await back.locator("#forget-link").isVisible(), true);
@@ -2434,6 +2440,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
 
     // Forget this computer: the key is gone and the passcode is asked for again.
     const forget = await newTab(first, "/host");
+    await pastBackCard(forget); // the second room still runs
     await forget.click("#forget-link");
     await forget.locator("#card-link").waitFor({ state: "visible", timeout: WAIT });
     assert.equal(await forget.locator("#signin-back").isHidden(), true);
@@ -2537,7 +2544,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
       new MutationObserver(() => w.drawnThemes.push(document.documentElement.dataset.theme))
         .observe(document.getElementById("projector")!, { childList: true });
     });
-    await next.click("#havepass");
+    await pastBackCard(next); // the first room still runs; this opens the Create card with the passcode box
     await next.fill("#passcode", PASSCODE);
     await next.click("#createbtn");
     await next.locator(".p-code").waitFor({ timeout: WAIT });
@@ -2811,7 +2818,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     // The same computer next time: unticked, and an old stored value is removed.
     await host.evaluate(() => localStorage.setItem("wordfire.practice", "true"));
     const again = await newTab(host, "/host");
-    await again.click("#havepass");
+    await pastBackCard(again); // the first room still runs; this opens the Create card with the passcode box
     assert.equal(await again.locator("#practice").isChecked(), false, "never remembered");
     assert.equal(await again.evaluate(() => localStorage.getItem("wordfire.practice")), null, "the old value is removed");
 
