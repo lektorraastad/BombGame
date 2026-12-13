@@ -293,7 +293,7 @@ main.lobby .result:empty { display: none; }
 .picker { width: 100%; min-width: 0; }
 .ring {
   position: relative; isolation: isolate; width: min(600px, 100vh - 110px, 100%); aspect-ratio: 1; margin: 0 auto;
-  container-type: size; border-radius: 50%; display: grid; place-items: center; --bomb-size: 24cqw;
+  container-type: size; border-radius: 50%; display: grid; place-items: center; --bomb-size: 20cqw;
 }
 .ring::before {
   content: ""; position: absolute; z-index: -1; inset: -7%; border-radius: 50%;
@@ -459,7 +459,7 @@ main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main
 .arena .circle.compact:not(:has(> .seat:nth-child(19))) { --seat-size: max(14px, 3.4cqh); }
 .arena .circle.compact:has(> .seat:nth-child(19)):not(:has(> .seat:nth-child(21))) { --seat-size: max(12px, 3cqh); }
 .arena .circle { --bomb-size: 32cqh; }
-.arena .circle:has(.seat.small) { --bomb-size: 37cqh; }
+.arena .circle:has(.seat.small) { --bomb-size: 32cqh; }
 /* A last word is one row of tiles, never split mid-word (as on the projector): the seat grows to fit. */
 .circle.compact .seat { max-width: none; }
 .circle.compact .seat .last-word { max-width: none; }
@@ -483,18 +483,25 @@ main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main
 .arena .circle.compact:has(.seat.small) { --seat-size: max(10px, 3cqh); }
 .circle.compact .seat.small .name { padding-left: 0.2em; padding-right: 0.2em; }
 .circle.compact .seat.small.on { font-size: calc(var(--seat-size) * 0.8); }
+/* Three letters or more ("long", from onBomb) are wider than the red ball, so on the laptop they are
+   24/27 of the two-letter size in every case below: the whole arrow shows beside them when it points
+   sideways (polish batch 1, Roy's choice "1B"). Two-letter prompts keep their size. */
 .circle.compact .p-ask { font-size: 9cqw; }
 .circle.compact .p-prompt { font-size: 27cqw; }
+.circle.compact .p-prompt.long { font-size: 24cqw; }
 .circle.compact:has(.seat.small) .p-ask { font-size: 9cqw; }
 .circle.compact:has(.seat.small) .p-prompt { font-size: 22cqw; }
+.circle.compact:has(.seat.small) .p-prompt.long { font-size: 19.6cqw; }
 /* With the countdown the stack is taller than the bomb's body: the label moves up over the top rim
    (it is on its own dark label) and the tiles shrink a little, so the number sits on the body, clear
    of the light rim. On the laptop's small bomb the tiles and label stay narrow enough (a three-letter
    prompt within about 0.44 x the bomb's width) that the arrow's base, 0.44 out, isn't hidden. */
 .circle.compact .circle-centre:has([data-countdown]) .p-ask { font-size: 8cqw; margin-top: -15cqw; }
 .circle.compact .circle-centre:has([data-countdown]) .p-prompt { font-size: 21.5cqw; }
+.circle.compact .circle-centre:has([data-countdown]) .p-prompt.long { font-size: 19.1cqw; }
 .circle.compact:has(.seat.small) .circle-centre:has([data-countdown]) .p-ask { font-size: 8cqw; margin-top: -13cqw; }
 .circle.compact:has(.seat.small) .circle-centre:has([data-countdown]) .p-prompt { font-size: 20cqw; }
+.circle.compact:has(.seat.small) .circle-centre:has([data-countdown]) .p-prompt.long { font-size: 17.8cqw; }
 
 /* ---- Letter tiles (tiles.js): words, names and the prompt as a row of chunky tiles ---- */
 /* Sized in em, so a row takes the size of wherever it sits. Light tiles with a dark outline. */
@@ -730,11 +737,11 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
 .p-ring .circle .seat { max-width: none; }
 .p-ring .seat .last-word { max-width: none; }
 .p-ring .seat .last-word .tiles { flex-wrap: nowrap; max-width: none; }
-/* The bomb: about 31% of the circle's height with one ring (294px at 1920x1080), so the names can be
-   bigger and the spotlight fits under it; smaller still with two, so the arrow and flame clear the
-   inner ring. */
+/* The bomb: 31% of the circle's height with one ring (294px at 1920x1080), so the names can be
+   bigger and the spotlight fits under it; 28% with two, so the arrow and the flame at its biggest
+   clear the inner ring's seats and words (polish batch 1). The finale uses the same sizes. */
 :is(.p-ring, .p-finale) .circle { --bomb-size: 31cqh; }
-:is(.p-ring, .p-finale) .circle:has(.seat.small) { --bomb-size: 37cqh; }
+:is(.p-ring, .p-finale) .circle:has(.seat.small) { --bomb-size: 28cqh; }
 
 /* On the bomb: the prompt type, then the prompt on tiles (and bomb.js's countdown number below).
    Sized in cqw of the bomb, so they fit whatever the bomb's size. The tiles are the biggest thing
@@ -744,7 +751,11 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
   font-family: var(--font-display); font-weight: 800; font-size: 6.5cqw; line-height: 1; letter-spacing: 0.04em; white-space: nowrap;
   color: var(--names); background: var(--tile-ink); border-radius: 0.4em; padding: 0.2em 0.45em 0.25em;
 }
+/* Three letters or more ("long", from onBomb) are 24/27 of the two-letter size here too, as on the
+   laptop, but only with a hidden fuse: there they hid the back of the arrow when it pointed sideways.
+   With a countdown the tiles are already smaller, the whole arrow shows, and they stay at least 60px. */
 .p-prompt { font-size: 25cqw; line-height: 1; }
+.p-prompt.long { font-size: 22.2cqw; }
 .p-prompt .tiles { flex-wrap: nowrap; max-width: none; }
 /* With the countdown the stack is taller than the bomb's body: the label moves up over the top of
    the rim (it is on its own dark label) and the tiles shrink a little (68px at 1920x1080), so the
@@ -753,6 +764,8 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
 .circle-centre:has([data-countdown]) .p-prompt { font-size: 23cqw; }
 .circle:has(.seat.small) .p-ask { font-size: 6cqw; }
 .circle:has(.seat.small) .p-prompt { font-size: 23cqw; }
+.circle:has(.seat.small) .p-prompt.long { font-size: 20.4cqw; }
+.circle:has(.seat.small) .circle-centre:has([data-countdown]) .p-prompt.long { font-size: 23cqw; }
 /* Two rings with a countdown: the stack is taller than the small bomb's body, so it moves up (the
    label may sit over the top of the rim) and the number stays on the bomb. */
 .circle:has(.seat.small) .circle-centre:has([data-countdown]) .p-ask { font-size: 5cqw; margin-top: -12cqw; }
@@ -1337,7 +1350,7 @@ main:not(.p-lobby) .finale .seat:not(.small) { --av: 1.5em; }
 .finale .fuse, .finale .warm, .finale .empty { z-index: 0; }
 .finale .fuse-top { z-index: 6; display: none; }
 .finale .fuse .ash { fill: none; stroke: color-mix(in srgb, var(--muted) 55%, transparent); stroke-width: 0.58; stroke-dasharray: 0.38 1.73; stroke-linecap: round; }
-.finale .fuse .edge { fill: none; stroke: var(--tile-edge); stroke-width: 1.73; stroke-dasharray: 100 100; stroke-dashoffset: -100; }
+.finale .fuse .edge { fill: none; stroke: var(--tile-ink); stroke-width: 1.73; stroke-dasharray: 100 100; stroke-dashoffset: -100; }
 .finale .fuse .core { fill: none; stroke: var(--tile); stroke-width: 0.96; stroke-dasharray: 100 100; stroke-dashoffset: -100; }
 .finale .flame-a { fill: var(--lives); }
 .finale .flame-b { fill: var(--spark); }
@@ -1440,7 +1453,7 @@ main:not(.p-lobby) .finale .seat:not(.small) { --av: 1.5em; }
 .r-finale .circle.compact:has(> .seat:nth-child(19)):not(:has(> .seat:nth-child(21))) { --seat-size: max(11px, 3cqh); }
 .r-finale .circle.compact:has(.seat.small) { --seat-size: max(10px, 3cqh); }
 .r-finale .circle { --bomb-size: 32cqh; }
-.r-finale .circle:has(.seat.small) { --bomb-size: 37cqh; }
+.r-finale .circle:has(.seat.small) { --bomb-size: 32cqh; }
 .r-finale .seat:not(.small) { --k: 1.27; }
 .r-finale .circle:has(> .seat:nth-child(19)) .seat:not(.small) { --k: 1.44; }
 .r-finale .seat.small { --k: 1.6; }

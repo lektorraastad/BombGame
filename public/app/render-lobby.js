@@ -50,7 +50,7 @@ export function renderPicker(view, pick = null) {
       return `<button type="button" class="pick${off ? " taken" : ""}" data-avatar="${s.avatar}" aria-label="${esc(AVATARS[s.avatar].label)}" aria-pressed="${mine}" style="left:${s.left}%;top:${s.top}%"${off ? " disabled" : ""}>${avatarImg(s.avatar)}</button>`;
     })
     .join("");
-  const bomb = renderBomb({ lit: true, arrow, countdownMs: null, fuse: null, explosion: null, tension: null }, "");
+  const bomb = renderBomb({ lit: false, arrow, countdownMs: null, fuse: null, explosion: null, tension: null }, "");
   return `<section class="picker" aria-labelledby="pickhead"><div class="ring">${buttons}${bomb}</div></section>`;
 }
 

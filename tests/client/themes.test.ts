@@ -95,14 +95,17 @@ test("the soft light stays subtle", () => {
   }
 });
 
-test("Workshop keeps Roy's colours", () => {
+test("Workshop keeps Roy's colours, on ink navy (12 December 2026)", () => {
   assert.deepEqual(
     Object.fromEntries(Object.entries(parseThemes().workshop).filter(([k]) => !["--panel", "--answered", "--refusal", "--turn", "--bomb-rim", "--plate", "--plate-ink", "--turn-ink", "--stage-light", "--ghost", "--ghost-glow", "--ghost-sky", "--ghost-ink"].includes(k))),
     {
-      "--stage": "#1F2A36", "--tile": "#E8C48C", "--tile-edge": "#B48A4E", "--tile-ink": "#2B1D10", "--bomb": "#C8243A",
+      "--stage": "#182238", "--tile": "#E8C48C", "--tile-edge": "#B48A4E", "--tile-ink": "#2B1D10", "--bomb": "#C8243A",
       "--bomb-shade": "#8E1626", "--spark": "#FFC93C", "--names": "#F3EDE2", "--muted": "#8D9AA8", "--lives": "#FF6B6B",
     },
   );
+  // The soft light behind the bomb and the panels match the new stage (the trial's values).
+  assert.equal(parseThemes().workshop["--stage-light"], "#1E2A42");
+  assert.equal(parseThemes().workshop["--panel"], "#101828");
 });
 
 test("Enamel and Night fuse keep the sketched colours", () => {

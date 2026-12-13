@@ -167,7 +167,9 @@ function bombOf(view, ui) {
 export function onBomb(view) {
   const p = view.prompt;
   if (!p || typeof p.text !== "string") return "";
-  return `<div class="p-ask">${ASK[p.type] ?? ""}</div><div class="p-prompt">${tiles(p.text.toUpperCase())}</div>`;
+  // Three letters or more are marked "long": the screens draw them a little smaller (style.css), so the arrow shows.
+  const long = p.text.length >= 3 ? " long" : "";
+  return `<div class="p-ask">${ASK[p.type] ?? ""}</div><div class="p-prompt${long}">${tiles(p.text.toUpperCase())}</div>`;
 }
 
 /**
