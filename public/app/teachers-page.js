@@ -5,7 +5,7 @@ import { esc } from "./escape.js";
 import { CREDITS } from "./credits.js";
 import { EMOJI_CREDIT } from "./avatars.js";
 import { runQuickChecks } from "../check/check-client.js";
-import { checkVerdict } from "./teachers-check.js";
+import { checkVerdict, verdictHtml } from "./teachers-check.js";
 import { tellRoyBody, sendTellRoy, TELL_TEXTS } from "./tell-roy.js";
 
 /** How long "Copied" shows on the button. */
@@ -61,11 +61,9 @@ checkButton.addEventListener("click", async () => {
   checkResult.textContent = "Checking\u2026";
   try {
     const verdict = checkVerdict(await runQuickChecks(checkDeps));
-    checkResult.innerHTML = verdict.ok
-      ? `<span class="check-tick" aria-hidden="true">\u2714</span> ${esc(verdict.text)} <a href="/check/">Test a whole lesson (up to 50 minutes)</a>`
-      : esc(verdict.text);
+    checkResult.innerHTML = verdictHtml(verdict);
   } catch {
-    checkResult.textContent = checkVerdict([]).text;
+    checkResult.innerHTML = verdictHtml(checkVerdict([]));
   } finally {
     checkButton.disabled = false;
   }

@@ -8,3 +8,18 @@ test("the fix for a closed projector tab names Back to room, and Reconnect for a
   const fix = page.match(/<h3>The projector tab closed<\/h3><p>(.*?)<\/p>/)?.[1] ?? "";
   assert.equal(fix, "Open the host page again on the same computer and click Back to room. On another computer, click Reconnect to a running room and type the code from the students' screens. The game carries on.");
 });
+
+const css = readFileSync(new URL("../../public/app/teachers.css", import.meta.url), "utf8");
+/** The declarations of the rule whose selector is exactly `sel`, at a line start. */
+const rule = (sel: string) => css.match(new RegExp(`^${sel.replace(/[.*+?^${}()|[\]\\#:]/g, "\\$&")} \\{([^}]*)\\}`, "m"))?.[1] ?? "";
+
+test("the opening line fits one line, the mode table is the page's size, a check result sits in a box", () => {
+  assert.match(rule(".t-lead"), /max-width: 46em/);
+  assert.match(rule(".mode-table"), /font-size: 16px/);
+  assert.match(rule(".mode-table thead th"), /font-size: 14px/);
+  const box = rule("#netcheck-result:not(:empty)");
+  assert.match(box, /background: var\(--panel\)/);
+  assert.match(box, /padding: 10px 14px/);
+  assert.match(box, /border-radius: 10px/);
+  assert.match(rule(".check-cross"), /color: var\(--refusal\)/);
+});

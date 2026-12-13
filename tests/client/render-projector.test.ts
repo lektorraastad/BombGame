@@ -431,12 +431,12 @@ test("lobby with 2 or more players: the bomb is an enabled Start button with CLI
   }
 });
 
-test("lobby with 0 or 1 player: the button is disabled and the label reads WAITING FOR 2", () => {
-  for (const n of [0, 1]) {
+test("lobby with 0 or 1 player: the button is disabled and the label says how many are needed", () => {
+  for (const [n, label] of [[0, "NEEDS 2 PLAYERS"], [1, "NEEDS 1 MORE"]] as const) {
     const html = renderProjector(lobbyView(n), ui());
     assert.equal(tagOf(html, /<button [^>]*data-start[^>]*>/), `<button type="button" class="circle-centre bomb-start" data-start aria-label="Start game" disabled>`);
     const face = part(html, "bomb-face");
-    assert.equal(text(part(face, "p-ask")), "WAITING FOR 2");
+    assert.equal(text(part(face, "p-ask")), label);
     assert.equal(part(face, "p-prompt"), tiles("START", "start-tiles waiting"));
   }
 });
@@ -558,6 +558,22 @@ test("lobby: Copy link beside the code; Copied after; the fallback box holds the
   const box = html.match(/<input[^>]*data-link-fallback[^>]*>/);
   assert.ok(box && box[0].includes("readonly") && box[0].includes("&lt;b&gt;") && !box[0].includes("<b>"));
   assert.ok(!draw(room).includes("tok-secret"), "no tokens");
+});
+
+test("lobby: Copy link sits in the bottom-right row, between the count and More settings, not beside the code", () => {
+  const { room } = game({});
+  const html = draw(room);
+  const row = html.match(/<div class="p-corner-row">(.*?)<\/div><\/div>\n<\/main>/s)?.[1] ?? "";
+  const at = (s: string) => row.indexOf(s);
+  assert.ok(at("p-count") >= 0 && at("data-copy-link") > at("p-count") && at("data-more") > at("data-copy-link"), row);
+  const codeRow = html.match(/<div class="p-code-row">.*?<\/div>\n/s)?.[0] ?? "";
+  assert.ok(codeRow.includes("p-code") && !codeRow.includes("data-copy-link"), codeRow);
+});
+
+test("lobby: a long address (a deploy preview's) may wrap; the live one stays on one line", () => {
+  const { room } = game({});
+  assert.match(draw(room, { site: "wordfire.netlify.app" }), /<p class="p-goto">Go to <strong>wordfire\.netlify\.app<\/strong>/);
+  assert.match(draw(room, { site: "deploy-preview-24--wordfire.netlify.app" }), /<p class="p-goto long">Go to <strong>deploy-preview-24--wordfire\.netlify\.app<\/strong>/);
 });
 
 test("demoStrip: nothing without demo; with it the line and both buttons", async () => {

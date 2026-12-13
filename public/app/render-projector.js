@@ -114,6 +114,8 @@ function segmented(label, attr, choices, chosen) {
  */
 function lobby(view, ui) {
   const site = ui.site ? esc(ui.site) : "this website";
+  // A deploy preview's address is about twice the live one's: it may wrap, at the same size, rather than run off the screen.
+  const long = String(ui.site ?? "").length > 24 ? " long" : "";
   const n = Array.isArray(view.players) ? view.players.length : 0;
   const locked = view.locked ? `<p class="p-locked">The game is locked: nobody new can join</p>` : "";
   // Nobody has lives until the game starts (the engine has everyone "not alive" in the lobby), so
@@ -123,23 +125,24 @@ function lobby(view, ui) {
   const ready = n >= 2;
   const centre = ready
     ? `<div class="p-ask">CLICK TO</div><div class="p-prompt">${tiles("START", "start-tiles")}</div>`
-    : `<div class="p-ask">WAITING FOR 2</div><div class="p-prompt">${tiles("START", "start-tiles waiting")}</div>`;
+    : `<div class="p-ask">${n === 1 ? "NEEDS 1 MORE" : "NEEDS 2 PLAYERS"}</div><div class="p-prompt">${tiles("START", "start-tiles waiting")}</div>`;
   // The fuse lights while the mouse is over an enabled Start; otherwise it is unlit, with no arrow.
   const bomb = { ...UNLIT, lit: ui.lobbyHover === true && ready };
   const setup = view.setup ?? {};
   const count = n ? `<strong>${n}</strong> joined` : "Waiting for players…";
   return `<main class="p-lobby">
 ${renderLogo("large")}
-<p class="p-goto">Go to <strong>${site}</strong> and enter the code</p>
-<div class="p-code-row"><div class="p-code">${tiles(String(view.code ?? ""))}</div>${copyLink(ui)}</div>
+<p class="p-goto${long}">Go to <strong>${site}</strong> and enter the code</p>
+<div class="p-code-row"><div class="p-code">${tiles(String(view.code ?? ""))}</div></div>
 ${ring({ ...view, players }, ui, bomb, centre, { ready }, true)}
 <div class="p-corner left">${segmented("Mode", "data-mode", MODES, setup.mode)}<div class="p-setup">${segmented("Setup", "data-preset", PRESETS, setup.preset)}<p class="p-setup-line">${esc(setupLine(view.setup))}</p></div></div>
-<div class="p-corner right">${locked}<div class="p-corner-row"><p class="p-count">${count}</p><button type="button" data-more>⚙ More settings</button><button type="button" data-sound>${esc(ui.soundText ?? "Sound: Normal")}</button></div></div>
+<div class="p-corner right">${locked}<div class="p-corner-row"><p class="p-count">${count}</p>${copyLink(ui)}<button type="button" data-more>⚙ More settings</button><button type="button" data-sound>${esc(ui.soundText ?? "Sound: Normal")}</button></div></div>
 </main>`;
 }
 
 /**
- * "Copy link" under the code, and the link in a box when the clipboard refused. The link is only the
+ * "Copy link" in the bottom-right row, between the count and More settings, and the link in a box
+ * above the row when the clipboard refused. The link is only the
  * room code, which is on the screen already.
  * @param {ProjectorUi} ui
  */

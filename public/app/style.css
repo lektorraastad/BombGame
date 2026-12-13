@@ -835,6 +835,11 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
 
 /* Lobby: the site, the code on big tiles, then the circle as students join. */
 .p-goto { flex: none; font-size: 4.2vh; margin: 0; }
+/* In the lobby the address is the one thing students copy letter by letter, so it is big, and on one
+   line (sized in --cu, so it holds in a laptop window and with the panel open). The logo is smaller. */
+.p-lobby .p-goto { font-size: calc(6.1 * var(--cu)); white-space: nowrap; }
+.p-lobby .p-goto.long { white-space: normal; text-wrap: balance; }
+.p-lobby .logo-large { height: 6.4vh; }
 .p-goto strong { color: var(--spark); }
 .p-code { flex: none; font-size: 10vh; margin: 1.2vh 0 0.6vh; }
 .p-code .tiles { gap: 0.1em; }
@@ -888,8 +893,10 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
    (a 16:10 or 4:3 screen, or the ⚙ overlay open), so they stay clear of the bottom seats. */
 .p-lobby { --cu: min(1cqh, 0.5625cqw); }
 .p-corner { position: absolute; bottom: calc(1.6 * var(--cu)); z-index: 1; display: flex; text-align: left; }
-.p-corner.left { left: 2vw; align-items: flex-end; gap: calc(1.78 * var(--cu)); }
-.p-corner.right { right: 2vw; flex-direction: column; align-items: flex-end; gap: calc(0.6 * var(--cu)); max-width: 40vw; }
+/* Mode and Setup start on one line (Setup's line hangs below), and the right corner is lifted so its
+   buttons sit level with theirs. */
+.p-corner.left { left: 2vw; align-items: flex-start; gap: calc(1.78 * var(--cu)); }
+.p-corner.right { right: 2vw; bottom: calc(4.6 * var(--cu)); flex-direction: column; align-items: flex-end; gap: calc(0.6 * var(--cu)); max-width: 40vw; }
 .p-corner-row { display: flex; align-items: center; gap: calc(1.24 * var(--cu)); }
 /* With the ⚙ overlay open the screen is narrower: the count goes above the two buttons. */
 .overlay-open .p-corner-row { display: grid; grid-template-columns: auto auto; gap: calc(0.4 * var(--cu)) calc(1.24 * var(--cu)); }
@@ -2038,6 +2045,13 @@ p.sd-line { margin: 4px 0 0; font-weight: 600; color: var(--names); }
 .p-code-row .p-code { margin: 1.2vh 0 0.6vh; }
 .p-link { position: absolute; left: calc(50% + 29vh); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: flex-start; gap: 0.6vh; }
 .p-link button { font-size: 2.2vh; white-space: nowrap; }
+/* In the lobby's bottom-right row: the corner's quiet button, one width for "Copy link" and "Copied"
+   so the count beside it never moves, and the link box above the row when the clipboard refuses. */
+.p-corner-row .p-link { position: relative; left: auto; top: auto; transform: none; }
+.p-corner.right .p-link button { min-width: 7em; font-size: calc(1.9 * var(--cu)); text-align: center; }
+.p-corner-row .p-link-box { position: absolute; right: 0; bottom: calc(100% + 0.8 * var(--cu)); width: 36vh; }
+/* The Control panel has its own Copy link. */
+.overlay-open .p-corner-row .p-link { display: none; }
 .p-link-box {
   box-sizing: border-box; width: 36vh; font: inherit; font-size: 2vh; padding: 0.4vh 0.8vh;
   background: var(--tile); color: var(--tile-ink); border: 2px solid var(--tile-edge); border-radius: 8px;
