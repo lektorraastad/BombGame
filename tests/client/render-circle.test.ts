@@ -7,7 +7,7 @@ import { renderBomb, type BombState } from "../../public/app/bomb.js";
 import { avatarImg } from "../../public/app/avatars.js";
 import { matchedTiles, matchedText, tiles } from "../../public/app/tiles.js";
 import { esc } from "../../public/app/escape.js";
-import { POP_MS } from "../../public/app/motion.js";
+import { POP_MS, EXAMPLES_MS } from "../../public/app/motion.js";
 
 const CSS = readFileSync(new URL("../../public/app/style.css", import.meta.url), "utf8");
 const BOMB: BombState = { lit: true, arrow: { from: 0, to: 90, elapsedMs: 600 }, countdownMs: null, fuse: null, explosion: null };
@@ -161,7 +161,17 @@ test("style.css: the typing caret is steady; outside the bomb only the pops, the
   const moments = CSS.indexOf("/* ---- The moments");
   // The emoji page's own emoji pops when it changes (spec 4.8), and a new arrival's seat pops in. The
   // first screens' flame flickers, the room code's caret blinks and the o and r rise once (polish batch 1).
-  assert.deepEqual([...CSS.slice(0, moments).matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]).sort(), ["code-blink", "logo-flicker", "seat-pop", "tile-rise", "you-pop"]);
+  // The lobby's Start bomb grows and rings while the teacher points at it (animation item 2).
+  assert.deepEqual([...CSS.slice(0, moments).matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]).sort(), ["code-blink", "logo-flicker", "seat-pop", "start-grow", "start-ring", "tile-rise", "you-pop"]);
+});
+
+test("style.css: the ⚙ panel slides in over 250 ms on the named panel curve, in a motion block only", () => {
+  assert.match(CSS, /--ease-panel: cubic-bezier\(0\.32, 0\.72, 0, 1\);/);
+  const rule = CSS.indexOf("  .overlay { transition: transform 250ms var(--ease-panel); }");
+  assert.ok(rule > 0, "the transition");
+  assert.ok(CSS.includes("  @starting-style { .overlay { transform: translateX(100%); } }"), "from off the right");
+  const block = CSS.lastIndexOf("@media (prefers-reduced-motion: no-preference) {", rule);
+  assert.ok(block >= 0 && !CSS.slice(block, rule).includes("\n}\n"), "inside a no-preference block");
 });
 
 test("nameClass steps by length: 10 → name, 11 → long-1, 14 → long-2, 16 → long-3, and emoji count as one character", () => {
@@ -408,6 +418,20 @@ test("a lost heart draws one .crack heart after the remaining hearts", () => {
   assert.ok(!draw(view).includes("crack"));
 });
 
+test("the examples fade at the end of their 4 s: the time already gone is a negative delay; without it, today's markup", () => {
+  const html = draw(afterWord(), { examples: ["stone"], examplesMs: 1200 });
+  assert.ok(html.includes('<div class="spot-examples" style="--n:5;animation-delay:-1200ms">'), html);
+  assert.ok(draw(afterWord(), { examples: ["stone"] }).includes('<div class="spot-examples" style="--n:5">'));
+  for (const junk of [NaN, Infinity, "9", null]) assert.ok(draw(afterWord(), { examples: ["stone"], examplesMs: junk as any }).includes('<div class="spot-examples" style="--n:5">'), String(junk));
+  assert.equal(circleMoments({ examples: ["stone"], examplesMs: 300 }).examplesMs, 300);
+  // The fade lasts EXAMPLES_MS, in the motion block only.
+  assert.match(CSS, new RegExp(`\\.spot-examples \\{ animation: examples-out ${EXAMPLES_MS}ms linear both; \\}`));
+  const rule = CSS.indexOf(".spot-examples { animation: examples-out");
+  const block = CSS.lastIndexOf("@media (prefers-reduced-motion: no-preference) {", rule);
+  assert.ok(block >= 0 && !CSS.slice(block, rule).includes("\n}\n"), "inside a no-preference block");
+  assert.match(CSS, /@keyframes examples-out \{ 0%, 95% \{ opacity: 1; animation-timing-function: ease-out; \} 100% \{ opacity: 0; \} \}/);
+});
+
 test("examples show under the bomb in place of the spotlight and never cover the prompt", () => {
   const centre = `<div class="p-prompt">${tiles("ST")}</div>`;
   const html = draw(afterWord(), { examples: ["stone", "<b>"], centre });
@@ -648,6 +672,27 @@ test("start renders the centre as a button and escapes nothing new", () => {
   const plain = draw(view, { centre });
   assert.ok(plain.includes(`<div class="circle-centre">${renderBomb(BOMB, centre)}</div>`));
   assert.ok(!plain.includes("data-start"));
+});
+
+test("a hovered ready Start bomb is hot: it grows from the time already gone, which survives a redraw", () => {
+  const centre = `<div class="p-ask">CLICK TO</div>`;
+  const view = classic([player("a"), player("b")], null);
+  const hot = draw(view, { centre, start: { ready: true, hotMs: 40 } });
+  assert.ok(hot.includes(`<button type="button" class="circle-centre bomb-start hot" style="animation-delay:-40ms" data-start aria-label="Start game">`), hot);
+  // Junk times are clamped to the grow's 0 to 180 ms.
+  assert.ok(draw(view, { centre, start: { ready: true, hotMs: 5000 } }).includes('class="circle-centre bomb-start hot" style="animation-delay:-180ms"'));
+  assert.ok(draw(view, { centre, start: { ready: true, hotMs: -3 } }).includes('class="circle-centre bomb-start hot" style="animation-delay:-0ms"'));
+  for (const junk of [NaN, Infinity, "40", null, undefined]) {
+    assert.ok(!draw(view, { centre, start: { ready: true, hotMs: junk as any } }).includes(" hot"), String(junk));
+  }
+  // A disabled bomb (too few players) is never hot.
+  const waiting = draw(view, { centre, start: { ready: false, hotMs: 40 } });
+  assert.ok(waiting.includes(`<button type="button" class="circle-centre bomb-start" data-start aria-label="Start game" disabled>`) && !waiting.includes("hot"));
+  // The grow and the ring are on .hot in the motion block, and the end state outside it; no :hover rule.
+  assert.match(CSS, /\.bomb-start\.hot:not\(:disabled\)::after \{ opacity: 0\.75; \}/);
+  assert.match(CSS, /\.bomb-start\.hot:not\(:disabled\) \{ transform: translate\(-50%, -50%\) scale\(1\.05\); \}/);
+  assert.match(CSS, /\.bomb-start\.hot:not\(:disabled\) \{ animation: start-grow 180ms ease-out both; \}/);
+  assert.ok(!/\.bomb-start[^{]*:hover/.test(CSS), "no :hover rule left");
 });
 
 test("style.css: a plain-text past word is the names' colour with no box, its hit bold in the spark colour, 0.8 x the name at most", () => {

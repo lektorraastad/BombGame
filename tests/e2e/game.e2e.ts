@@ -2663,6 +2663,83 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     }
   });
 
+  test("an emoji grows under a still mouse on the emoji page and stays grown while others join; taken ones and touch don't", async () => {
+    const { host, code } = await hostRoom();
+    const ann = await joinPlayer(code, "Ann");
+    const free = ann.locator('.picker .ring button[data-avatar]:not([disabled])[aria-pressed="false"]').first();
+    const num = await free.getAttribute("data-avatar");
+    await free.hover();
+    await ann.waitForTimeout(250);
+    /** The scale of an emoji's picture, by its number. */
+    const scaleOf = (n: string | null) => ann.evaluate((n: string) => {
+      const a = document.querySelector(`.picker .ring button[data-avatar="${n}"] .avatar`)!;
+      const m = new DOMMatrix(getComputedStyle(a).transform);
+      return Math.hypot(m.a, m.b);
+    }, n);
+    assert.ok(Math.abs((await scaleOf(num)) - 1.18) < 0.01, `grown: ${await scaleOf(num)}`);
+    // Others join (each join redraws the page): the emoji under the still mouse stays grown.
+    await ann.evaluate((n: string) => {
+      const w = window as any;
+      w.emojiScales = [];
+      w.emojiTimer = setInterval(() => {
+        const a = document.querySelector(`.picker .ring button[data-avatar="${n}"] .avatar`);
+        if (a) w.emojiScales.push(Math.hypot(new DOMMatrix(getComputedStyle(a).transform).a, new DOMMatrix(getComputedStyle(a).transform).b));
+      }, 30);
+    }, num);
+    const others = [];
+    for (const name of ["Ben", "Cat", "Dan"]) {
+      others.push(await wsPlayer(code, name));
+      await ann.waitForTimeout(350);
+    }
+    const scales: number[] = await ann.evaluate(() => { clearInterval((window as any).emojiTimer); return (window as any).emojiScales; });
+    await host.locator("#projector .seat").nth(3).waitFor({ timeout: WAIT });
+    assert.ok(scales.length > 20 && scales.every((x) => x > 1.17), `dropped: ${scales.filter((x) => x <= 1.17).length} of ${scales.length}`);
+    assert.equal(await ann.locator(`.picker .ring button[data-avatar="${num}"].hot`).count(), 1);
+    // A taken emoji doesn't grow; off the ring nothing is hot.
+    const taken = await ann.locator(".picker .ring button.taken").first().getAttribute("data-avatar");
+    await ann.locator(`.picker .ring button[data-avatar="${taken}"]`).hover({ force: true });
+    await ann.waitForTimeout(250);
+    assert.ok(Math.abs((await scaleOf(taken)) - 1) < 0.01, "taken: not grown");
+    await ann.mouse.move(2, 2);
+    await ann.waitForTimeout(250);
+    assert.equal(await ann.locator(".picker .ring button.hot").count(), 0, "off the ring: none hot");
+    for (const o of others) o.close();
+  });
+
+  test("the ⚙ panel slides in from the right (at once with reduced motion), closes at once, and Copy link hides while it is open", async () => {
+    const { host, code } = await hostRoom();
+    await wsPlayer(code, "Ann");
+    await host.locator("#projector .seat").first().waitFor({ timeout: WAIT });
+    /** The panel's sideways shift, in px, sampled every frame for 400 ms from the click. */
+    const slide = async (): Promise<number[]> => {
+      // A string: a named function inside page.evaluate would need tsx's __name helper.
+      await host.evaluate(`(() => {
+        window.shifts = [];
+        const t0 = performance.now();
+        function tick() {
+          const o = document.getElementById("overlay");
+          if (!o.hidden) window.shifts.push(new DOMMatrix(getComputedStyle(o).transform).m41);
+          if (performance.now() - t0 < 400) requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+        document.querySelector("#projector [data-more]").click();
+      })()`);
+      await host.waitForTimeout(500);
+      return host.evaluate(() => (window as any).shifts as number[]);
+    };
+    const shifts = await slide();
+    assert.ok(shifts.length > 3 && shifts[0] > 50, `it starts off to the right: ${shifts.slice(0, 4).map((x) => x.toFixed(0))}`);
+    assert.equal(shifts[shifts.length - 1], 0, "and ends in place");
+    assert.equal(await host.locator("#projector .p-corner-row .p-link").isVisible(), false, "Copy link hidden while the panel is open");
+    await host.click("#overlayclose");
+    assert.equal(await host.locator("#overlay").isHidden(), true, "closing is at once");
+    assert.equal(await host.locator("#projector .p-corner-row .p-link").isVisible(), true, "Copy link back");
+    // Reduced motion: no slide.
+    await host.emulateMedia({ reducedMotion: "reduce" });
+    const still = await slide();
+    assert.ok(still.length > 0 && still.every((x) => x === 0), `no slide: ${still.slice(0, 4)}`);
+  });
+
   test("Start is the bomb: disabled at 1 player, Enter on the focused bomb starts a game with 2", async () => {
     const { host, code } = await hostRoom();
     const start = host.locator("#projector [data-start]");
@@ -2681,6 +2758,43 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     await start.focus();
     await host.keyboard.press("Enter");
     await host.locator("#projector .p-classic").waitFor({ timeout: WAIT });
+  });
+
+  test("the Start bomb stays grown and ringed under a still mouse while students join (and keyboard focus grows it too)", async () => {
+    const { host, code } = await hostRoom();
+    await wsPlayer(code, "Ann");
+    await wsPlayer(code, "Ben");
+    const start = host.locator("#projector [data-start]:not([disabled])");
+    await start.waitFor({ timeout: WAIT });
+    const box = await start.boundingBox();
+    await host.mouse.move(box.x + box.width / 2, box.y + box.height * 0.3);
+    await host.waitForTimeout(400);
+    // Every 40 ms for about 3 s while 6 more students join (each join redraws the lobby).
+    await host.evaluate(() => {
+      const w = window as any;
+      w.startScales = [];
+      w.startTimer = setInterval(() => {
+        const b = document.querySelector("#projector .bomb-start");
+        if (!b) return;
+        const m = new DOMMatrix(getComputedStyle(b).transform);
+        w.startScales.push({ scale: Math.hypot(m.a, m.b), ring: Number(getComputedStyle(b, "::after").opacity) });
+      }, 40);
+    });
+    for (const name of ["Cat", "Dan", "Eli", "Fia", "Gro", "Hal"]) {
+      await wsPlayer(code, name);
+      await host.waitForTimeout(450);
+    }
+    const samples: { scale: number; ring: number }[] = await host.evaluate(() => { clearInterval((window as any).startTimer); return (window as any).startScales; });
+    assert.equal(await host.locator("#projector .seat").count(), 8, "everyone joined");
+    assert.ok(samples.length > 40, `${samples.length} samples`);
+    const low = samples.filter((p) => p.scale < 1.045 || p.ring < 0.7);
+    assert.deepEqual(low, [], `the bomb dropped back ${low.length} times`);
+    // Off the bomb it snaps back; keyboard focus grows it too.
+    await host.mouse.move(5, 5);
+    await host.waitForTimeout(300);
+    assert.equal(await host.locator("#projector .bomb-start.hot").count(), 0, "off the bomb: not hot");
+    await host.locator("#projector [data-start]").focus();
+    await host.locator("#projector .bomb-start.hot").waitFor({ timeout: WAIT });
   });
 
   test("the corner's Setup and Mode change the settings, and a new room on the same browser starts with them", async () => {

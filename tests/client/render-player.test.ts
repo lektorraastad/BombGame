@@ -364,6 +364,20 @@ test("batch 11: on the last heart the box gets the last-heart look and Last hear
   assert.ok(!two.includes("Last heart!") && !two.includes("last-heart"));
 });
 
+test("the last heart beats on the clock (data-clock 1400), never during a comeback or a bonus heart", () => {
+  const CLOCK = 'class="hrt" data-clock="1400"';
+  const one = renderPlayer(waitingView({}, { lives: 1 }), ui({ maxLives: 3 }));
+  assert.equal(one.split(CLOCK).length - 1, 1, "the one filled heart");
+  assert.ok(renderPlayer(view({ players: withIds }, { id: "p1", avatar: 5, score: 4, lives: 1 }), ui({ maxLives: 3 })).includes(CLOCK), "on the student's turn too");
+  assert.ok(!renderPlayer(waitingView({}, { lives: 2 }), ui({ maxLives: 3 })).includes("data-clock"), "two lives: no clock");
+  assert.ok(!renderPlayer(waitingView({}, { lives: 1, alive: true }), ui({ comeback: 500, maxLives: 3 })).includes(CLOCK), "the comeback's heart keeps its own delay");
+  assert.ok(!boxHeartsOf(1, 3, null, 100, true).html.includes("data-clock"), "a heart popping in keeps its own animation");
+  assert.ok(!boxHeartsOf(1, 3, null, null).html.includes("data-clock"), "beat is off by default");
+  assert.ok(boxHeartsOf(1, 3, null, null, true).html.includes(CLOCK));
+  const css = readFileSync(new URL("../../public/app/style.css", import.meta.url), "utf8");
+  assert.match(css, /\.wordbox\.last-heart \.box-hearts \.hrt:not\(\.empty\) \{ animation: last-beat 1\.4s /, "1400 ms is the beat's 1.4s");
+});
+
 test("batch 11: junk lives draw 0 to 10 hearts", () => {
   for (const [lives, max] of [["x", 3], [-5, 3], [1e9, 3], [2, "y"], [2, 1e9]] as const) {
     const html = renderPlayer(waitingView({}, { lives }), ui({ maxLives: max }));

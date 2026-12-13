@@ -503,6 +503,13 @@ test("lobbyHover lights the lobby bomb", () => {
   }
 });
 
+test("lobbyHoverMs makes a ready lobby bomb hot; never without lobbyHover or before 2 students", () => {
+  assert.ok(renderProjector(lobbyView(3), ui({ lobbyHover: true, lobbyHoverMs: 90 })).includes('bomb-start hot" style="animation-delay:-90ms"'));
+  assert.ok(!renderProjector(lobbyView(3), ui({ lobbyHover: false, lobbyHoverMs: 90 })).includes("bomb-start hot"));
+  assert.ok(!renderProjector(lobbyView(3), ui({ lobbyHover: true })).includes("bomb-start hot"), "no time: as today");
+  assert.ok(!renderProjector(lobbyView(1), ui({ lobbyHover: true, lobbyHoverMs: 90 })).includes("bomb-start hot"));
+});
+
 test("the lobby's sound button falls back to Sound: Normal without ui.soundText", () => {
   const corner = part(renderProjector(lobbyView(3), ui()), "p-corner right");
   assert.match(corner, /<button type="button" data-sound>Sound: Normal<\/button>/);

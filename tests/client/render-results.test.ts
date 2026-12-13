@@ -317,6 +317,13 @@ test("style.css: the top three lift 7vh in 600 ms; with two rings 6vh, growing b
   assert.doesNotMatch(css.match(/@keyframes fin-ring-up \{([^\n]*)\}/)?.[1] ?? "x", /scale/);
 });
 
+test("style.css: the finale's place tiles and the winner's emoji pop from small and faded, not from nothing", () => {
+  const css = readFileSync(new URL("../../public/app/style.css", import.meta.url), "utf8");
+  const kf = (name: string) => css.match(new RegExp(`@keyframes ${name} \\{([^\\n]*)\\}`))?.[1] ?? "";
+  assert.match(kf("fin-pop"), /^ 0% \{ scale: 0\.3; opacity: 0; \} 25% \{ opacity: 1; \} 65% \{ scale: 1\.3; \} 100% \{ scale: 1; opacity: 1; \} $/);
+  assert.match(kf("win-pop"), /^ 0% \{ transform: scale\(0\.3\); opacity: 0; \} 30% \{ opacity: 1; \} 70% \{ transform: scale\(1\.15\); \} 100% \{ transform: scale\(1\); \} $/);
+});
+
 test("Your game shows one row when the longest and rarest are the same word", () => {
   const sum = (extra: object) => ({ id: "p2", nickname: "Jon", summary: { turnWords: 3, silentWords: 0, ghostWords: 0, longest: "nation", rarest: "nation", awards: [], ...extra } });
   const card = renderSummaryCard(view({}, { me: sum({ longestPrompt: { text: "tio", type: "contains" }, rarestPrompt: { text: "nat", type: "starts" } }) }));

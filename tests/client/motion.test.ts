@@ -162,6 +162,39 @@ test("no arrow without a current player, and none after a gap", () => {
   assert.equal(m.busy(), false);
 });
 
+test("a game's first arrow swings in half a turn from the lobby (or the results); never on a reload, a pause or Classic after Everyone", () => {
+  const LOBBY = { phase: "lobby", paused: false, players: PLAYERS, prompt: null, mode: null, lastEvent: null };
+  for (const before of [LOBBY, { ...classicView(null), phase: "results" }]) {
+    const { clock, m } = tracker();
+    m.view(before);
+    clock.t += 2_000;
+    m.view(classicView("b")); // 90°
+    let s = m.bombState(null, true);
+    assert.deepEqual(s.arrow, { from: -90, to: 90, elapsedMs: 0 }, before.phase);
+    assert.equal(m.busy(), true);
+    clock.t += ARROW_SWING_MS;
+    s = m.bombState(null, true);
+    assert.equal(s.arrow!.elapsedMs, ARROW_SWING_MS, "then still");
+  }
+  // A reload in the middle of a game: the first view never swings (as today).
+  {
+    const { m } = tracker();
+    m.view(classicView("b"));
+    assert.equal(m.bombState(null, true).arrow!.from, 90);
+  }
+  // Paused, then playing again: the arrow comes back without a swing.
+  {
+    const { clock, m } = tracker();
+    m.view(LOBBY);
+    m.view(classicView("b"));
+    clock.t += 5_000;
+    m.view(classicView(null, { phase: "paused", paused: true }));
+    m.view(classicView("b"));
+    const s = m.bombState(null, true);
+    assert.equal(s.arrow!.from, s.arrow!.to, "no swing after a pause");
+  }
+});
+
 test("an explosion is reported for EXPLOSION_MS, then null", () => {
   const { clock, m } = tracker();
   m.view(classicView("a"));
@@ -381,6 +414,25 @@ test("results from a paused game are held too, drawn unpaused", () => {
   assert.equal(held.phase, "playing");
   assert.equal(held.paused, false);
   assert.equal(held.mode.current, "b");
+});
+
+test("examplesElapsed counts up while the examples show, and is null after 4 s or once the next player types", () => {
+  const { clock, m } = tracker();
+  m.view(classicView("a"));
+  assert.equal(m.examplesElapsed(), null, "none yet");
+  clock.t += 1_000;
+  m.view(classicView("b", { examples: ["stone"], lastEvent: "explosion", moments: [{ kind: "explosion" }] }));
+  assert.equal(m.examplesElapsed(), 0);
+  clock.t += 1_500;
+  assert.equal(m.examplesElapsed(), 1_500);
+  clock.t += EXAMPLES_MS - 1_500;
+  assert.equal(m.examplesElapsed(), null, "after 4 s");
+  clock.t += 1_000;
+  m.view(classicView("c", { examples: ["stone"], moments: [{ kind: "explosion" }] }));
+  clock.t += 200;
+  assert.equal(m.examplesElapsed(), 200);
+  m.view(classicView("c", { examples: ["stone"], typing: "s" }));
+  assert.equal(m.examplesElapsed(), null, "the next player typed");
 });
 
 test("examples show for 4 s or until the next player types", () => {

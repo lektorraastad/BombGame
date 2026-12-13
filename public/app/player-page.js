@@ -389,6 +389,7 @@ function draw(again = true) {
     suddenAnnounce: motion.suddenAnnounce(),
     examples: motion.examplesShown(shown) ? shown.examples : null,
     examplesPrompt: motion.examplesShown(shown) ? shown.examplesPrompt ?? null : null,
+    examplesMs: motion.examplesElapsed(),
     pick,
   });
   // Kept as it is when it can be, the text box keeps its text, cursor, focus and any half-typed accent.
@@ -413,6 +414,10 @@ function draw(again = true) {
     const period = Number(/** @type {HTMLElement} */ (el).dataset.clock);
     if (period > 0) /** @type {HTMLElement} */ (el).style.animationDelay = `-${Date.now() % period}ms`;
   }
+  // The emoji under the mouse stays grown: the new button has the class from its first frame.
+  // Off the emoji page (the game started) it is forgotten, so the next one starts with none.
+  if (hoverAvatar !== null && !root.querySelector(".ring .pick")) hoverAvatar = null;
+  if (hoverAvatar !== null) root.querySelector(`.ring .pick[data-avatar="${hoverAvatar}"]`)?.classList.add("hot");
   // The large emoji pops when it changes: picked up where it is on each draw of the swing.
   const big = /** @type {HTMLElement | null} */ (root.querySelector("main.lobby .you .avatar.big"));
   if (big && pick && pick.elapsedMs < POP_MS) {
@@ -433,6 +438,27 @@ new ResizeObserver(() => draw()).observe($("game"));
 
 // The emoji picker is replaced on every view too. If a redraw lands between the press and the
 // release of a click, the button under the pointer is the new one.
+/**
+ * The emoji under the mouse on the emoji page (its data-avatar), or null. It grows (class hot), set
+ * here rather than by :hover, because a redraw (someone joins or picks) makes new buttons that are
+ * not hovered until the mouse moves. A mouse only: a touch screen gets no false hover after a tap.
+ * @type {number | null}
+ */
+let hoverAvatar = null;
+$("game").addEventListener("pointerover", (ev) => {
+  if (ev.pointerType !== "mouse" || !(ev.target instanceof Element)) return;
+  const pick = /** @type {HTMLElement | null} */ (ev.target.closest(".ring .pick"));
+  if (!pick) return;
+  for (const el of $("game").querySelectorAll(".ring .pick.hot")) if (el !== pick) el.classList.remove("hot");
+  pick.classList.add("hot");
+  hoverAvatar = Number(pick.dataset.avatar);
+});
+$("game").addEventListener("pointerout", (ev) => {
+  if (ev.relatedTarget instanceof Element && ev.relatedTarget.closest(".ring .pick")) return;
+  for (const el of $("game").querySelectorAll(".ring .pick.hot")) el.classList.remove("hot");
+  hoverAvatar = null;
+});
+
 $("game").addEventListener("click", (ev) => {
   const at = ev.detail > 0 ? document.elementFromPoint(ev.clientX, ev.clientY) : null;
   /** @param {string} sel */

@@ -23,11 +23,13 @@ import { setupLine } from "./host-bar.js";
  *   sparks?: import("./render-circle.js").CircleOptions["sparks"],  // motion.sparks(): silent and ghost answers
  *   examples?: string[] | null,                    // the example words to show now (motion.examplesShown), else null or left out
  *   examplesPrompt?: import("./tiles.js").PromptInfo | null,  // the prompt those examples answer
+ *   examplesMs?: number | null,                   // motion.examplesElapsed(): how long the examples have shown (they fade)
  *   suddenAnnounce?: number | null,                // motion.suddenAnnounce(): sudden death's announcement, while it shows
  *   win?: WinMoment,                               // motion.win(): the winner's moment on the results
  *   finale?: { elapsedMs: number } | null,         // motion.finale(): the finale's clock on the results; null for its end picture
  *   maxWords?: number,                             // how many words fit on the results' word wall (host-page.js measures it)
  *   lobbyHover?: boolean,                          // the mouse is over the lobby's bomb (the Start button): its fuse lights
+ *   lobbyHoverMs?: number,                         // how long ago lobbyHover began: the Start bomb grows from it
  *   linkCopied?: boolean,                          // Copy link says "Copied" for a moment (host-page.js)
  *   linkFallback?: string | null,                  // the join link, in a box to copy by hand, when the clipboard refused
  *   nameBox?: { pid: string, armed: boolean, error: string } | null,  // the lobby's name box: rename or remove one student (host-page.js)
@@ -83,7 +85,7 @@ function screen(view, ui) {
  * and as wide as the screen allows; ui.ringAspect (its measured shape) turns the arrow to the seat.
  * In the lobby, `start` makes the bomb the Start button.
  * @param {any} view @param {ProjectorUi} ui @param {BombState} bomb @param {string} centre
- * @param {{ ready: boolean }} [start]
+ * @param {{ ready: boolean, hotMs?: number }} [start]
  * @param {boolean} [seatButtons] the host's lobby: every seat is a button (and the name box can open)
  */
 function ring(view, ui, bomb, centre, start, seatButtons) {
@@ -134,7 +136,7 @@ function lobby(view, ui) {
 ${renderLogo("large")}
 <p class="p-goto${long}">Go to <strong>${site}</strong> and enter the code</p>
 <div class="p-code-row"><div class="p-code">${tiles(String(view.code ?? ""))}</div></div>
-${ring({ ...view, players }, ui, bomb, centre, { ready }, true)}
+${ring({ ...view, players }, ui, bomb, centre, ui.lobbyHover === true ? { ready, hotMs: ui.lobbyHoverMs } : { ready }, true)}
 <div class="p-corner left">${segmented("Mode", "data-mode", MODES, setup.mode)}<div class="p-setup">${segmented("Setup", "data-preset", PRESETS, setup.preset)}<p class="p-setup-line">${esc(setupLine(view.setup))}</p></div></div>
 <div class="p-corner right">${locked}<div class="p-corner-row"><p class="p-count">${count}</p>${copyLink(ui)}<button type="button" data-more>⚙ More settings</button><button type="button" data-sound>${esc(ui.soundText ?? "Sound: Normal")}</button></div></div>
 </main>`;

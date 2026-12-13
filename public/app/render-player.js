@@ -29,6 +29,7 @@ import { renderFinale } from "./render-finale.js";
  *   sparks?: import("./render-circle.js").CircleOptions["sparks"],  // motion.sparks(): silent and ghost answers
  *   examples?: string[] | null,
  *   examplesPrompt?: import("./tiles.js").PromptInfo | null,  // the prompt those examples answer
+ *   examplesMs?: number | null,                   // motion.examplesElapsed(): how long the examples have shown (they fade)
  *   suddenAnnounce?: number | null,  // motion.suddenAnnounce(): sudden death's announcement, while it shows
  *   win?: import("./render-projector.js").WinMoment,
  *   finale?: { elapsedMs: number } | null,  // motion.finale(): the finale's clock on the results; null for its end picture
@@ -257,8 +258,14 @@ function corner(me, ghostPoints) {
 
 /** The heart drawn in the text box (viewBox 0 0 24 22), the same on every laptop. */
 const HEART_PATH = "M12 20.5 3.4 12.2C1 9.8 1 6 3.4 3.7a5.6 5.6 0 0 1 8 0l.6.6.6-.6a5.6 5.6 0 0 1 8 7.9Z";
-/** @param {string} cls */
-const heartSvg = (cls) => `<svg class="${cls}" viewBox="0 0 24 22" aria-hidden="true"><path d="${HEART_PATH}"/></svg>`;
+/**
+ * A heart. With `clock` (its endless animation's period in ms) the page keeps that animation going
+ * across redraws (player-page.js sets its delay from the clock).
+ * @param {string} cls @param {number} [clock]
+ */
+const heartSvg = (cls, clock) => `<svg class="${cls}"${clock ? ` data-clock="${clock}"` : ""} viewBox="0 0 24 22" aria-hidden="true"><path d="${HEART_PATH}"/></svg>`;
+/** The last heart's beat (style.css: last-beat 1.4s). */
+const LAST_BEAT_MS = 1400;
 /** A whole number from 0 to 10, from anything a view or the page might hold. @param {unknown} n */
 const count = (n) => (typeof n === "number" && Number.isFinite(n) ? Math.max(0, Math.min(Math.floor(n), 10)) : 0);
 
@@ -285,15 +292,17 @@ const breakingHeart = (ms) => `<span class="breaking" style="--t:-${ms}ms">`
  * The student's hearts for the text box: `lives` filled, then empty outlines up to `max`. While the
  * own heart breaks (`breakMs`, from motion.ownHeart()), the heart just after the filled ones breaks.
  * While a bonus heart comes (`upMs`, from motion.ownHeartUp(), part B), the newest filled heart pops in with "+1".
- * @param {unknown} lives @param {unknown} max @param {unknown} [breakMs] @param {unknown} [upMs]
+ * With `beat` (not during a comeback, whose heart has its own animation), a last heart beats on the clock.
+ * @param {unknown} lives @param {unknown} max @param {unknown} [breakMs] @param {unknown} [upMs] @param {boolean} [beat]
  * @returns {{ html: string, n: number, lives: number, breakMs: number | null }}
  */
-export function boxHearts(lives, max, breakMs, upMs) {
+export function boxHearts(lives, max, breakMs, upMs, beat = false) {
   const have = count(lives);
   const b = typeof breakMs === "number" && Number.isFinite(breakMs) && breakMs >= 0 && breakMs < HEART_BOX_MS && have < 10 ? Math.floor(breakMs) : null;
   const u = b === null && have > 0 && typeof upMs === "number" && Number.isFinite(upMs) && upMs >= 0 && upMs < HEART_UP_MS ? Math.floor(upMs) : null;
   const n = Math.max(have + (b === null ? 0 : 1), count(max));
-  const filled = (/** @type {number} */ i) => (u !== null && i === have - 1 ? `<span class="gaining" style="--t:-${u}ms">${heartSvg("hrt")}</span>` : heartSvg("hrt"));
+  const clock = beat === true && have === 1 && u === null ? LAST_BEAT_MS : undefined;
+  const filled = (/** @type {number} */ i) => (u !== null && i === have - 1 ? `<span class="gaining" style="--t:-${u}ms">${heartSvg("hrt")}</span>` : heartSvg("hrt", clock));
   const icons = Array.from({ length: n }, (_, i) => (i < have ? filled(i) : i === have && b !== null ? breakingHeart(b) : heartSvg("hrt empty"))).join("");
   const minus = b === null ? "" : `<span class="minus-one" style="--t:-${b}ms;--at:${have}">−1</span>`;
   const plus = u === null ? "" : `<span class="plus-one" style="--t:-${u}ms;--at:${have - 1}">+1</span>`;
@@ -362,7 +371,7 @@ function screen(view, ui) {
     // data-turn-start marks the start of a turn; the pulse itself runs in CSS as main.turn-on appears.
     return `<main class="turn-on${cb === null ? "" : " comeback"}" data-turn-start>${comebackLook(cb, ui.comebackNeed)}${paused}${corner(me)}${arena(view, ui)}${comebackMoment(cb)}`
       + `<div class="status"><div class="yourturn">YOUR TURN!</div>${suddenStatus(view, ui)}</div>`
-      + `${wordBox("my-turn", ruleHint(prompt) ?? "type a word...", boxHearts(me.lives, ui.maxLives, ui.heartBreak, ui.heartUp), cb)}${resultLine(ui.lastResult, prompt, ui.escHint === true)}${letters}</main>`;
+      + `${wordBox("my-turn", ruleHint(prompt) ?? "type a word...", boxHearts(me.lives, ui.maxLives, ui.heartBreak, ui.heartUp, cb === null), cb)}${resultLine(ui.lastResult, prompt, ui.escHint === true)}${letters}</main>`;
   }
   return waitingScreen(view, ui, paused, letters);
 }
@@ -380,7 +389,7 @@ function waitingScreen(view, ui, paused, letters) {
   const placeholder = me.canAnswerSilently ? ruleHint(view.prompt) ?? "Answer silently..." : "Wait for your turn";
   return `<main class="waiting${cb === null ? "" : " comeback"}">${comebackLook(cb, ui.comebackNeed)}${paused}${corner(me)}${arena(view, ui)}${comebackMoment(cb)}`
     + `<div class="status">${turnLine(view)}${nextUp}<p class="hint">${hint}</p>${suddenStatus(view, ui)}</div>`
-    + `${wordBox("calm", placeholder, boxHearts(me.lives, ui.maxLives, ui.heartBreak, ui.heartUp), cb)}${resultLine(ui.lastResult, view.prompt)}${letters}</main>`;
+    + `${wordBox("calm", placeholder, boxHearts(me.lives, ui.maxLives, ui.heartBreak, ui.heartUp, cb === null), cb)}${resultLine(ui.lastResult, view.prompt)}${letters}</main>`;
 }
 
 /** The ghost's wavy hem, along the bottom of the screen (viewBox 0 0 100 4). */
