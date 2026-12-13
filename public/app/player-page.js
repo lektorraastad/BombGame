@@ -13,6 +13,7 @@ import { initialJoin, saveJoin, clearJoin, terminalError, joinStatusText, submit
 import { renderLogo } from "./logo.js";
 import { safeStore, readHostKey } from "./host-memory.js";
 import { cleanCode, codeSlots, joinExample } from "./join-form.js";
+import { takesLetter } from "./type-anywhere.js";
 
 const TYPING_GAP_MS = 100; // at most 10 typing messages a second
 /** How long the large emoji on the emoji page pops when it changes (within the arrow's swing). */
@@ -309,7 +310,7 @@ function replaceAround(root, html, oldBox) {
   oldWrap.before(...kids.slice(0, at));
   oldWrap.after(...kids.slice(at + 1));
   // The new screen's class (main.turn-on starts the turn's pulse as it appears), its turn marker, and
-  // the box's class and placeholder (calm and "Answer silently..." while waiting, glowing on the turn).
+  // the box's class and placeholder (calm while waiting, glowing on the turn; the rule, "A word with PAN…").
   oldMain.className = newMain.className;
   oldMain.toggleAttribute("data-turn-start", newMain.hasAttribute("data-turn-start"));
   oldBox.className = /** @type {HTMLInputElement} */ (newBox).className;
@@ -520,6 +521,22 @@ document.addEventListener("keydown", (ev) => {
   if (ev.key !== "Enter" || !knockout.outShown() || knockout.outLead()) return;
   ev.preventDefault();
   if (!ev.repeat && knockout.enterAllowed()) goOn();
+});
+
+// A letter typed while the box has lost the cursor (after Tab, say) goes into it (polish batch 1): the box
+// takes the cursor, at the end, before the browser types the letter, so the letter lands there itself
+// (no preventDefault, so an accent or the box's own handling works as usual). Not on "You're out!".
+document.addEventListener("keydown", (ev) => {
+  const box = document.getElementById("word");
+  if (!(box instanceof HTMLInputElement) || knockout.outShown()) return;
+  const a = document.activeElement;
+  const active = a instanceof HTMLElement && a !== document.body
+    ? { tag: a.tagName, id: a.id, type: a.getAttribute("type") ?? "", editable: a.isContentEditable }
+    : null;
+  if (!takesLetter(ev.key, ev, active)) return;
+  const end = box.value.length;
+  box.focus();
+  box.setSelectionRange(end, end);
 });
 
 // The cursor moved without typing (arrow keys, Home, End, a click in the box): move the tile caret.

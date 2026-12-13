@@ -273,10 +273,11 @@ async function startGame(host: any): Promise<void> {
   await host.locator(".p-classic, .p-everyone").waitFor({ timeout: WAIT });
 }
 
-/** The prompt the projector shows. */
+/** The prompt the projector shows. A room that deals "contains" alone has no label on the bomb. */
 async function projectorPrompt(host: any): Promise<Prompt> {
-  const ask = (await host.locator("#projector .p-ask").textContent({ timeout: WAIT })).trim();
-  const text = (await host.locator("#projector .p-prompt").textContent()).trim();
+  const text = (await host.locator("#projector .p-prompt").textContent({ timeout: WAIT })).trim();
+  const label = host.locator("#projector .p-ask");
+  const ask = (await label.count()) > 0 ? (await label.textContent()).trim() : "CONTAINS";
   return { text, type: TYPE_OF[ask] };
 }
 
@@ -370,7 +371,9 @@ async function countdownClearance(page: any, root: string): Promise<{ clear: num
     const [left, right] = [r.left - m.actualBoundingBoxLeft * k, r.left + m.actualBoundingBoxRight * k];
     const cx = bomb.left + bomb.width / 2, cy = bomb.top + bomb.height / 2;
     const corner = Math.max(Math.hypot(left - cx, bottom - cy), Math.hypot(right - cx, bottom - cy));
-    return { clear: (32 / 120) * bomb.width - corner, text: count.textContent ?? "" };
+    // The dark body reaches 39.6 of the drawing's 120 units: the shell (R_BODY 41 in bomb.js) less half
+    // its dark outline (2.8 wide); the light ring is outside it (polish batch 1; it was 32 before).
+    return { clear: (39.6 / 120) * bomb.width - corner, text: count.textContent ?? "" };
   }, root);
 }
 
@@ -744,6 +747,25 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     assert.equal(await ann.evaluate(() => document.querySelector("main.lobby")!.getAnimations({ subtree: true }).length), 0);
   });
 
+  test("a letter typed after the word box lost the cursor still goes into the box (polish batch 1)", async () => {
+    const { host, code } = await hostRoom();
+    const players = [await joinPlayer(code, "Ann"), await joinPlayer(code, "Ben")];
+    await settings(host, code, { mode: "classic", timerStyle: "visible", turnTime: 60, promptTypes: ["contains"] });
+    await startGame(host);
+    const on = await playerOnTurn(players);
+    // The box loses the cursor (as after Tab), then the student types.
+    await on.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    assert.equal(await on.evaluate(() => document.activeElement?.id ?? ""), "", "the box has lost the cursor");
+    await on.keyboard.type("ab");
+    assert.equal(await on.locator("#word").inputValue(), "ab");
+    assert.equal(await on.evaluate(() => document.activeElement?.id), "word");
+    // A digit or a key with Ctrl doesn't go in.
+    await on.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await on.keyboard.press("1");
+    await on.keyboard.press("Control+c");
+    assert.equal(await on.locator("#word").inputValue(), "ab");
+  });
+
   test("classic: valid word passes the turn and shows Last word", async () => {
     const { host, code } = await hostRoom();
     const players = [await joinPlayer(code, "Ann"), await joinPlayer(code, "Ben")];
@@ -810,7 +832,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const ghost = out.locator("main.ghost");
     await ghost.waitFor({ timeout: WAIT });
     assert.equal(await ghost.locator(".ghost-tab").textContent(), "👻 GHOST");
-    assert.equal(await out.locator("#word").getAttribute("placeholder"), "Ghost answer…");
+    assert.match(await out.locator("#word").getAttribute("placeholder"), /^A word (with|that starts with|that ends with) [A-Z]+…$/);
     assert.equal(await out.locator("#word").inputValue(), "", "the box starts empty");
     assert.match(await ghost.locator(".ghost-say").textContent(), /keep answering for ghost points/);
     assert.match(await ghost.locator(".corner").textContent(), /Ghost points 0/);

@@ -698,3 +698,11 @@ test("sudden death: the host's view is the projector view plus the button's stat
   room.startSuddenDeath();
   assert.equal(hostView(room).suddenDeathButton, "waiting");
 });
+
+test("containsOnly is true only when the room deals contains alone (polish batch 1)", () => {
+  const plain = setup(4);
+  assert.equal(projectorView(plain.room).containsOnly, true, "the default deals contains alone");
+  assert.equal(playerView(plain.room, plain.ids[0])!.containsOnly, true, "the laptops know it too");
+  assert.equal(projectorView(setup(4, { promptTypes: ["contains", "starts"] }).room).containsOnly, false);
+  assert.equal(projectorView(setup(4, { promptTypes: ["contains", "ends"] }).room).containsOnly, false);
+});

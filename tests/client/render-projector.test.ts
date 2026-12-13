@@ -163,7 +163,7 @@ test("classic: the circle, a lit bomb with the arrow, and the prompt on the bomb
   const on = current(c.room);
   const html = draw(c.room, { bomb: { ...LIT, countdownMs: null, fuse: null } });
   const face = part(html, "bomb-face");
-  assert.equal(text(part(face, "p-ask")), "CONTAINS");
+  assert.ok(!face.includes("p-ask"), "a room that deals contains alone has no label on the bomb (polish batch 1)");
   assert.equal(part(face, "p-prompt"), tiles("ST"), "the prompt in upper case on tiles, on the bomb");
   assert.match(html, /class="bomb lit"/);
   assert.ok(html.includes("bomb-flame"), "a lit flame");
@@ -622,4 +622,13 @@ test("a prompt of three letters or more is marked long, so the laptop can draw i
   assert.match(on("ing"), /<div class="p-prompt long">/);
   assert.match(on("es"), /<div class="p-prompt">/);
   assert.ok(!on("es").includes("long"));
+});
+
+test("onBomb leaves out the label in a contains-only room, and keeps it otherwise (polish batch 1)", () => {
+  const only = onBomb({ prompt: { text: "ing", type: "contains" }, containsOnly: true });
+  assert.ok(!only.includes("p-ask"), "no label, not an empty one");
+  assert.ok(only.includes(tiles("ING")), "the tiles stay");
+  assert.equal(text(part(onBomb({ prompt: { text: "ing", type: "contains" }, containsOnly: false }), "p-ask")), "CONTAINS");
+  assert.equal(text(part(onBomb({ prompt: { text: "es", type: "starts" }, containsOnly: false }), "p-ask")), "STARTS WITH");
+  assert.equal(text(part(onBomb({ prompt: { text: "ing", type: "ends" }, containsOnly: false }), "p-ask")), "ENDS WITH");
 });
