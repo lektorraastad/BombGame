@@ -947,15 +947,17 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
 /* ---- The end of the game (render-results.js) ---- */
 /* The awards step: the logo at the top left, "Game over" small, the winner the boldest thing in the
    middle, then up to four award cards: quiet panels, so the winner stays the boldest. The labels in
-   spark are large bold text (at least 19px), because spark on the panel is only 3:1 in Night fuse. */
+   spark are large bold text (at least 19px), because spark on the panel is only 3:1 in Night fuse.
+   The letter spacing lets "Longest and rarest word" fit on one line at 1920×1080, and each card's
+   names sit at its bottom, so they line up even where a label wraps (a smaller window). */
 .r-awards { display: flex; justify-content: center; align-items: stretch; gap: 1.4vw; width: min(94%, 170vh); margin-top: 2vh; }
 .r-card {
-  flex: 0 1 23%; min-width: 0; container-type: inline-size; display: flex; flex-direction: column; align-items: center; gap: 1.1vh;
+  flex: 0 1 23%; min-width: 0; container-type: inline-size; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 1.1vh;
   background: var(--panel); border: 0.25vh solid color-mix(in srgb, var(--muted) 40%, transparent); border-radius: 1.6vh;
   padding: 1.6vh 1vw 1.8vh; text-align: center;
 }
 .r-lbl {
-  font-family: var(--font-display); font-weight: 800; font-size: max(2vh, 19px); letter-spacing: 0.14em; text-transform: uppercase; color: var(--spark);
+  font-family: var(--font-display); font-weight: 800; font-size: max(2vh, 19px); letter-spacing: 0.1em; text-transform: uppercase; color: var(--spark);
 }
 .r-cword { --n: 8; font-size: min(3.6vh, calc(88cqw / (1.12 * var(--n)))); max-width: 100%; }
 .r-cword .tiles { flex-wrap: nowrap; }
