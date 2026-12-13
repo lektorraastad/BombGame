@@ -254,6 +254,11 @@ export function createMotion(now) {
       };
     },
 
+    /** While the example words show (EXAMPLES_MS, until the next player types): ms since they came; null otherwise. */
+    examplesElapsed() {
+      return showingExamples() ? Math.max(0, now() - examplesAt) : null;
+    },
+
     /** Sudden death's announcement under the bomb: ms since it started, for SUDDEN_ANNOUNCE_MS; null otherwise. */
     suddenAnnounce() {
       const e = now() - suddenAt;

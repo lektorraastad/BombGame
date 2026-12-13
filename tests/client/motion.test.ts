@@ -416,6 +416,25 @@ test("results from a paused game are held too, drawn unpaused", () => {
   assert.equal(held.mode.current, "b");
 });
 
+test("examplesElapsed counts up while the examples show, and is null after 4 s or once the next player types", () => {
+  const { clock, m } = tracker();
+  m.view(classicView("a"));
+  assert.equal(m.examplesElapsed(), null, "none yet");
+  clock.t += 1_000;
+  m.view(classicView("b", { examples: ["stone"], lastEvent: "explosion", moments: [{ kind: "explosion" }] }));
+  assert.equal(m.examplesElapsed(), 0);
+  clock.t += 1_500;
+  assert.equal(m.examplesElapsed(), 1_500);
+  clock.t += EXAMPLES_MS - 1_500;
+  assert.equal(m.examplesElapsed(), null, "after 4 s");
+  clock.t += 1_000;
+  m.view(classicView("c", { examples: ["stone"], moments: [{ kind: "explosion" }] }));
+  clock.t += 200;
+  assert.equal(m.examplesElapsed(), 200);
+  m.view(classicView("c", { examples: ["stone"], typing: "s" }));
+  assert.equal(m.examplesElapsed(), null, "the next player typed");
+});
+
 test("examples show for 4 s or until the next player types", () => {
   const { clock, m } = tracker();
   m.view(classicView("a"));

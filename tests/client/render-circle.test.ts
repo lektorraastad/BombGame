@@ -7,7 +7,7 @@ import { renderBomb, type BombState } from "../../public/app/bomb.js";
 import { avatarImg } from "../../public/app/avatars.js";
 import { matchedTiles, matchedText, tiles } from "../../public/app/tiles.js";
 import { esc } from "../../public/app/escape.js";
-import { POP_MS } from "../../public/app/motion.js";
+import { POP_MS, EXAMPLES_MS } from "../../public/app/motion.js";
 
 const CSS = readFileSync(new URL("../../public/app/style.css", import.meta.url), "utf8");
 const BOMB: BombState = { lit: true, arrow: { from: 0, to: 90, elapsedMs: 600 }, countdownMs: null, fuse: null, explosion: null };
@@ -407,6 +407,20 @@ test("a lost heart draws one .crack heart after the remaining hearts", () => {
   assert.ok(b.inner.includes(`<span class="lives">out${crack}</span>`));
   assert.ok(c.inner.includes(`<span class="lives">❤❤❤</span>`));
   assert.ok(!draw(view).includes("crack"));
+});
+
+test("the examples fade at the end of their 4 s: the time already gone is a negative delay; without it, today's markup", () => {
+  const html = draw(afterWord(), { examples: ["stone"], examplesMs: 1200 });
+  assert.ok(html.includes('<div class="spot-examples" style="--n:5;animation-delay:-1200ms">'), html);
+  assert.ok(draw(afterWord(), { examples: ["stone"] }).includes('<div class="spot-examples" style="--n:5">'));
+  for (const junk of [NaN, Infinity, "9", null]) assert.ok(draw(afterWord(), { examples: ["stone"], examplesMs: junk as any }).includes('<div class="spot-examples" style="--n:5">'), String(junk));
+  assert.equal(circleMoments({ examples: ["stone"], examplesMs: 300 }).examplesMs, 300);
+  // The fade lasts EXAMPLES_MS, in the motion block only.
+  assert.match(CSS, new RegExp(`\\.spot-examples \\{ animation: examples-out ${EXAMPLES_MS}ms linear both; \\}`));
+  const rule = CSS.indexOf(".spot-examples { animation: examples-out");
+  const block = CSS.lastIndexOf("@media (prefers-reduced-motion: no-preference) {", rule);
+  assert.ok(block >= 0 && !CSS.slice(block, rule).includes("\n}\n"), "inside a no-preference block");
+  assert.match(CSS, /@keyframes examples-out \{ 0%, 95% \{ opacity: 1; animation-timing-function: ease-out; \} 100% \{ opacity: 0; \} \}/);
 });
 
 test("examples show under the bomb in place of the spotlight and never cover the prompt", () => {

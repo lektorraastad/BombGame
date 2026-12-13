@@ -29,6 +29,7 @@ import { renderFinale } from "./render-finale.js";
  *   sparks?: import("./render-circle.js").CircleOptions["sparks"],  // motion.sparks(): silent and ghost answers
  *   examples?: string[] | null,
  *   examplesPrompt?: import("./tiles.js").PromptInfo | null,  // the prompt those examples answer
+ *   examplesMs?: number | null,                   // motion.examplesElapsed(): how long the examples have shown (they fade)
  *   suddenAnnounce?: number | null,  // motion.suddenAnnounce(): sudden death's announcement, while it shows
  *   win?: import("./render-projector.js").WinMoment,
  *   finale?: { elapsedMs: number } | null,  // motion.finale(): the finale's clock on the results; null for its end picture

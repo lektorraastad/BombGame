@@ -32,6 +32,7 @@ export const suddenLine = (tag, cls) => `<${tag} class="${cls}" role="status"><s
  *   heartUps?: Map<string, number>,                // motion.heartUps(): player id to ms since a bonus heart came (part B)
  *   sparks?: Map<string, Spark>,                   // motion.sparks(): player id to a silent or ghost answer's spark
  *   examples?: string[] | null,                    // the example words to show under the bomb, or null
+ *   examplesMs?: number | null,                    // motion.examplesElapsed(): how long they have shown (they fade at the end of their 4 s)
  *   examplesPrompt?: PromptInfo | null,            // the prompt the examples answer (the label names it), or null
  *   pastWords?: "text" | "tiles",                  // each seat's last word as plain text or as tiles (the default)
  *   start?: { ready: boolean, hotMs?: number },    // the projector's lobby: the bomb is the Start button (disabled until ready); hotMs: pointed at that long ago (it grows)
@@ -49,13 +50,13 @@ export const suddenLine = (tag, cls) => `<${tag} class="${cls}" role="status"><s
 /**
  * The moments for the circle, from a page's UI options (the projector's or the laptop's). The
  * examples are only the ones the page says to show now (motion.examplesShown): left out, none.
- * @param {{ word?: WordMoment, refused?: RefusedMoment, hearts?: Map<string, number>, heartUps?: Map<string, number>, sparks?: Map<string, Spark>, examples?: string[] | null, examplesPrompt?: PromptInfo | null, suddenAnnounce?: number | null }} ui
- * @returns {Pick<CircleOptions, "word" | "refused" | "hearts" | "heartUps" | "sparks" | "examples" | "examplesPrompt" | "suddenAnnounce">}
+ * @param {{ word?: WordMoment, refused?: RefusedMoment, hearts?: Map<string, number>, heartUps?: Map<string, number>, sparks?: Map<string, Spark>, examples?: string[] | null, examplesPrompt?: PromptInfo | null, examplesMs?: number | null, suddenAnnounce?: number | null }} ui
+ * @returns {Pick<CircleOptions, "word" | "refused" | "hearts" | "heartUps" | "sparks" | "examples" | "examplesPrompt" | "examplesMs" | "suddenAnnounce">}
  */
 export function circleMoments(ui) {
   return {
     word: ui.word ?? null, refused: ui.refused ?? null, hearts: ui.hearts, heartUps: ui.heartUps, sparks: ui.sparks,
-    examples: ui.examples ?? null, examplesPrompt: ui.examplesPrompt ?? null, suddenAnnounce: ui.suddenAnnounce ?? null,
+    examples: ui.examples ?? null, examplesPrompt: ui.examplesPrompt ?? null, examplesMs: ui.examplesMs ?? null, suddenAnnounce: ui.suddenAnnounce ?? null,
   };
 }
 
@@ -177,15 +178,15 @@ function word(view, p, spot, shake, land, text) {
  * answer, the label names it (FOR "APP" · COULD HAVE SAID), the words go shortest first and their
  * prompt letters are raised; without one (an older server) it is the plain label, in the given order.
  * --n counts their letters and the gaps between them, so a long set gets smaller tiles and stays
- * clear of the seats.
- * @param {string[]} words @param {PromptInfo | null | undefined} prompt
+ * clear of the seats. With `ms` (the time they have shown) they fade at the end of their 4 s.
+ * @param {string[]} words @param {PromptInfo | null | undefined} prompt @param {number | null} ms
  */
-function spotExamples(words, prompt) {
+function spotExamples(words, prompt, ms) {
   const label = promptLabel(prompt);
   const list = label ? shortestFirst(words) : words;
   const n = list.reduce((sum, w) => sum + Array.from(w).length, 0) + 2 * (list.length - 1);
   // --n sits on the outer box, whose font size reads it (the row and the label inherit the size).
-  return `<div class="spot-examples" style="--n:${n}"><span class="spot-examples-label">${label ? `${label} · COULD HAVE SAID` : "Could have said"}</span>`
+  return `<div class="spot-examples" style="--n:${n}${ms === null ? "" : `;animation-delay:-${ms}ms`}"><span class="spot-examples-label">${label ? `${label} · COULD HAVE SAID` : "Could have said"}</span>`
     + `<div class="spot-examples-row">${list.map((w) => (label ? matchedTiles(w, prompt) : tiles(w))).join("")}</div></div>`;
 }
 
@@ -262,7 +263,7 @@ export function renderCircle(view, opts) {
     : `<div class="spotlight${spotShakes ? ` refused" style="${late(refusedMs ?? 0)}` : ""}">${tiles(spot)}<span class="caret"></span></div>`;
   const below = announce !== null
     ? `<div class="sd-announce" style="${late(announce)}" role="status">${tiles(SUDDEN_TITLE)}<p>${SUDDEN_SUB}</p></div>`
-    : examples.length ? spotExamples(examples, opts.examplesPrompt) : spotlight;
+    : examples.length ? spotExamples(examples, opts.examplesPrompt, msOf(opts.examplesMs)) : spotlight;
 
   // The flying word, on top of everything (the next turn draws as normal underneath), in
   // percentages of the ring box: from the spotlight's place to the seat's word.

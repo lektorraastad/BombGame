@@ -612,6 +612,7 @@ function draw(again = true) {
     finale: motion.finale(),
     examples: motion.examplesShown(shown) ? shown.examples : null,
     examplesPrompt: motion.examplesShown(shown) ? shown.examplesPrompt ?? null : null,
+    examplesMs: motion.examplesElapsed(),
     lobbyHover, lobbyHoverMs: lobbyHoverAt === null ? undefined : Date.now() - lobbyHoverAt, soundText: SOUND_TEXT[soundLevel],
     nameBox,
     linkCopied, linkFallback: linkFallbackOpen && view.code ? joinLink(location.origin, String(view.code)) : null,

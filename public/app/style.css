@@ -1269,6 +1269,11 @@ main:not(.p-lobby) .circle .seat:not(.small) > .spark { font-size: 1.5em; }
 .spark i { display: none; }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* The example words under the bomb fade over the last moment of their 4 s (EXAMPLES_MS). When the
+     next player types they still go at once. */
+  .spot-examples { animation: examples-out 4000ms linear both; }
+  @keyframes examples-out { 0%, 95% { opacity: 1; animation-timing-function: ease-out; } 100% { opacity: 0; } }
+
   /* The spark: the ring swells and fades as the six points fly out (a ghost's less far, fainter). */
   .spark .ring { opacity: 0; animation: spark-ring 700ms ease-out both; animation-delay: inherit; }
   .spark i {

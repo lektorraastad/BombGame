@@ -389,6 +389,7 @@ function draw(again = true) {
     suddenAnnounce: motion.suddenAnnounce(),
     examples: motion.examplesShown(shown) ? shown.examples : null,
     examplesPrompt: motion.examplesShown(shown) ? shown.examplesPrompt ?? null : null,
+    examplesMs: motion.examplesElapsed(),
     pick,
   });
   // Kept as it is when it can be, the text box keeps its text, cursor, focus and any half-typed accent.
