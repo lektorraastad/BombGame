@@ -20,6 +20,7 @@ export const EXPLOSION_MS = 1200;
  *   fuse: null | { totalMs: number, elapsedMs: number },     // visible timer → fuse burns down over totalMs
  *   explosion: null | { elapsedMs: number },                 // within EXPLOSION_MS of an explosion
  *   tension?: Tension,                                       // hidden fuse: the flame grows as the turn goes on
+ *   bare?: boolean,                                          // no fuse and no flame of its own (the first screens draw them with the name)
  * }} BombState */
 /**
  * The hidden fuse's turn: how long it has gone, and whether it is still going (playing, not paused).
@@ -149,7 +150,7 @@ export function renderBomb(state, inner) {
     : fuse
       ? `<g class="bomb-fuse" style="stroke-dashoffset:${f1((BURNT * Math.min(gone, total)) / total)}">`
       : `<g class="bomb-fuse">`;
-  const fusePaths = `${fuseOpen}<path class="bomb-fuse-edge" pathLength="100" d="${FUSE_D}"/><path class="bomb-fuse-core" pathLength="100" d="${FUSE_D}"/></g>`;
+  const fusePaths = state.bare === true ? "" : `${fuseOpen}<path class="bomb-fuse-edge" pathLength="100" d="${FUSE_D}"/><path class="bomb-fuse-core" pathLength="100" d="${FUSE_D}"/></g>`;
 
   // The flame rides the tip of the fuse and flickers; the burst takes its place in an explosion.
   // The flicker starts from a clock that keeps running between redraws, so it never restarts.
@@ -167,7 +168,7 @@ export function renderBomb(state, inner) {
   const flameInner = age === null
     ? flickering
     : `<g class="bomb-grow${sudden ? " sudden" : ""}" style="transform:scale(${num(growScale(p), 3)});animation-delay:-${age}ms${t?.running ? "" : ";animation-play-state:paused"}">${flickering}</g>`;
-  const flame = !lit || boom !== null
+  const flame = !lit || boom !== null || state.bare === true
     ? ""
     : burning
       ? `<g class="bomb-travel" style="${burnStyle}"><g class="bomb-upright" style="${burnStyle}">${flameInner}</g></g>`

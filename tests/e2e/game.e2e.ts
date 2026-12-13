@@ -1031,11 +1031,27 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     await page.locator("#code").press("Backspace");
     assert.equal(await page.locator(`${slots}.full`).count(), 3);
     assert.equal(await page.locator(`${slots}.next`).count(), 1);
-    // Nothing to scroll on a laptop, nor in the smaller window its browser's bars leave.
-    for (const size of [{ width: 1366, height: 768 }, { width: 1366, height: 620 }]) {
+    // Nothing to scroll on a laptop, nor in the smaller window its browser's bars leave, nor in a
+    // narrower one. The drawing (B3-3, polish batch 1) is one piece at every size: the rope leaves the
+    // bomb's cap, the sentence lines up with the "w", and nothing touches the form.
+    for (const size of [{ width: 1366, height: 768 }, { width: 1366, height: 620 }, { width: 1366, height: 641 }, { width: 1093, height: 641 }, { width: 1920, height: 1080 }]) {
       await page.setViewportSize(size);
+      const at = `${size.width}x${size.height}`;
       const fits = await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth);
-      assert.equal(fits, true, `nothing to scroll at ${size.height}`);
+      assert.equal(fits, true, `nothing to scroll at ${at}`);
+      const d = await page.evaluate(() => {
+        const bombSvg = document.querySelector(".first-bomb .bomb-svg") as SVGSVGElement;
+        const cap = bombSvg.createSVGPoint();
+        cap.x = 60 + 49 * Math.SQRT1_2; cap.y = 60 - 49 * Math.SQRT1_2; // the top of the cap (bomb.js FUSE_START)
+        const c = cap.matrixTransform(bombSvg.getScreenCTM()!);
+        const rope = document.querySelector(".first-svg path") as SVGPathElement;
+        const r = rope.getPointAtLength(0).matrixTransform(rope.getScreenCTM()!);
+        const [w, line, first, card] = [".first-svg text", ".first-line", ".first", ".join-card"].map((s) => document.querySelector(s)!.getBoundingClientRect());
+        return { gap: Math.hypot(c.x - r.x, c.y - r.y), w: w.left, line: line.left, first: first.right, card: card.left };
+      });
+      assert.ok(d.gap < 2, `the rope starts at the cap at ${at} (${d.gap.toFixed(1)} px off)`);
+      assert.ok(Math.abs(d.w - d.line) < 3, `the sentence lines up with the "w" at ${at} (${d.line} against ${d.w})`);
+      assert.ok(d.first <= d.card, `the drawing is clear of the form at ${at}`);
     }
     // In a narrow window the halves stack, the form first.
     await page.setViewportSize({ width: 600, height: 900 });

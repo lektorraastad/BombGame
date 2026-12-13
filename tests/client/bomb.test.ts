@@ -20,6 +20,13 @@ test("unlit bomb has no flame; lit bomb has one", () => {
   assert.match(lit, /class="bomb[ "]/);
 });
 
+test("a bare bomb draws no fuse and no flame of its own (the first screens draw them with the name)", () => {
+  const h = renderBomb({ lit: false, bare: true, arrow: null, countdownMs: null, fuse: null, explosion: null }, "<i>face</i>");
+  assert.ok(!h.includes("bomb-fuse") && !h.includes("bomb-flame"), h);
+  assert.ok(h.includes("bomb-shell") && h.includes("<i>face</i>"));
+  assert.ok(renderBomb({ lit: false, arrow: null, countdownMs: null, fuse: null, explosion: null }, "").includes("bomb-fuse"));
+});
+
 test("countdown keeps data-countdown and data-bomb", () => {
   const calm = renderBomb(still({ countdownMs: 7_200 }), "");
   assert.match(calm, /^<div class="bomb[^"]*"[^>]* data-bomb[ >]/, "data-bomb on the root");

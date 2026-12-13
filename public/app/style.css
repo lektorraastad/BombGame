@@ -82,8 +82,8 @@ button:disabled { cursor: default; }
 .joinpage h2 { font-size: 26px; margin: 40px 0 0; }
 
 /* ---- The student join page (index.html, join-form.js) ----
-   Two halves centred as a pair: the game on the left (the logo, the lit bomb with "CONTAINS OR",
-   the word "word" and one line), the form on a panel on the right. Always the Workshop theme.
+   Two halves centred as a pair: the drawing on the left (firstScreen: the bomb beside the name, one
+   rope and one flame, and the sentence with the tiled word), the form on a panel on the right. Always the Workshop theme.
    Everything scales with the window's height (the mockup's sizes, drawn at 1366x700, are the
    largest), so the page fits 1366x768 and 1366x620 without scrolling. Under 900px wide the halves
    stack, the form first. The host's sign-in page (host.html) is the same, with its own card; the
@@ -104,6 +104,41 @@ button:disabled { cursor: default; }
 .joinbomb .p-prompt { font-size: 19cqw; }
 .join-word { font-size: clamp(28px, 6.3vh, 44px); margin: clamp(4px, 1.4vh, 10px) 0 clamp(14px, 4vh, 28px); }
 .join-line { font-size: clamp(16px, 3.1vh, 22px); margin: 0; max-width: 21em; }
+
+/* The first screens' drawing (layout B3-3, polish batch 1). The bomb and the SVG (rope, name, flame)
+   fill one box sized from --draw, the bomb's size, so the rope always meets the cap; the ratios come
+   from join-form.js (--first-w the box's width, --first-x the "w"'s left edge, --first-y the
+   sentence's top). The sentence flows in the box from the "w", every line the same height. The
+   joinlogo, joinbomb, join-word and join-line rules above stay for control.html's sign-in card. */
+.join-show { --draw: clamp(150px, min(33.4vh, 18.7vw), 256px); }
+.first {
+  position: relative; box-sizing: border-box; width: calc(var(--draw) * var(--first-w)); max-width: 100%;
+  min-height: var(--draw); padding: calc(var(--draw) * var(--first-y)) 0 0 calc(var(--draw) * var(--first-x));
+  text-align: left;
+}
+.first-bomb { position: absolute; left: 0; top: 0; --bomb-size: var(--draw); line-height: 0; }
+.first .p-prompt { font-size: 22cqw; }
+.first .first-name { position: absolute; inset: 0 0 auto 0; height: var(--draw); margin: 0; line-height: 0; pointer-events: none; }
+.first-svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.first-line { position: relative; margin: 0; font-size: calc(var(--draw) * 24 / 256); line-height: calc(var(--draw) * 36 / 256); }
+/* The tiled "word" sits in the line without making it taller. */
+.first-word .tiles { font-size: 1.25em; margin-block: -0.4em; }
+/* The teachers' own line, smaller and a little dimmer (host.html). */
+.first-note {
+  position: relative; margin: calc(var(--draw) * 24 / 256 * 0.7) 0 0; font-size: calc(var(--draw) * 24 / 256 * 0.8); line-height: 1.45;
+  color: color-mix(in srgb, var(--names) 82%, var(--stage));
+}
+/* The flame flickers about its base, calmer than in a game (0.9 s); still without motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .first .logo-flame { transform-box: fill-box; transform-origin: 50% 100%; animation: logo-flicker 0.9s ease-in-out infinite; }
+  @keyframes logo-flicker {
+    0%, 100% { transform: scale(1, 1) rotate(0deg); }
+    20% { transform: scale(0.9, 1.14) rotate(-5deg); }
+    45% { transform: scale(1.08, 0.88) rotate(3deg); }
+    70% { transform: scale(0.94, 1.1) rotate(-2deg); }
+    85% { transform: scale(1.04, 0.95) rotate(4deg); }
+  }
+}
 
 /* The form, on one panel. */
 .join-card {
@@ -196,6 +231,7 @@ button:disabled { cursor: default; }
 @media (max-width: 899px) {
   :is(#join, .hostpage).joinpage { grid-template-columns: minmax(0, 1fr); align-content: start; row-gap: 40px; padding: 24px 16px 40px; }
   .join-card { order: -1; justify-self: center; }
+  .join-show { --draw: min(33.4vh, (100vw - 32px) / 2.16, 256px); }
 }
 @media (max-width: 480px) {
   .join-card { padding-left: 20px; padding-right: 20px; }

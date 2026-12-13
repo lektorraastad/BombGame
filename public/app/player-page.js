@@ -10,9 +10,8 @@ import { isMe } from "./render-lobby.js";
 import { createMotion } from "./motion.js";
 import { createKnockoutMoments, OUT_LEAD_MS } from "./knockout-moments.js";
 import { initialJoin, saveJoin, clearJoin, terminalError, joinStatusText, submitOutcome, rememberKick, wasKicked, KICKED_TEXT, promptKey, putBack, sendingExpired } from "./session.js";
-import { renderLogo } from "./logo.js";
 import { safeStore, readHostKey } from "./host-memory.js";
-import { cleanCode, codeSlots, joinExample } from "./join-form.js";
+import { cleanCode, codeSlots, firstScreen } from "./join-form.js";
 import { takesLetter } from "./type-anywhere.js";
 
 const TYPING_GAP_MS = 100; // at most 10 typing messages a second
@@ -43,9 +42,8 @@ function token() {
   document.head.append(style);
 }
 
-// The join page: the logo and the example of the game, drawn once.
-$("joinlogo").innerHTML = renderLogo("large");
-$("joinbomb").innerHTML = joinExample();
+// The join page: the bomb beside the name and the sentence, drawn once (the "o" and "r" rise once).
+$("first-show").innerHTML = firstScreen();
 
 /** Draws the code's four slots under the see-through code box. */
 function paintCode() {
