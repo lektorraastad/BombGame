@@ -129,7 +129,7 @@ $("first-show").innerHTML = firstScreen(LEFT_LINE);
 /** Shows the one card for this computer's state, with the Create card's choices painted. */
 function render() {
   const remembered = readHostKey(store) !== null;
-  const card = chooseCard({ hasKey: remembered, justLinked, passcodeOpen, rejoinOpen, stepsOpen });
+  const card = chooseCard({ hasKey: remembered, justLinked, passcodeOpen, rejoinOpen, stepsOpen, back: false });
   for (const name of CARDS) $(CARD_IDS[name]).hidden = name !== card;
   $("join-line").textContent = card === "welcome" ? WELCOME_LINE : LEFT_LINE;
   // "You're in" is only true right after the host link; reached from "How a lesson works" it is just the steps.
