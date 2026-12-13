@@ -124,10 +124,16 @@ export function createMotion(now) {
       seenFirst = true;
 
       // The arrow. The first view after a load or refresh never swings, and neither does one after
-      // a stretch without an arrow; otherwise it swings from the old angle the short way round.
+      // a stretch without an arrow, except a game's first arrow (from the lobby or the results): it
+      // swings in half a turn clockwise, so the class sees who starts. Otherwise it swings from the
+      // old angle the short way round.
       const angle = arrowAngle(v);
       if (angle === null) {
         to = null;
+      } else if (to === null && !first && v?.phase === "playing" && (prev?.phase === "lobby" || prev?.phase === "results")) {
+        to = angle;
+        from = angle - 180;
+        swingAt = now();
       } else if (to === null || first) {
         to = angle;
         from = angle;
