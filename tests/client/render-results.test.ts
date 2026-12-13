@@ -316,6 +316,19 @@ test("style.css: with two rings the top three grow back to about the one-ring si
   assert.doesNotMatch(css.match(/@keyframes fin-ring-up \{([^\n]*)\}/)?.[1] ?? "x", /scale/);
 });
 
+test("Your game shows one row when the longest and rarest are the same word", () => {
+  const sum = (extra: object) => ({ id: "p2", nickname: "Jon", summary: { turnWords: 3, silentWords: 0, ghostWords: 0, longest: "nation", rarest: "nation", awards: [], ...extra } });
+  const card = renderSummaryCard(view({}, { me: sum({ longestPrompt: { text: "tio", type: "contains" }, rarestPrompt: { text: "nat", type: "starts" } }) }));
+  assert.ok(card.includes('Your longest and rarest<span class="yg-for"> · for "TIO"</span>'), card);
+  assert.equal(card.split(matchedTiles("nation", { text: "tio", type: "contains" })).length, 2, "the word once");
+  assert.ok(!card.includes("Your rarest") && !card.includes("NAT"), "no second row, no rarest caption");
+  const bare = renderSummaryCard(view({}, { me: sum({}) }));
+  assert.ok(bare.includes("Your longest and rarest") && !bare.includes("yg-for"), "an older server: one row, no caption");
+  assert.equal(bare.split(tiles("nation")).length, 2);
+  const two = renderSummaryCard(view({}, { me: sum({ rarest: "accept" }) }));
+  assert.ok(two.includes("Your longest") && two.includes("Your rarest") && !two.includes("and rarest"), "different words: two rows");
+});
+
 test("Your game names the prompt beside the longest and rarest words and raises its tiles", () => {
   const sum = (extra: object) => ({ id: "p2", nickname: "Jon", summary: { turnWords: 3, silentWords: 0, ghostWords: 0, longest: "nation", rarest: "accept", awards: [], ...extra } });
   const card = renderSummaryCard(view({}, { me: sum({ longestPrompt: { text: "tio", type: "contains" }, rarestPrompt: { text: "cep", type: "starts" } }) }));

@@ -250,9 +250,11 @@ export function renderSummaryCard(view) {
   const stat = (/** @type {number} */ n, /** @type {string} */ label) => `<div class="yg-stat"><b>${n}</b><span>${label}</span></div>`;
   const stats = `<div class="yg-stats">${stat(total, "words played")}${stat(turn, "on your turns")}${stat(silent, "silently")}${ghost > 0 ? stat(ghost, "as a ghost") : ""}</div>`;
   const awards = (Array.isArray(s.awards) ? s.awards : []).filter((/** @type {any} */ k) => typeof k === "string" && AWARD_LABEL[k]);
+  // The same word as longest and rarest: one row, with the longest word's prompt.
+  const same = typeof s.longest === "string" && s.longest === s.rarest;
   return `<section class="r-two your-game">${head}${stats}`
-    + `${typeof s.longest === "string" ? row(headed("Your longest", s.longestPrompt), cardWord(s.longest, s.longestPrompt)) : ""}`
-    + `${typeof s.rarest === "string" ? row(headed("Your rarest", s.rarestPrompt), cardWord(s.rarest, s.rarestPrompt)) : ""}`
+    + `${typeof s.longest === "string" ? row(headed(same ? "Your longest and rarest" : "Your longest", s.longestPrompt), cardWord(s.longest, s.longestPrompt)) : ""}`
+    + `${typeof s.rarest === "string" && !same ? row(headed("Your rarest", s.rarestPrompt), cardWord(s.rarest, s.rarestPrompt)) : ""}`
     + `${awards.length ? row("Your awards", awards.map((/** @type {string} */ k) => `<span class="yg-award"><span class="star">★</span>${AWARD_LABEL[k]}</span>`).join("")) : ""}`
     + `</section>`;
 }
