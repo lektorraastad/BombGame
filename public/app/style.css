@@ -947,15 +947,19 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
 /* ---- The end of the game (render-results.js) ---- */
 /* The awards step: the logo at the top left, "Game over" small, the winner the boldest thing in the
    middle, then up to four award cards: quiet panels, so the winner stays the boldest. The labels in
-   spark are large bold text (at least 19px), because spark on the panel is only 3:1 in Night fuse. */
-.r-awards { display: flex; justify-content: center; align-items: stretch; gap: 1.4vw; width: min(94%, 170vh); margin-top: 2vh; }
+   spark are large bold text (at least 19px), because spark on the panel is only 3:1 in Night fuse.
+   The letter spacing lets "Longest and rarest word" fit on one line at 1920×1080, and each card's
+   names sit at its bottom, so they line up even where a label wraps (a smaller window). */
+/* The row is as wide here (the full box inside the projector's padding) as in the finale (94% of the
+   screen), so the cards are the same width and their labels fit on one line in both. */
+.r-awards { display: flex; justify-content: center; align-items: stretch; gap: 1.4vw; width: min(100%, 170vh); margin-top: 2vh; }
 .r-card {
-  flex: 0 1 23%; min-width: 0; container-type: inline-size; display: flex; flex-direction: column; align-items: center; gap: 1.1vh;
+  flex: 0 1 23%; min-width: 0; container-type: inline-size; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 1.1vh;
   background: var(--panel); border: 0.25vh solid color-mix(in srgb, var(--muted) 40%, transparent); border-radius: 1.6vh;
   padding: 1.6vh 1vw 1.8vh; text-align: center;
 }
 .r-lbl {
-  font-family: var(--font-display); font-weight: 800; font-size: max(2vh, 19px); letter-spacing: 0.14em; text-transform: uppercase; color: var(--spark);
+  font-family: var(--font-display); font-weight: 800; font-size: max(2vh, 19px); letter-spacing: 0.1em; text-transform: uppercase; color: var(--spark);
 }
 .r-cword { --n: 8; font-size: min(3.6vh, calc(88cqw / (1.12 * var(--n)))); max-width: 100%; }
 .r-cword .tiles { flex-wrap: nowrap; }
@@ -969,11 +973,11 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
   font-family: var(--font-display); font-weight: 800; background: var(--plate); color: var(--plate-ink); overflow-wrap: anywhere;
   border-radius: 999px; padding: 0.08em 0.5em 0.12em; box-shadow: 0 0.08em 0.22em color-mix(in srgb, var(--stage) 60%, black);
 }
-.r-tied { margin: 0; font-size: 2.8vh; font-weight: 600; color: var(--names); }
 
-/* The words step: "Words we played" and the count at the top, then every word on tiles. host-page.js
+/* The words step: "Words we played" and the count at the top (below the teacher's bar, whose room is
+   kept all the time so the wall never jumps), then every word on tiles. host-page.js
    sets the wall's font size so the words fill its box, with tiles at least 18px tall. */
-.projector main.p-results.step-words { justify-content: flex-start; gap: 1.6vh; padding: 3vh 4vw 4.5vh; }
+.projector main.p-results.step-words { justify-content: flex-start; gap: 1.6vh; padding: 10.5vh 4vw 4.5vh; }
 .r-wallhead { flex: none; display: flex; align-items: baseline; justify-content: center; gap: 1.4vw; }
 .p-results .r-wallhead h1 { font-size: 5.4vh; color: var(--names); }
 .r-count { font-family: var(--font-display); font-weight: 700; font-size: 3.2vh; color: var(--muted); }
@@ -1485,19 +1489,21 @@ main:not(.p-lobby) .finale .seat:not(.small) { --av: 1.5em; }
    height: 2.8vh with one ring, 4vh with two), so the circle doesn't jump when the results come. The
    award cards sit over the bottom of the ring, which has faded by then. From FINALE.CARDS_AT (--c on
    .p-finale) the dim seats, the ash, the dashed circles and the warm light fade, and the top three
-   lift 13vh together (the whole ring moves; everything else in it has gone). */
+   lift 7vh together in 600 ms (the whole ring moves; everything else in it has gone), so they sit
+   just above the cards. */
 .projector main.p-results.has-finale { gap: 0; padding-bottom: calc(1.35 * 2.8vh); }
 .projector main.p-results.has-finale:has(.seat.small) { padding-bottom: calc(1.35 * 4vh); }
-.has-finale > .r-awards { position: absolute; left: 50%; bottom: 7vh; translate: -50% 0; margin: 0; z-index: 8; }
+.has-finale > .r-awards { position: absolute; left: 50%; bottom: 7vh; translate: -50% 0; margin: 0; z-index: 8; width: min(94%, 170vh); }
 .has-finale:has(> .r-awards) .p-finale .seat.dim,
 .has-finale:has(> .r-awards) .p-finale .fuse,
 .has-finale:has(> .r-awards) .p-finale .empty,
 .has-finale:has(> .r-awards) .p-finale .warm { opacity: 0; }
-.has-finale:has(> .r-awards) .p-finale > .circle { translate: 0 -13vh; }
+.has-finale:has(> .r-awards) .p-finale > .circle { translate: 0 -7vh; }
 /* Two rings: the top three gathered small inside the inner ring. Once the ring has gone that limit
    no longer applies, so they also grow back to about the one-ring size (1 / 0.8) and land where the
-   one-ring group does (the origin, above the middle, keeps the group's centre in place). */
-.has-finale:has(> .r-awards):has(.seat.small) .p-finale > .circle { translate: 0 -13vh; scale: 1.25; transform-origin: 50% 34%; }
+   one-ring group does (the origin, above the middle, keeps the group's centre in place; 6vh, not
+   7vh, since the grown group ends a little higher). */
+.has-finale:has(> .r-awards):has(.seat.small) .p-finale > .circle { translate: 0 -6vh; scale: 1.25; transform-origin: 50% 34%; }
 
 /* The laptop's results with places (render-player.js): the finale in the student's own circle, bare
    (no panel), beside the "Your game" card; stacked above it under 1100px (.r-two, above). An oval
@@ -1674,10 +1680,10 @@ main:not(.p-lobby) .finale .seat:not(.small) { --av: 1.5em; }
   .has-finale:has(> .r-awards) .p-finale .empty { animation: fin-fade 400ms ease-out var(--t) both, fin-ring-out 500ms var(--c) forwards; }
   .has-finale:has(> .r-awards) .p-finale .warm { animation: fin-fade 900ms ease-out var(--h) both, fin-ring-out 500ms var(--c) forwards; }
   @keyframes fin-ring-out { from { opacity: 1; } to { opacity: 0; } }
-  .has-finale:has(> .r-awards) .p-finale > .circle { animation: fin-ring-up 900ms cubic-bezier(0.4, 0, 0.2, 1) var(--c) both; }
-  @keyframes fin-ring-up { from { translate: 0 0; } to { translate: 0 -13vh; } }
-  .has-finale:has(> .r-awards):has(.seat.small) .p-finale > .circle { animation: fin-ring-up-2 900ms cubic-bezier(0.4, 0, 0.2, 1) var(--c) both; }
-  @keyframes fin-ring-up-2 { from { translate: 0 0; scale: 1; } to { translate: 0 -13vh; scale: 1.25; } }
+  .has-finale:has(> .r-awards) .p-finale > .circle { animation: fin-ring-up 600ms cubic-bezier(0.4, 0, 0.2, 1) var(--c) both; }
+  @keyframes fin-ring-up { from { translate: 0 0; } to { translate: 0 -7vh; } }
+  .has-finale:has(> .r-awards):has(.seat.small) .p-finale > .circle { animation: fin-ring-up-2 600ms cubic-bezier(0.4, 0, 0.2, 1) var(--c) both; }
+  @keyframes fin-ring-up-2 { from { translate: 0 0; scale: 1; } to { translate: 0 -6vh; scale: 1.25; } }
   .has-finale .r-card { animation: fin-card 450ms ease-out both; }
   @keyframes fin-card { from { opacity: 0; translate: 0 4vh; } to { opacity: 1; translate: 0 0; } }
 }

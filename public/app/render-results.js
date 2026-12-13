@@ -123,8 +123,8 @@ export function podium(view, win = null) {
 const who = (p) => `<span class="r-who">${avatarImg(p.avatar)}<span class="r-plate">${esc(p.nickname)}</span></span>`;
 
 /**
- * One award card, a quiet panel. Never a count, except "N students tied" for more than 8. With a
- * delay (the finale), it slides in then.
+ * One award card, a quiet panel. Never a count (a tie of more than 8 gets no card: endgame.ts). With
+ * a delay (the finale), it slides in then.
  * @param {any} a @param {number | null} [delayMs]
  */
 function card(a, delayMs = null) {
@@ -133,8 +133,7 @@ function card(a, delayMs = null) {
   // --n (the word's letters) lets a long word's tiles shrink to the card's width.
   const word = typeof a.word === "string" ? `<div class="r-cword" style="--n:${Array.from(a.word).length}">${tiles(a.word)}</div>` : "";
   let body;
-  if (players.length === 0 && Number.isInteger(a.tied)) body = `<p class="r-tied">${esc(a.tied)} students tied</p>`;
-  else if (word) body = `${word}<div class="r-names">${players.map(who).join("")}</div>`;
+  if (word) body = `${word}<div class="r-names">${players.map(who).join("")}</div>`;
   else if (players.length === 1) body = `${avatarImg(players[0].avatar, "r-big")}<div class="r-names"><span class="r-plate">${esc(players[0].nickname)}</span></div>`;
   else body = `<div class="r-names${players.length > MANY ? " r-many" : ""}">${players.map(who).join("")}</div>`;
   const delay = delayMs === null ? "" : ` style="animation-delay:${Math.round(delayMs)}ms"`;
@@ -251,9 +250,11 @@ export function renderSummaryCard(view) {
   const stat = (/** @type {number} */ n, /** @type {string} */ label) => `<div class="yg-stat"><b>${n}</b><span>${label}</span></div>`;
   const stats = `<div class="yg-stats">${stat(total, "words played")}${stat(turn, "on your turns")}${stat(silent, "silently")}${ghost > 0 ? stat(ghost, "as a ghost") : ""}</div>`;
   const awards = (Array.isArray(s.awards) ? s.awards : []).filter((/** @type {any} */ k) => typeof k === "string" && AWARD_LABEL[k]);
+  // The same word as longest and rarest: one row, with the longest word's prompt.
+  const same = typeof s.longest === "string" && s.longest === s.rarest;
   return `<section class="r-two your-game">${head}${stats}`
-    + `${typeof s.longest === "string" ? row(headed("Your longest", s.longestPrompt), cardWord(s.longest, s.longestPrompt)) : ""}`
-    + `${typeof s.rarest === "string" ? row(headed("Your rarest", s.rarestPrompt), cardWord(s.rarest, s.rarestPrompt)) : ""}`
+    + `${typeof s.longest === "string" ? row(headed(same ? "Your longest and rarest" : "Your longest", s.longestPrompt), cardWord(s.longest, s.longestPrompt)) : ""}`
+    + `${typeof s.rarest === "string" && !same ? row(headed("Your rarest", s.rarestPrompt), cardWord(s.rarest, s.rarestPrompt)) : ""}`
     + `${awards.length ? row("Your awards", awards.map((/** @type {string} */ k) => `<span class="yg-award"><span class="star">★</span>${AWARD_LABEL[k]}</span>`).join("")) : ""}`
     + `</section>`;
 }

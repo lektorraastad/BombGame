@@ -521,11 +521,10 @@ test("a tie of more than 8 keeps every id out of the shared results", () => {
   room.submit(current(room), "street");
   room.context().endGame([]);
   for (const r of [projectorView(room).results!, playerView(room, ids[0])!.results!, controlView(room).results!]) {
-    const most = r.awards.find((a) => a.kind === "mostWords")!;
-    assert.deepEqual(most, { kind: "mostWords", players: [], tied: 10 });
+    assert.equal(r.awards.find((a) => a.kind === "mostWords"), undefined, "no card for a tie of 10");
     const keys = keysOf(r.awards);
     assert.ok(!keys.has("ids"), "no internal id list");
-    assert.ok([...keys].every((k) => ["kind", "players", "word", "tied", "id", "nickname", "avatar"].includes(k)));
+    assert.ok([...keys].every((k) => ["kind", "players", "word", "id", "nickname", "avatar"].includes(k)));
   }
   assert.ok(playerView(room, ids[3])!.me.summary!.awards.includes("mostWords"));
 });
