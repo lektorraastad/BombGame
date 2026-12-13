@@ -217,7 +217,7 @@ button:disabled { cursor: default; }
 .top .who.long-3 { font-size: 0.7em; }
 .top { align-items: center; }
 
-/* The Wordfire logo (logo.js). Its box is 481 x 94, so the width follows the height. */
+/* The Wordfire logo (logo.js). Its box is 498 x 94, so the width follows the height. */
 .logo { display: block; flex: none; width: auto; overflow: visible; }
 .logo-small { height: 28px; }
 .top .logo-small { height: 24px; }

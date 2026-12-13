@@ -76,29 +76,20 @@ Rejected: 1, letter tiles ("WORD" plain, "FIRE" yellow); 3, a bomb badge. Roy as
 ### 4.3 The Wordfire logo
 The lit fuse: "wordfire" in Rubik ExtraBold (800, the game's only Rubik file), a fuse running under the word from the left edge of the "w", curving up into a flame that stands after the "e".
 
-**Geometry.** This is final. It was measured in Chromium with `public/fonts/rubik-latin-800-normal.woff2`, in units where 100 = the font size, with the baseline at y = 0:
+**Replaced on 12 December 2026 by version 2** (polish batch 1, pull request 3; Roy's decision and every value in `docs/polish/logo.md`). The logo's thin tan fuse became the new bomb's rope, and its own flame became the game's own flame, so the site has one flame drawing. The geometry below is version 2; the name's numbers are unchanged from the first measurement.
+
+**Geometry**, in units where 100 = the font size, with the baseline at y = 0 (measured in Chromium with `public/fonts/rubik-latin-800-normal.woff2`):
 - **Text:** `wordfire`, x = 0, font size 100, letter-spacing −2.
-- **Fuse:** path `M4.9 7.8 C194.36 17.8 454 13.3 456 0`, stroke width 5.8, round caps.
-- **Flame:** the bomb's flame shape (outer `M20 0 C27 13 40 22 37 38 C35 50 27 56 20 56 C12 56 3 50 3 38 C3 25 14 19 20 0Z`, inner `M20 22 C24 30 30 34 28 43 C27 50 23 52 20 52 C16 52 12 49 12 43 C12 35 18 31 20 22Z`), transformed by `translate(456 0) scale(1.3214) translate(-20 -56)`.
-- **viewBox:** `0 -76 481 94`.
+- **Rope**, drawn before the name, two strokes on one path, both with round caps: path `M10 14.5 C150 17.8 330 18.3 438 16 C450 15.7 458 10.5 464 2.5`; edge `--tile-ink`, width 15.5; core `--tile`, width 8.2.
+- **Flame**, drawn last: the bomb's two flame paths (`FLAME` in `public/app/bomb.js`: outer `M0 3C-7 3-9-4-6-10C-4-14-1-16-1-24C4-19 9-13 8-5C7 0 4 3 0 3Z`, inner `M0 2C-4 2-5-3-3-7C-2-10 0-11 0-15C3-11 5-7 4-3C4 0 2 2 0 2Z`), transformed by `translate(468 9) scale(3.25) translate(0 -3)`. Outer: fill `--lives`, stroke `--spark`, width 1.5 in the flame's units, round joins. Inner: fill `--spark`.
+- **viewBox:** `0 -76 498 94` (17 wider than version 1, so the box holds the flame; the height is unchanged, so every CSS height gives the same letter size). `.logo` keeps `overflow: visible`: the flame's tip is about 6 above the box and the rope's edge about 8 below.
+- **On the first screens** (layout B3-3, `docs/polish/first-screen.md`) the same rope starts at the big bomb's cap: `M-69.6 -4.3 C-56 -18 -20 14.3 10 14.5`, then the same two curves, and the flame flickers every 0.9 s about its base. Elsewhere it is still.
 
-**What the measurements guarantee.** Error is given as a share of the font size:
+**What version 2's touches keep** (from `logo.md`): a gap of about one letter space between the "e" and the flame; the rope ends inside the flame's base; an even gap between the letters and the rope (about 7 at the ends, about 10 in the middle); the rope's dark left end lines up with the "w"'s left edge; the rope is thinner than the letters are heavy.
 
-| Rule | Measured |
-|---|---|
-| The flame stands on the baseline | exact |
-| The flame's tip is level with the top of the "f" | within 0.002 |
-| The gap between the "e" and the flame equals the median gap between letters | 0.048 against 0.049 |
-| The fuse's rounded end lines up with the "w"'s left edge | exact |
-| The fuse's closest point to any letter equals the letter gap | 0.050 against 0.049 |
-| The fuse joins the flame with no gap | joined |
+These hold only with this font file, this letter-spacing and this text. If any of them changes, measure again.
 
-These hold only with this font file, this letter-spacing and this text. If any of them changes, run the measurement again.
-
-**Colours, per theme:**
-- text: `--names`;
-- fuse: `--tile-edge`;
-- flame: the bomb's flame colours in that theme (`--lives` outside, `--spark` inside) **(Claude's call, after review)**. The logo has its own copy of the flame *path* given above, which is the mockup's flame. `bomb.js` and the bomb's own flame don't change.
+**Colours, per theme:** text `--names`; rope `--tile-ink` and `--tile`; flame `--lives` and `--spark`. The logo keeps its own copy of the bomb's flame paths (`bomb.js` stays one swappable file); `tests/client/logo.test.ts` checks the copy still matches.
 
 **Where it lives.** It's one self-contained file, `public/app/logo.js`, a pure function returning SVG markup (like `bomb.js`). It uses the page's Rubik font, which is already loaded.
 
