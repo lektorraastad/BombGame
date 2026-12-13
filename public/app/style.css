@@ -972,9 +972,10 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
   border-radius: 999px; padding: 0.08em 0.5em 0.12em; box-shadow: 0 0.08em 0.22em color-mix(in srgb, var(--stage) 60%, black);
 }
 
-/* The words step: "Words we played" and the count at the top, then every word on tiles. host-page.js
+/* The words step: "Words we played" and the count at the top (below the teacher's bar, whose room is
+   kept all the time so the wall never jumps), then every word on tiles. host-page.js
    sets the wall's font size so the words fill its box, with tiles at least 18px tall. */
-.projector main.p-results.step-words { justify-content: flex-start; gap: 1.6vh; padding: 3vh 4vw 4.5vh; }
+.projector main.p-results.step-words { justify-content: flex-start; gap: 1.6vh; padding: 10.5vh 4vw 4.5vh; }
 .r-wallhead { flex: none; display: flex; align-items: baseline; justify-content: center; gap: 1.4vw; }
 .p-results .r-wallhead h1 { font-size: 5.4vh; color: var(--names); }
 .r-count { font-family: var(--font-display); font-weight: 700; font-size: 3.2vh; color: var(--muted); }
