@@ -358,6 +358,11 @@ main.lobby .result:empty { display: none; }
   border: 0; border-radius: 50%; background: none; box-shadow: none;
 }
 .ring .pick .avatar { width: 74%; height: 74%; }
+/* The free emoji under the mouse grows a little (class hot, from player-page.js, so a redraw keeps it). */
+.ring .pick.hot:not(:disabled):not(.taken):not([aria-pressed="true"]) .avatar { transform: scale(1.18); }
+@media (prefers-reduced-motion: no-preference) {
+  .ring .pick .avatar { transition: transform 120ms ease; }
+}
 .ring .pick:active:not(:disabled):not([aria-pressed="true"]) { box-shadow: none; }
 .ring .pick:focus-visible { outline-color: var(--names); }
 /* Mine: a little larger, on a plate disc ringed in spark, with a soft shadow. */

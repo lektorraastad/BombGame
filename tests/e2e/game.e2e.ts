@@ -2663,6 +2663,49 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     }
   });
 
+  test("an emoji grows under a still mouse on the emoji page and stays grown while others join; taken ones and touch don't", async () => {
+    const { host, code } = await hostRoom();
+    const ann = await joinPlayer(code, "Ann");
+    const free = ann.locator('.picker .ring button[data-avatar]:not([disabled])[aria-pressed="false"]').first();
+    const num = await free.getAttribute("data-avatar");
+    await free.hover();
+    await ann.waitForTimeout(250);
+    /** The scale of an emoji's picture, by its number. */
+    const scaleOf = (n: string | null) => ann.evaluate((n: string) => {
+      const a = document.querySelector(`.picker .ring button[data-avatar="${n}"] .avatar`)!;
+      const m = new DOMMatrix(getComputedStyle(a).transform);
+      return Math.hypot(m.a, m.b);
+    }, n);
+    assert.ok(Math.abs((await scaleOf(num)) - 1.18) < 0.01, `grown: ${await scaleOf(num)}`);
+    // Others join (each join redraws the page): the emoji under the still mouse stays grown.
+    await ann.evaluate((n: string) => {
+      const w = window as any;
+      w.emojiScales = [];
+      w.emojiTimer = setInterval(() => {
+        const a = document.querySelector(`.picker .ring button[data-avatar="${n}"] .avatar`);
+        if (a) w.emojiScales.push(Math.hypot(new DOMMatrix(getComputedStyle(a).transform).a, new DOMMatrix(getComputedStyle(a).transform).b));
+      }, 30);
+    }, num);
+    const others = [];
+    for (const name of ["Ben", "Cat", "Dan"]) {
+      others.push(await wsPlayer(code, name));
+      await ann.waitForTimeout(350);
+    }
+    const scales: number[] = await ann.evaluate(() => { clearInterval((window as any).emojiTimer); return (window as any).emojiScales; });
+    await host.locator("#projector .seat").nth(3).waitFor({ timeout: WAIT });
+    assert.ok(scales.length > 20 && scales.every((x) => x > 1.17), `dropped: ${scales.filter((x) => x <= 1.17).length} of ${scales.length}`);
+    assert.equal(await ann.locator(`.picker .ring button[data-avatar="${num}"].hot`).count(), 1);
+    // A taken emoji doesn't grow; off the ring nothing is hot.
+    const taken = await ann.locator(".picker .ring button.taken").first().getAttribute("data-avatar");
+    await ann.locator(`.picker .ring button[data-avatar="${taken}"]`).hover({ force: true });
+    await ann.waitForTimeout(250);
+    assert.ok(Math.abs((await scaleOf(taken)) - 1) < 0.01, "taken: not grown");
+    await ann.mouse.move(2, 2);
+    await ann.waitForTimeout(250);
+    assert.equal(await ann.locator(".picker .ring button.hot").count(), 0, "off the ring: none hot");
+    for (const o of others) o.close();
+  });
+
   test("Start is the bomb: disabled at 1 player, Enter on the focused bomb starts a game with 2", async () => {
     const { host, code } = await hostRoom();
     const start = host.locator("#projector [data-start]");
