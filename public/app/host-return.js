@@ -82,18 +82,19 @@ export function studentCount(view) {
 /**
  * Asks the server whether the room is still running, with the room's host token: the server takes
  * that as a reconnect, not activity, so the check never keeps a room open. Resolves with the room's
- * code and students at the first view, or null on an error or after timeoutMs. The connection is
- * closed as soon as there is an answer.
+ * code and students at the first view; "gone" when the server says the room isn't there (or is now
+ * another room); null when there is no answer (timeoutMs passed, or no connection could be made), so
+ * a slow network never forgets a room that still runs. The connection is closed once there is an answer.
  * @param {{ room: LastRoom, token: string,
  *   connect: (hello: object, onMessage: (m: any) => void) => { close(): void },
  *   setTimeout: (fn: () => void, ms: number) => any, clearTimeout: (h: any) => void, timeoutMs?: number }} opts
- * @returns {Promise<{ code: string, students: number } | null>}
+ * @returns {Promise<{ code: string, students: number } | "gone" | null>}
  */
 export function checkRoom({ room, token, connect, setTimeout, clearTimeout, timeoutMs = 3000 }) {
   return new Promise((resolve) => {
     /** @type {{ close(): void } | null} */ let c = null;
     let done = false;
-    /** @param {{ code: string, students: number } | null} answer */
+    /** @param {{ code: string, students: number } | "gone" | null} answer */
     const finish = (answer) => {
       if (done) return;
       done = true;
@@ -102,11 +103,15 @@ export function checkRoom({ room, token, connect, setTimeout, clearTimeout, time
       resolve(answer);
     };
     const timer = setTimeout(() => finish(null), timeoutMs);
-    c = connect({ t: "host", code: room.code, token, hostToken: room.hostToken }, (m) => {
-      if (!m) return;
-      if (m.t === "view") finish({ code: room.code, students: studentCount(m.view) });
-      else if (m.t === "error") finish(null);
-    });
+    try {
+      c = connect({ t: "host", code: room.code, token, hostToken: room.hostToken }, (m) => {
+        if (!m) return;
+        if (m.t === "view") finish({ code: room.code, students: studentCount(m.view) });
+        else if (m.t === "error") finish("gone");
+      });
+    } catch {
+      return finish(null);
+    }
     if (done) c.close();
   });
 }

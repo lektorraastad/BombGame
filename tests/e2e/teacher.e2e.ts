@@ -944,6 +944,46 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     await again.locator(".p-code", { hasText: code }).waitFor({ timeout: WAIT });
   });
 
+  test("Back to room: a room that closes before the click says so, with the passcode box on a computer that isn't remembered", async () => {
+    const host = await newPage("/host");
+    await host.click("#havepass");
+    await host.fill("#passcode", PASSCODE);
+    await host.click("#createbtn");
+    await host.locator(".p-code").waitFor({ timeout: WAIT });
+    const page = await reopenHost(host);
+    await page.locator("#card-back").waitFor({ state: "visible", timeout: WAIT });
+    // The room goes before the click (as when the game is updated): a new server on the same port has no rooms.
+    await server.close();
+    server = await startDevServer(Number(new URL(server.url).port));
+    await page.click("#back-btn");
+    await page.locator("#createerror", { hasText: "That room has closed. Create a new one." }).waitFor({ timeout: WAIT });
+    await page.locator("#passcode").waitFor({ state: "visible", timeout: WAIT });
+  });
+
+  test("Back to room: a check with no answer keeps the room for next time", async () => {
+    const { host, code } = await waitingRoom();
+    const ctx = host.context();
+    await host.close();
+    const page = await ctx.newPage();
+    await page.routeWebSocket("**/api/ws", () => {}); // the socket opens and nothing ever answers
+    await page.goto(server.url + "/host");
+    await page.locator("#createbtn").waitFor({ state: "visible", timeout: WAIT });
+    assert.equal(await page.locator("#card-back").isVisible(), false);
+    assert.equal(JSON.parse((await lastRoom(page)) ?? "{}").code, code, "not forgotten after no answer");
+    const again = await ctx.newPage();
+    await again.goto(server.url + "/host");
+    await again.locator("#card-back").waitFor({ state: "visible", timeout: WAIT });
+  });
+
+  test("Forget this computer forgets its last room too", async () => {
+    const { host } = await waitingRoom();
+    const page = await reopenHost(host);
+    await page.locator("#card-back").waitFor({ state: "visible", timeout: WAIT });
+    await page.click("#back-new");
+    await page.click("#forget-link");
+    assert.equal(await lastRoom(page), null);
+  });
+
   test("Back to room with the old tab still open: both show the room", async () => {
     const { host, code } = await waitingRoom();
     const page = await newTab(host, "/host");

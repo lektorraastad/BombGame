@@ -380,6 +380,9 @@ $("back-btn").addEventListener("click", () => {
   sessionStorage.setItem(HOST_CODE, code);
   sessionStorage.setItem(HOST_TOKEN, backToken);
   /** @type {HTMLButtonElement} */ ($("back-btn")).disabled = true;
+  // If the room has closed after all, the Create card says so, with the passcode box on a computer
+  // that isn't remembered (as for a reloaded passcode room).
+  if (readHostKey(store) === null) passcodeOpen = true;
   connect({ t: "host", code, token: tabToken("bomb.token"), hostToken: backToken });
 });
 onLink("back-new", () => {
@@ -434,6 +437,7 @@ onLink("create-steps", () => {
 /** Forget this computer: its key goes, and the host link card shows. */
 function forgetComputer() {
   forgetHostKey(store);
+  forgetLastRoom(store); // and its last room: Back to room would need nothing typed either
   justLinked = false;
   stepsOpen = false;
   /** @type {HTMLDetailsElement} */ ($("steps")).open = false;
@@ -1113,7 +1117,8 @@ linking.then((result) => {
       card.classList.remove("checking");
       // Something else started meanwhile (a click on a link, a room): the answer no longer matters.
       if (hosting || conn) return;
-      if (!found) return void forgetLastRoom(store, last.code);
+      if (found === "gone") return void forgetLastRoom(store, last.code);
+      if (found === null) return; // no answer in time: kept for the next visit (3 hours at most)
       backRoom = found;
       backToken = last.hostToken;
       render();

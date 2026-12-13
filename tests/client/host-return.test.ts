@@ -117,12 +117,12 @@ test("checkRoom: a running room answers with its code and students, and the conn
   assert.equal(n.timers[0].cleared, true);
 });
 
-test("checkRoom: a closed room, or a code that is now another room's, answers null", async () => {
+test("checkRoom: a closed room, or a code that is now another room's, answers gone", async () => {
   for (const reason of ["no-room", "not-host"]) {
     const n = fakeNet();
     const p = checkRoom({ room: ROOM, token: "t", connect: n.connect, setTimeout: n.setTimeout, clearTimeout: n.clearTimeout });
     n.say({ t: "error", reason });
-    assert.equal(await p, null);
+    assert.equal(await p, "gone");
     assert.equal(n.closes, 1);
   }
 });
@@ -142,4 +142,11 @@ test("backLineHtml: the code in its own span, and the count in words", () => {
   assert.equal(backLineHtml("GTPD", 1), 'Your room <span class="back-code">GTPD</span> is still running, with <span class="back-count">1 student</span>.');
   assert.equal(backLineHtml("GTPD", 0), 'Your room <span class="back-code">GTPD</span> is still running.');
   assert.equal(backLineHtml("<b>", 2), 'Your room <span class="back-code">&lt;b&gt;</span> is still running, with <span class="back-count">2 students</span>.');
+});
+
+test("checkRoom: a connection that can't even be made answers null (no answer), never throws", async () => {
+  const n = fakeNet();
+  const p = checkRoom({ room: ROOM, token: "t", connect: () => { throw new Error("no sockets"); }, setTimeout: n.setTimeout, clearTimeout: n.clearTimeout });
+  assert.equal(await p, null);
+  assert.equal(n.timers[0].cleared, true);
 });
