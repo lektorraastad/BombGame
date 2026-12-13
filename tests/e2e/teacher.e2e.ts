@@ -604,6 +604,21 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     }
   });
 
+  test("a failed check is marked with a red cross in a box; the opening line fits one line on a laptop", async () => {
+    const page = await newPage("/teachers");
+    await page.setViewportSize({ width: 1366, height: 641 });
+    const lead = await page.evaluate(() => { const e = document.querySelector(".t-lead")!; return { h: e.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(e).lineHeight) }; });
+    assert.ok(lead.h < 1.5 * lead.lh, `one line (${lead.h} vs line height ${lead.lh})`);
+    await page.routeWebSocket(/\/api\/check\/ws/, () => {}); // the live connection never answers
+    await page.reload(); // the route takes effect from the next load
+    await page.click("#netcheck-run");
+    await page.locator("#netcheck-result .check-cross").waitFor({ timeout: 30_000 });
+    const box = await page.evaluate(() => { const e = document.getElementById("netcheck-result")!; const cs = getComputedStyle(e); return { pad: cs.paddingLeft, bg: cs.backgroundColor, cross: getComputedStyle(e.querySelector(".check-cross")!).color }; });
+    assert.equal(box.pad, "14px");
+    assert.notEqual(box.bg, "rgba(0, 0, 0, 0)", "the result has a box");
+    assert.equal(await page.locator("#netcheck-result a").count(), 0);
+  });
+
   test("Run the check on the dev server shows 4 of 4 checks passed", async () => {
     const page = await newPage("/teachers");
     await page.click("#netcheck-run");

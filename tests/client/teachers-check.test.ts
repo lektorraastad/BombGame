@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkVerdict } from "../../public/app/teachers-check.js";
+import { checkVerdict, verdictHtml } from "../../public/app/teachers-check.js";
 
 const step = (s: "http" | "ws-open" | "round-trip", ok = true) => ({ step: s, ok, detail: "" });
 const all = (bad: string[] = []) =>
@@ -34,4 +34,13 @@ test("the first failing step in order decides", () => {
 
 test("a missing step counts as failed", () => {
   assert.equal(checkVerdict([]).ok, false);
+});
+
+test("verdictHtml: a pass gets the tick and the whole-lesson link; a failure the red cross, escaped, no link", () => {
+  assert.equal(
+    verdictHtml({ ok: true, text: "This network can run Wordfire. 4 of 4 checks passed." }),
+    '<span class="check-tick" aria-hidden="true">\u2714</span> This network can run Wordfire. 4 of 4 checks passed. <a href="/check/">Test a whole lesson (up to 50 minutes)</a>',
+  );
+  const bad = verdictHtml({ ok: false, text: "Live connections are <blocked>." });
+  assert.equal(bad, '<span class="check-cross" aria-hidden="true">\u2716</span> Live connections are &lt;blocked&gt;.');
 });
