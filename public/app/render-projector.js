@@ -123,7 +123,7 @@ function lobby(view, ui) {
   const ready = n >= 2;
   const centre = ready
     ? `<div class="p-ask">CLICK TO</div><div class="p-prompt">${tiles("START", "start-tiles")}</div>`
-    : `<div class="p-ask">WAITING FOR 2</div><div class="p-prompt">${tiles("START", "start-tiles waiting")}</div>`;
+    : `<div class="p-ask">${n === 1 ? "NEEDS 1 MORE" : "NEEDS 2 PLAYERS"}</div><div class="p-prompt">${tiles("START", "start-tiles waiting")}</div>`;
   // The fuse lights while the mouse is over an enabled Start; otherwise it is unlit, with no arrow.
   const bomb = { ...UNLIT, lit: ui.lobbyHover === true && ready };
   const setup = view.setup ?? {};

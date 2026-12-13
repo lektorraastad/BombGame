@@ -431,12 +431,12 @@ test("lobby with 2 or more players: the bomb is an enabled Start button with CLI
   }
 });
 
-test("lobby with 0 or 1 player: the button is disabled and the label reads WAITING FOR 2", () => {
-  for (const n of [0, 1]) {
+test("lobby with 0 or 1 player: the button is disabled and the label says how many are needed", () => {
+  for (const [n, label] of [[0, "NEEDS 2 PLAYERS"], [1, "NEEDS 1 MORE"]] as const) {
     const html = renderProjector(lobbyView(n), ui());
     assert.equal(tagOf(html, /<button [^>]*data-start[^>]*>/), `<button type="button" class="circle-centre bomb-start" data-start aria-label="Start game" disabled>`);
     const face = part(html, "bomb-face");
-    assert.equal(text(part(face, "p-ask")), "WAITING FOR 2");
+    assert.equal(text(part(face, "p-ask")), label);
     assert.equal(part(face, "p-prompt"), tiles("START", "start-tiles waiting"));
   }
 });

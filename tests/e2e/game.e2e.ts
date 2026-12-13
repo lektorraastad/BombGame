@@ -2501,7 +2501,7 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     await host.locator("#projector .seat").first().waitFor({ timeout: WAIT });
     assert.equal(await start.getAttribute("aria-label"), "Start game");
     assert.equal(await start.isDisabled(), true, "one player: Start is greyed");
-    assert.equal((await host.locator("#projector .p-ask").textContent()).trim(), "WAITING FOR 2");
+    assert.equal((await host.locator("#projector .p-ask").textContent()).trim(), "NEEDS 1 MORE");
     await start.click({ force: true });
     await host.waitForTimeout(500);
     assert.equal(await host.locator("#projector .p-lobby").count(), 1, "a click does nothing");
