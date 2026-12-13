@@ -1982,6 +1982,25 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     }
   });
 
+  test("End game with no winner: the longest award label fits on one line and the names line up at 1920×1080", async () => {
+    const { host } = await everyoneGame(CLASS_30.slice(0, 15));
+    await host.locator("#projector .step-awards .r-card").first().waitFor({ timeout: WAIT });
+    assert.equal(await host.locator("#projector .has-finale").count(), 0, "no finale: the cards sit under No winner");
+    await host.waitForTimeout(1500);
+    // Whatever cards this game earned, each label is given the longest one ("Longest and rarest word").
+    const got: { lines: number; bottom: number }[] = await host.evaluate(() => [...document.querySelectorAll("#projector .r-card")].map((c) => {
+      const lbl = c.querySelector(".r-lbl") as HTMLElement;
+      lbl.textContent = "Longest and rarest word";
+      const lines = Math.round(lbl.getBoundingClientRect().height / parseFloat(getComputedStyle(lbl).lineHeight));
+      return { lines, bottom: [...c.querySelectorAll(".r-names")].pop()!.getBoundingClientRect().bottom };
+    }));
+    assert.ok(got.length >= 1, "cards");
+    assert.deepEqual(got.map((g) => g.lines), got.map(() => 1), "every label on one line");
+    const bottoms = got.map((g) => g.bottom);
+    assert.ok(Math.max(...bottoms) - Math.min(...bottoms) <= 1, `the names' bottoms ${bottoms}`);
+    await closeContexts();
+  });
+
   test("the wall fits with 15 and 30 players: every word on the screen, none on another", async () => {
     for (const n of [15, 30]) {
       const { host, code, seen } = await everyoneGame(CLASS_30.slice(0, n));

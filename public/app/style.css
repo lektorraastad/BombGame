@@ -950,7 +950,9 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
    spark are large bold text (at least 19px), because spark on the panel is only 3:1 in Night fuse.
    The letter spacing lets "Longest and rarest word" fit on one line at 1920×1080, and each card's
    names sit at its bottom, so they line up even where a label wraps (a smaller window). */
-.r-awards { display: flex; justify-content: center; align-items: stretch; gap: 1.4vw; width: min(94%, 170vh); margin-top: 2vh; }
+/* The row is as wide here (the full box inside the projector's padding) as in the finale (94% of the
+   screen), so the cards are the same width and their labels fit on one line in both. */
+.r-awards { display: flex; justify-content: center; align-items: stretch; gap: 1.4vw; width: min(100%, 170vh); margin-top: 2vh; }
 .r-card {
   flex: 0 1 23%; min-width: 0; container-type: inline-size; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 1.1vh;
   background: var(--panel); border: 0.25vh solid color-mix(in srgb, var(--muted) 40%, transparent); border-radius: 1.6vh;
@@ -1491,7 +1493,7 @@ main:not(.p-lobby) .finale .seat:not(.small) { --av: 1.5em; }
    just above the cards. */
 .projector main.p-results.has-finale { gap: 0; padding-bottom: calc(1.35 * 2.8vh); }
 .projector main.p-results.has-finale:has(.seat.small) { padding-bottom: calc(1.35 * 4vh); }
-.has-finale > .r-awards { position: absolute; left: 50%; bottom: 7vh; translate: -50% 0; margin: 0; z-index: 8; }
+.has-finale > .r-awards { position: absolute; left: 50%; bottom: 7vh; translate: -50% 0; margin: 0; z-index: 8; width: min(94%, 170vh); }
 .has-finale:has(> .r-awards) .p-finale .seat.dim,
 .has-finale:has(> .r-awards) .p-finale .fuse,
 .has-finale:has(> .r-awards) .p-finale .empty,
