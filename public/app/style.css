@@ -31,6 +31,7 @@
   --font-read: "Lexend", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-display: "Rubik", "Lexend", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
   --overlay-w: min(520px, 100vw);
+  --ease-panel: cubic-bezier(0.32, 0.72, 0, 1); /* the ⚙ panel's slide: quick start, soft landing */
 }
 
 * { box-sizing: border-box; }
@@ -1112,6 +1113,13 @@ body.bar-shown .p-examples { opacity: 0; }
 .overlay {
   position: fixed; top: 0; right: 0; bottom: 0; z-index: 8; width: var(--overlay-w); overflow-y: auto;
   background: var(--panel); border-left: 4px solid var(--muted); padding: 0 14px 70px;
+}
+/* It slides in from the right as it stops being hidden (@starting-style; a browser without it shows
+   it at once). Closing is at once, and the game moves aside at once (animating that would lay the
+   circle out again on every frame). The control window's panel has no .overlay, so it never slides. */
+@media (prefers-reduced-motion: no-preference) {
+  .overlay { transition: transform 250ms var(--ease-panel); }
+  @starting-style { .overlay { transform: translateX(100%); } }
 }
 .overlay-bar {
   position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center;

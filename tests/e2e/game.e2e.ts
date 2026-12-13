@@ -2706,6 +2706,40 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     for (const o of others) o.close();
   });
 
+  test("the ⚙ panel slides in from the right (at once with reduced motion), closes at once, and Copy link hides while it is open", async () => {
+    const { host, code } = await hostRoom();
+    await wsPlayer(code, "Ann");
+    await host.locator("#projector .seat").first().waitFor({ timeout: WAIT });
+    /** The panel's sideways shift, in px, sampled every frame for 400 ms from the click. */
+    const slide = async (): Promise<number[]> => {
+      // A string: a named function inside page.evaluate would need tsx's __name helper.
+      await host.evaluate(`(() => {
+        window.shifts = [];
+        const t0 = performance.now();
+        function tick() {
+          const o = document.getElementById("overlay");
+          if (!o.hidden) window.shifts.push(new DOMMatrix(getComputedStyle(o).transform).m41);
+          if (performance.now() - t0 < 400) requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+        document.querySelector("#projector [data-more]").click();
+      })()`);
+      await host.waitForTimeout(500);
+      return host.evaluate(() => (window as any).shifts as number[]);
+    };
+    const shifts = await slide();
+    assert.ok(shifts.length > 3 && shifts[0] > 50, `it starts off to the right: ${shifts.slice(0, 4).map((x) => x.toFixed(0))}`);
+    assert.equal(shifts[shifts.length - 1], 0, "and ends in place");
+    assert.equal(await host.locator("#projector .p-corner-row .p-link").isVisible(), false, "Copy link hidden while the panel is open");
+    await host.click("#overlayclose");
+    assert.equal(await host.locator("#overlay").isHidden(), true, "closing is at once");
+    assert.equal(await host.locator("#projector .p-corner-row .p-link").isVisible(), true, "Copy link back");
+    // Reduced motion: no slide.
+    await host.emulateMedia({ reducedMotion: "reduce" });
+    const still = await slide();
+    assert.ok(still.length > 0 && still.every((x) => x === 0), `no slide: ${still.slice(0, 4)}`);
+  });
+
   test("Start is the bomb: disabled at 1 player, Enter on the focused bomb starts a game with 2", async () => {
     const { host, code } = await hostRoom();
     const start = host.locator("#projector [data-start]");

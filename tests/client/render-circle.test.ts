@@ -165,6 +165,15 @@ test("style.css: the typing caret is steady; outside the bomb only the pops, the
   assert.deepEqual([...CSS.slice(0, moments).matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]).sort(), ["code-blink", "logo-flicker", "seat-pop", "start-grow", "start-ring", "tile-rise", "you-pop"]);
 });
 
+test("style.css: the ⚙ panel slides in over 250 ms on the named panel curve, in a motion block only", () => {
+  assert.match(CSS, /--ease-panel: cubic-bezier\(0\.32, 0\.72, 0, 1\);/);
+  const rule = CSS.indexOf("  .overlay { transition: transform 250ms var(--ease-panel); }");
+  assert.ok(rule > 0, "the transition");
+  assert.ok(CSS.includes("  @starting-style { .overlay { transform: translateX(100%); } }"), "from off the right");
+  const block = CSS.lastIndexOf("@media (prefers-reduced-motion: no-preference) {", rule);
+  assert.ok(block >= 0 && !CSS.slice(block, rule).includes("\n}\n"), "inside a no-preference block");
+});
+
 test("nameClass steps by length: 10 → name, 11 → long-1, 14 → long-2, 16 → long-3, and emoji count as one character", () => {
   assert.equal(nameClass("Kristian J"), "name");
   assert.equal(nameClass("Kristian Jo"), "name long-1");
