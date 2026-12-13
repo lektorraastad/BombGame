@@ -161,7 +161,8 @@ test("style.css: the typing caret is steady; outside the bomb only the pops, the
   const moments = CSS.indexOf("/* ---- The moments");
   // The emoji page's own emoji pops when it changes (spec 4.8), and a new arrival's seat pops in. The
   // first screens' flame flickers, the room code's caret blinks and the o and r rise once (polish batch 1).
-  assert.deepEqual([...CSS.slice(0, moments).matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]).sort(), ["code-blink", "logo-flicker", "seat-pop", "tile-rise", "you-pop"]);
+  // The lobby's Start bomb grows and rings while the teacher points at it (animation item 2).
+  assert.deepEqual([...CSS.slice(0, moments).matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]).sort(), ["code-blink", "logo-flicker", "seat-pop", "start-grow", "start-ring", "tile-rise", "you-pop"]);
 });
 
 test("nameClass steps by length: 10 → name, 11 → long-1, 14 → long-2, 16 → long-3, and emoji count as one character", () => {
@@ -648,6 +649,27 @@ test("start renders the centre as a button and escapes nothing new", () => {
   const plain = draw(view, { centre });
   assert.ok(plain.includes(`<div class="circle-centre">${renderBomb(BOMB, centre)}</div>`));
   assert.ok(!plain.includes("data-start"));
+});
+
+test("a hovered ready Start bomb is hot: it grows from the time already gone, which survives a redraw", () => {
+  const centre = `<div class="p-ask">CLICK TO</div>`;
+  const view = classic([player("a"), player("b")], null);
+  const hot = draw(view, { centre, start: { ready: true, hotMs: 40 } });
+  assert.ok(hot.includes(`<button type="button" class="circle-centre bomb-start hot" style="animation-delay:-40ms" data-start aria-label="Start game">`), hot);
+  // Junk times are clamped to the grow's 0 to 180 ms.
+  assert.ok(draw(view, { centre, start: { ready: true, hotMs: 5000 } }).includes('class="circle-centre bomb-start hot" style="animation-delay:-180ms"'));
+  assert.ok(draw(view, { centre, start: { ready: true, hotMs: -3 } }).includes('class="circle-centre bomb-start hot" style="animation-delay:-0ms"'));
+  for (const junk of [NaN, Infinity, "40", null, undefined]) {
+    assert.ok(!draw(view, { centre, start: { ready: true, hotMs: junk as any } }).includes(" hot"), String(junk));
+  }
+  // A disabled bomb (too few players) is never hot.
+  const waiting = draw(view, { centre, start: { ready: false, hotMs: 40 } });
+  assert.ok(waiting.includes(`<button type="button" class="circle-centre bomb-start" data-start aria-label="Start game" disabled>`) && !waiting.includes("hot"));
+  // The grow and the ring are on .hot in the motion block, and the end state outside it; no :hover rule.
+  assert.match(CSS, /\.bomb-start\.hot:not\(:disabled\)::after \{ opacity: 0\.75; \}/);
+  assert.match(CSS, /\.bomb-start\.hot:not\(:disabled\) \{ transform: translate\(-50%, -50%\) scale\(1\.05\); \}/);
+  assert.match(CSS, /\.bomb-start\.hot:not\(:disabled\) \{ animation: start-grow 180ms ease-out both; \}/);
+  assert.ok(!/\.bomb-start[^{]*:hover/.test(CSS), "no :hover rule left");
 });
 
 test("style.css: a plain-text past word is the names' colour with no box, its hit bold in the spark colour, 0.8 x the name at most", () => {

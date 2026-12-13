@@ -2683,6 +2683,43 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     await host.locator("#projector .p-classic").waitFor({ timeout: WAIT });
   });
 
+  test("the Start bomb stays grown and ringed under a still mouse while students join (and keyboard focus grows it too)", async () => {
+    const { host, code } = await hostRoom();
+    await wsPlayer(code, "Ann");
+    await wsPlayer(code, "Ben");
+    const start = host.locator("#projector [data-start]:not([disabled])");
+    await start.waitFor({ timeout: WAIT });
+    const box = await start.boundingBox();
+    await host.mouse.move(box.x + box.width / 2, box.y + box.height * 0.3);
+    await host.waitForTimeout(400);
+    // Every 40 ms for about 3 s while 6 more students join (each join redraws the lobby).
+    await host.evaluate(() => {
+      const w = window as any;
+      w.startScales = [];
+      w.startTimer = setInterval(() => {
+        const b = document.querySelector("#projector .bomb-start");
+        if (!b) return;
+        const m = new DOMMatrix(getComputedStyle(b).transform);
+        w.startScales.push({ scale: Math.hypot(m.a, m.b), ring: Number(getComputedStyle(b, "::after").opacity) });
+      }, 40);
+    });
+    for (const name of ["Cat", "Dan", "Eli", "Fia", "Gro", "Hal"]) {
+      await wsPlayer(code, name);
+      await host.waitForTimeout(450);
+    }
+    const samples: { scale: number; ring: number }[] = await host.evaluate(() => { clearInterval((window as any).startTimer); return (window as any).startScales; });
+    assert.equal(await host.locator("#projector .seat").count(), 8, "everyone joined");
+    assert.ok(samples.length > 40, `${samples.length} samples`);
+    const low = samples.filter((p) => p.scale < 1.045 || p.ring < 0.7);
+    assert.deepEqual(low, [], `the bomb dropped back ${low.length} times`);
+    // Off the bomb it snaps back; keyboard focus grows it too.
+    await host.mouse.move(5, 5);
+    await host.waitForTimeout(300);
+    assert.equal(await host.locator("#projector .bomb-start.hot").count(), 0, "off the bomb: not hot");
+    await host.locator("#projector [data-start]").focus();
+    await host.locator("#projector .bomb-start.hot").waitFor({ timeout: WAIT });
+  });
+
   test("the corner's Setup and Mode change the settings, and a new room on the same browser starts with them", async () => {
     const { host, code } = await hostRoom();
     const pressed = (page: any, sel: string) => page.locator(`#projector ${sel}[aria-pressed="true"]`).waitFor({ timeout: WAIT });

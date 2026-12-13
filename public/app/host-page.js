@@ -571,6 +571,8 @@ let resultsDrawn = false;
 
 /** The mouse is over the lobby's bomb (the Start button), or it has the focus: its fuse lights. */
 let lobbyHover = false;
+/** When lobbyHover last turned on (the Start bomb grows from it), or null. @type {number | null} */
+let lobbyHoverAt = null;
 let pointerOnBomb = false;
 let focusOnBomb = false;
 
@@ -601,6 +603,8 @@ function draw(again = true) {
   const shown = motion.heldView(view);
   const countdownMs = countdown.remainingMs();
   const bomb = motion.bombState(countdownMs, shown.phase === "playing" && !shown.paused);
+  if (!lobbyHover) lobbyHoverAt = null;
+  else if (lobbyHoverAt === null) lobbyHoverAt = Date.now();
   const ui = {
     countdownMs, site: location.host, bomb, popElapsed: motion.popElapsed, ringAspect,
     word: motion.word(), refused: motion.refused(), hearts: motion.hearts(), heartUps: motion.heartUps(), sparks: motion.sparks(), win: motion.win(),
@@ -608,7 +612,7 @@ function draw(again = true) {
     finale: motion.finale(),
     examples: motion.examplesShown(shown) ? shown.examples : null,
     examplesPrompt: motion.examplesShown(shown) ? shown.examplesPrompt ?? null : null,
-    lobbyHover, soundText: SOUND_TEXT[soundLevel],
+    lobbyHover, lobbyHoverMs: lobbyHoverAt === null ? undefined : Date.now() - lobbyHoverAt, soundText: SOUND_TEXT[soundLevel],
     nameBox,
     linkCopied, linkFallback: linkFallbackOpen && view.code ? joinLink(location.origin, String(view.code)) : null,
   };

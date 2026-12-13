@@ -872,16 +872,21 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
 .bomb-start:disabled { cursor: default; }
 .bomb-start:active:not(:disabled) { transform: translate(-50%, -50%); box-shadow: none; }
 .bomb-start:focus-visible { outline: none; }
-/* The soft ring round the bomb on hover or keyboard focus (the page also lights its fuse then). */
+/* The soft ring round the bomb on hover or keyboard focus, and a small grow: on .hot, which the page
+   sets from the mouse and the focus (render-circle.js), with the time already gone as a negative delay,
+   so a redraw while students join keeps it grown instead of dropping it back. The page also lights its
+   fuse then. Leaving snaps back at once. */
 .bomb-start::after {
   content: ""; position: absolute; inset: -9%; border-radius: 50%; pointer-events: none;
   border: 0.45vh solid var(--spark); box-shadow: 0 0 3vh var(--spark), inset 0 0 3vh var(--spark); opacity: 0;
 }
-.bomb-start:not(:disabled):is(:hover, :focus-visible)::after { opacity: 0.75; }
+.bomb-start.hot:not(:disabled)::after { opacity: 0.75; }
+.bomb-start.hot:not(:disabled) { transform: translate(-50%, -50%) scale(1.05); }
 @media (prefers-reduced-motion: no-preference) {
-  .bomb-start { transition: transform 0.18s ease-out; }
-  .bomb-start::after { transition: opacity 0.18s ease-out; }
-  .bomb-start:not(:disabled):is(:hover, :focus-visible) { transform: translate(-50%, -50%) scale(1.05); }
+  .bomb-start.hot:not(:disabled) { animation: start-grow 180ms ease-out both; }
+  .bomb-start.hot:not(:disabled)::after { animation: start-ring 180ms ease-out both; animation-delay: inherit; }
+  @keyframes start-grow { from { transform: translate(-50%, -50%) scale(1); } to { transform: translate(-50%, -50%) scale(1.05); } }
+  @keyframes start-ring { from { opacity: 0; } to { opacity: 0.75; } }
 }
 /* "CLICK TO" and five tiles: narrower than a game's prompt so START fits across the bomb. */
 .bomb-start .p-prompt, .circle:has(.seat.small) .bomb-start .p-prompt { font-size: 17cqw; }

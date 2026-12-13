@@ -34,7 +34,7 @@ export const suddenLine = (tag, cls) => `<${tag} class="${cls}" role="status"><s
  *   examples?: string[] | null,                    // the example words to show under the bomb, or null
  *   examplesPrompt?: PromptInfo | null,            // the prompt the examples answer (the label names it), or null
  *   pastWords?: "text" | "tiles",                  // each seat's last word as plain text or as tiles (the default)
- *   start?: { ready: boolean },                    // the projector's lobby: the bomb is the Start button (disabled until ready)
+ *   start?: { ready: boolean, hotMs?: number },    // the projector's lobby: the bomb is the Start button (disabled until ready); hotMs: pointed at that long ago (it grows)
  *   suddenAnnounce?: number | null,                // motion.suddenAnnounce(): ms since sudden death started, while its announcement shows
  *   seatButtons?: boolean,                         // the host's lobby: every seat is a button (data-seat = the public player id)
  *   nameBox?: { pid: string, armed: boolean, error: string } | null,  // the host's lobby: the box open at that seat
@@ -274,8 +274,12 @@ export function renderCircle(view, opts) {
   }
   const bomb = renderBomb(onScreen(opts, seated, current), opts.centre);
   // In the projector's lobby the bomb is the Start button, so it takes keyboard focus and Enter.
+  // A ready Start the teacher points at is hot: it grows from the time already gone (0 to 180 ms), so
+  // a redraw (a student joining) carries on instead of dropping it back.
+  const hotMs = opts.start?.ready && typeof opts.start.hotMs === "number" && Number.isFinite(opts.start.hotMs)
+    ? Math.min(180, Math.max(0, Math.round(opts.start.hotMs))) : null;
   const centre = opts.start
-    ? `<button type="button" class="circle-centre bomb-start" data-start aria-label="Start game"${opts.start.ready ? "" : " disabled"}>${bomb}</button>`
+    ? `<button type="button" class="circle-centre bomb-start${hotMs === null ? "" : ` hot" style="animation-delay:-${hotMs}ms`}" data-start aria-label="Start game"${opts.start.ready ? "" : " disabled"}>${bomb}</button>`
     : `<div class="circle-centre">${bomb}</div>`;
   return `<div class="circle${opts.compact ? " compact" : ""}">${seats}${centre}${below}${fly}${opts.seatButtons === true ? nameBox(seated, opts.nameBox) : ""}</div>`;
 }
