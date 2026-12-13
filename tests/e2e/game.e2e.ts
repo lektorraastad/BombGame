@@ -3,7 +3,7 @@
 import { test, before, after, beforeEach, afterEach, describe } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { startDevServer } from "../../scripts/dev-server.ts";
+import { startDevServer, DEV_LINK_SECRET } from "../../scripts/dev-server.ts";
 import { findPlaywright, notFound } from "../../scripts/playwright-path.ts";
 import { FINALE } from "../../public/app/finale.js";
 
@@ -1020,7 +1020,15 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     const page = await newPage("/", { width: 1366, height: 768 });
     assert.equal(await page.title(), "Wordfire");
     const slots = "#code-slots .slot";
-    await page.locator("#code").pressSequentially("xavu");
+    const focused = (p: typeof page) => p.evaluate(() => document.activeElement?.id ?? "");
+    // The cursor starts in the room code, its first slot lit (polish batch 1, first-screen.md 1)...
+    assert.equal(await focused(page), "code");
+    assert.equal(await page.locator(`${slots}.next`).count(), 1);
+    await page.keyboard.type("xav");
+    assert.equal(await focused(page), "code");
+    // ...and moves on to the name after the fourth letter (first-screen.md 3).
+    await page.keyboard.type("u");
+    assert.equal(await focused(page), "nick");
     assert.equal(await page.locator(`${slots}.full`).count(), 4);
     assert.equal(await page.locator("#code-slots").textContent(), "XAVU");
     // Pasted over what was there: letters only, upper case, four at most.
@@ -1031,17 +1039,38 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     await page.locator("#code").press("Backspace");
     assert.equal(await page.locator(`${slots}.full`).count(), 3);
     assert.equal(await page.locator(`${slots}.next`).count(), 1);
-    // Nothing to scroll on a laptop, nor in the smaller window its browser's bars leave.
-    for (const size of [{ width: 1366, height: 768 }, { width: 1366, height: 620 }]) {
+    // Nothing to scroll on a laptop, nor in the smaller window its browser's bars leave, nor in a
+    // narrower one. The drawing (B3-3, polish batch 1) is one piece at every size: the rope leaves the
+    // bomb's cap, the sentence lines up with the "w", and nothing touches the form.
+    for (const size of [{ width: 1366, height: 768 }, { width: 1366, height: 620 }, { width: 1366, height: 641 }, { width: 1093, height: 641 }, { width: 1920, height: 1080 }]) {
       await page.setViewportSize(size);
+      const at = `${size.width}x${size.height}`;
       const fits = await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth);
-      assert.equal(fits, true, `nothing to scroll at ${size.height}`);
+      assert.equal(fits, true, `nothing to scroll at ${at}`);
+      const d = await page.evaluate(() => {
+        const bombSvg = document.querySelector(".first-bomb .bomb-svg") as SVGSVGElement;
+        const cap = bombSvg.createSVGPoint();
+        cap.x = 60 + 49 * Math.SQRT1_2; cap.y = 60 - 49 * Math.SQRT1_2; // the top of the cap (bomb.js FUSE_START)
+        const c = cap.matrixTransform(bombSvg.getScreenCTM()!);
+        const rope = document.querySelector(".first-svg path") as SVGPathElement;
+        const r = rope.getPointAtLength(0).matrixTransform(rope.getScreenCTM()!);
+        const [w, line, first, card] = [".first-svg text", ".first-line", ".first", ".join-card"].map((s) => document.querySelector(s)!.getBoundingClientRect());
+        return { gap: Math.hypot(c.x - r.x, c.y - r.y), w: w.left, line: line.left, first: first.right, card: card.left };
+      });
+      assert.ok(d.gap < 2, `the rope starts at the cap at ${at} (${d.gap.toFixed(1)} px off)`);
+      assert.ok(Math.abs(d.w - d.line) < 3, `the sentence lines up with the "w" at ${at} (${d.line} against ${d.w})`);
+      assert.ok(d.first <= d.card, `the drawing is clear of the form at ${at}`);
     }
     // In a narrow window the halves stack, the form first.
     await page.setViewportSize({ width: 600, height: 900 });
     const [card, show] = await page.evaluate(() =>
       [".join-card", ".join-show"].map((s) => document.querySelector(s)!.getBoundingClientRect().top));
     assert.ok(card < show, `form at ${card}, example at ${show}`);
+
+    // A join link that fills the code puts the cursor in the name box.
+    const linked = await newPage("/?code=ABCD", { width: 1366, height: 768 });
+    assert.equal(await linked.locator("#code").inputValue(), "ABCD");
+    assert.equal(await focused(linked), "nick");
 
     // The reconnect case: after a reload the saved code and name fill the slots and the name box.
     const { code } = await hostRoom();
@@ -1051,6 +1080,67 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     assert.equal(await ann.locator("#code-slots .slot.full").count(), 4);
     assert.equal(await ann.locator("#code-slots").textContent(), code);
     assert.equal(await ann.locator("#nick").inputValue(), "Ann");
+  });
+
+  test("a mistyped code says there is no game with that code, and the message goes when the code is fixed (polish batch 1)", async () => {
+    const page = await newPage("/", { width: 1366, height: 768 });
+    await page.locator("#code").fill("ZZZQ");
+    await page.locator("#nick").fill("Ann");
+    await page.click("#joinbtn");
+    await page.locator("#joinerror", { hasText: "No game with that code. Check the big screen" }).waitFor({ timeout: WAIT });
+    assert.ok(!(await page.locator("#joinerror").textContent()).includes("ended"));
+    // Typed or pasted, a change to the code takes the message away; so does a change to the name.
+    await page.locator("#code").focus();
+    await page.keyboard.press("End");
+    await page.keyboard.press("Backspace");
+    assert.equal(await page.locator("#joinerror").textContent(), "");
+    await page.locator("#code").fill("ZZZ");
+    await page.locator("#nick").fill("Ann");
+    await page.click("#joinbtn");
+    await page.locator("#joinerror", { hasText: "The room code has 4 letters" }).waitFor({ timeout: WAIT });
+    await page.locator("#code").selectText();
+    await page.keyboard.insertText("zz qq");
+    assert.equal(await page.locator("#code").inputValue(), "ZZQQ");
+    assert.equal(await page.locator("#joinerror").textContent(), "", "a paste clears it");
+    await page.click("#joinbtn");
+    await page.locator("#joinerror", { hasText: "No game with that code" }).waitFor({ timeout: WAIT });
+    await page.locator("#nick").press("End");
+    await page.keyboard.type("a");
+    assert.equal(await page.locator("#joinerror").textContent(), "", "a change to the name clears it");
+  });
+
+  test("the first screens' drawing stays one piece in a column narrowed by a scrollbar, on the join page and the host page (polish batch 1)", async () => {
+    // Playwright's scrollbars take no room; a Windows laptop's take about 17 px. Narrow the page by that much.
+    const measure = (p: any) => p.evaluate(() => {
+      const bombSvg = document.querySelector(".first-bomb .bomb-svg") as SVGSVGElement;
+      const cap = bombSvg.createSVGPoint();
+      cap.x = 60 + 49 * Math.SQRT1_2; cap.y = 60 - 49 * Math.SQRT1_2;
+      const c = cap.matrixTransform(bombSvg.getScreenCTM()!);
+      const rope = document.querySelector(".first-svg path") as SVGPathElement;
+      const r = rope.getPointAtLength(0).matrixTransform(rope.getScreenCTM()!);
+      const [w, line] = [".first-svg text", ".first-line"].map((s) => document.querySelector(s)!.getBoundingClientRect());
+      return { gap: Math.hypot(c.x - r.x, c.y - r.y), off: Math.abs(w.left - line.left) };
+    });
+    for (const path of ["/", `/host#${DEV_LINK_SECRET}`]) {
+      for (const size of [{ width: 1366, height: 768 }, { width: 1366, height: 620 }]) {
+        const page = await newPage(path, size);
+        await page.locator(".first-line").waitFor({ timeout: WAIT });
+        await page.evaluate(() => { document.body.style.marginRight = "17px"; });
+        const d = await measure(page);
+        const at = `${path} at ${size.width}x${size.height}`;
+        assert.ok(d.gap < 2, `the rope starts at the cap on ${at} (${d.gap.toFixed(1)} px off)`);
+        assert.ok(d.off < 3, `the sentence lines up with the "w" on ${at} (${d.off.toFixed(1)} px off)`);
+        await page.close();
+      }
+    }
+  });
+
+  test("a student who reloads into a room that has closed is told the game has ended, not that the code is wrong", async () => {
+    const page = await newPage("/", { width: 1366, height: 768 });
+    // As after a welcome: the code and name are saved for this tab, so a reload joins again by itself.
+    await page.evaluate(() => { sessionStorage.setItem("bomb.code", "ZZZQ"); sessionStorage.setItem("bomb.nickname", "Ann"); });
+    await page.reload();
+    await page.locator("#joinerror", { hasText: "This game has ended" }).waitFor({ timeout: WAIT });
   });
 
   test("projector refresh keeps the game", async () => {

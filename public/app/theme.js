@@ -13,3 +13,16 @@ export function themeOf(view) {
   const theme = view?.theme;
   return typeof theme === "string" && THEME_IDS.includes(theme) ? theme : "workshop";
 }
+
+/** Each theme's stage colour, a copy of --stage in themes.css (a test checks they match), for the
+ * browser's theme-color: a meta tag needs a real colour, not a CSS name. */
+const STAGE = { workshop: "#182238", enamel: "#243244", "night-fuse": "#16202A" };
+
+/**
+ * The colour for <meta name="theme-color"> in this theme.
+ * @param {string} theme a theme id (anything else gives Workshop's)
+ * @returns {string}
+ */
+export function stageColour(theme) {
+  return STAGE[/** @type {keyof typeof STAGE} */ (themeOf({ theme }))];
+}

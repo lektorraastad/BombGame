@@ -6,12 +6,11 @@ import { createSound, createSoundDriver, nextLevel, readLevel } from "./sound.js
 import { renderProjector } from "./render-projector.js";
 import { reasonText } from "./render-player.js";
 import { mountPanel } from "./panel-page.js";
-import { themeOf } from "./theme.js";
+import { themeOf, stageColour } from "./theme.js";
 import { BOMB_CSS } from "./bomb.js";
 import { createMotion } from "./motion.js";
 import { finaleCues } from "./finale.js";
-import { renderLogo } from "./logo.js";
-import { cleanCode, codeSlots, joinExample, joinLink } from "./join-form.js";
+import { cleanCode, codeSlots, firstScreen, joinLink } from "./join-form.js";
 import { safeStore, readHostKey, saveHostKey, forgetHostKey, readChoices, rememberChoices, createChoices, forgetPractice } from "./host-memory.js";
 import { claimLink, linkSecretFrom } from "./host-link.js";
 import { chooseCard, modeLine, createSetupLine, linkMessage } from "./host-cards.js";
@@ -97,9 +96,6 @@ const sounds = createSoundDriver(sound, () => Date.now());
 
 // ---- the sign-in card: the join page's look, with the passcode or a remembered computer ----
 
-$("joinlogo").innerHTML = renderLogo("large");
-$("joinbomb").innerHTML = joinExample();
-
 const passBox = /** @type {HTMLInputElement} */ ($("passcode"));
 const rememberBox = /** @type {HTMLInputElement} */ ($("remember"));
 /** Practice room (not counted): never remembered. */
@@ -127,6 +123,8 @@ const CARDS = ["welcome", "create", "link-needed", "rejoin"];
 const CARD_IDS = { welcome: "card-welcome", create: "card-create", "link-needed": "card-link", rejoin: "card-rejoin" };
 const LEFT_LINE = "Open this page on the screen the class can see.";
 const WELCOME_LINE = "A word game for English lessons. Students play on their laptops, and you run it from the big screen.";
+// The students' drawing and sentence, drawn once, with the teachers' own line under it (render() changes its text).
+$("first-show").innerHTML = firstScreen(LEFT_LINE);
 
 /** Shows the one card for this computer's state, with the Create card's choices painted. */
 function render() {
@@ -466,6 +464,7 @@ function onMessage(msg) {
     // The box shuts when its student has left, or the game has started.
     if (nameBox && (view.phase !== "lobby" || !(Array.isArray(view.players) ? view.players : []).some((/** @type {any} */ p) => p.id === nameBox?.pid))) closeNameBox();
     document.documentElement.dataset.theme = themeOf(view);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", stageColour(themeOf(view)));
     countdown.update(view);
     motion.view(view);
     sounds.view(view);

@@ -27,6 +27,7 @@
 }
 
 :root {
+  color-scheme: dark; /* the browser's own scrollbars, dropdowns and tick boxes are drawn dark */
   --font-read: "Lexend", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-display: "Rubik", "Lexend", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
   --overlay-w: min(520px, 100vw);
@@ -82,8 +83,8 @@ button:disabled { cursor: default; }
 .joinpage h2 { font-size: 26px; margin: 40px 0 0; }
 
 /* ---- The student join page (index.html, join-form.js) ----
-   Two halves centred as a pair: the game on the left (the logo, the lit bomb with "CONTAINS OR",
-   the word "word" and one line), the form on a panel on the right. Always the Workshop theme.
+   Two halves centred as a pair: the drawing on the left (firstScreen: the bomb beside the name, one
+   rope and one flame, and the sentence with the tiled word), the form on a panel on the right. Always the Workshop theme.
    Everything scales with the window's height (the mockup's sizes, drawn at 1366x700, are the
    largest), so the page fits 1366x768 and 1366x620 without scrolling. Under 900px wide the halves
    stack, the form first. The host's sign-in page (host.html) is the same, with its own card; the
@@ -99,11 +100,52 @@ button:disabled { cursor: default; }
 }
 :is(#join, .hostpage) .joinlogo { margin: 0 0 clamp(20px, 7.4vh, 52px); line-height: 0; }
 .joinlogo .logo { height: clamp(44px, 9.1vh, 64px); }
-.joinbomb { --bomb-size: clamp(150px, 34vh, 240px); display: flex; flex-direction: column; align-items: center; }
-.joinbomb .p-ask { font-size: 5.5cqw; }
-.joinbomb .p-prompt { font-size: 19cqw; }
-.join-word { font-size: clamp(28px, 6.3vh, 44px); margin: clamp(4px, 1.4vh, 10px) 0 clamp(14px, 4vh, 28px); }
 .join-line { font-size: clamp(16px, 3.1vh, 22px); margin: 0; max-width: 21em; }
+
+/* The first screens' drawing (layout B3-3, polish batch 1). The bomb and the SVG (rope, name, flame)
+   fill one box sized from --draw, the bomb's size, so the rope always meets the cap; the ratios come
+   from join-form.js (--first-w the box's width, --first-x the "w"'s left edge, --first-y the
+   sentence's top). The sentence flows in the box from the "w", every line the same height. The
+   joinlogo and join-line rules above stay for the stats page's sign-in card. */
+/* The drawing is sized from its own column (a container), not the window, so a scrollbar or a narrow
+   window shrinks the whole drawing, bomb and name together, and never squeezes one part of it. */
+.join-show { container-type: inline-size; }
+.first {
+  --draw: min(33.4vh, 100cqw / var(--first-w), 256px);
+  position: relative; box-sizing: border-box; width: calc(var(--draw) * var(--first-w)); max-width: 100%;
+  min-height: var(--draw); padding: calc(var(--draw) * var(--first-y)) 0 0 calc(var(--draw) * var(--first-x));
+  text-align: left;
+}
+.first-bomb { position: absolute; left: 0; top: 0; --bomb-size: var(--draw); line-height: 0; }
+.first .p-prompt { font-size: 22cqw; }
+.first .first-name { position: absolute; inset: 0 0 auto 0; height: var(--draw); margin: 0; line-height: 0; pointer-events: none; }
+.first-svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.first-line { position: relative; margin: 0; font-size: calc(var(--draw) * 24 / 256); line-height: calc(var(--draw) * 36 / 256); }
+/* The tiled "word" sits in the line without making it taller. */
+.first-word .tiles { font-size: 1.25em; margin-block: -0.4em; }
+/* The teachers' own line, smaller and a little dimmer (host.html). */
+.first-note {
+  position: relative; margin: calc(var(--draw) * 24 / 256 * 0.7) 0 0; font-size: calc(var(--draw) * 24 / 256 * 0.8); line-height: 1.45;
+  color: color-mix(in srgb, var(--names) 82%, var(--stage));
+}
+/* The flame flickers about its base, calmer than in a game (0.9 s); still without motion. The "o" and
+   "r" of "word" start flat and rise once, 0.6 s after the page opens and 0.12 s apart, to show how the
+   bomb's letters match the word; without motion they are simply raised. The sentence is never redrawn. */
+@media (prefers-reduced-motion: no-preference) {
+  .first-line .tile.matched { animation: tile-rise 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both; animation-delay: 600ms; }
+  .first-line .tile.matched + .tile.matched { animation-delay: 720ms; }
+  @keyframes tile-rise {
+    from { transform: translateY(0); background: var(--tile); box-shadow: inset 0 -0.12em 0 var(--tile-edge), 0 0 0 var(--tile-ink); }
+  }
+  .first .logo-flame { transform-box: fill-box; transform-origin: 50% 100%; animation: logo-flicker 0.9s ease-in-out infinite; }
+  @keyframes logo-flicker {
+    0%, 100% { transform: scale(1, 1) rotate(0deg); }
+    20% { transform: scale(0.9, 1.14) rotate(-5deg); }
+    45% { transform: scale(1.08, 0.88) rotate(3deg); }
+    70% { transform: scale(0.94, 1.1) rotate(-2deg); }
+    85% { transform: scale(1.04, 0.95) rotate(4deg); }
+  }
+}
 
 /* The form, on one panel. */
 .join-card {
@@ -130,6 +172,11 @@ button:disabled { cursor: default; }
 }
 .slot.next { border: 3px solid var(--spark); }
 .slot.next::after { content: ""; width: 5px; height: 48%; border-radius: 3px; background: var(--spark); }
+/* The caret blinks, 0.6 s on and 0.6 s off (first-screen.md 1); without motion it stays still. */
+@media (prefers-reduced-motion: no-preference) {
+  .slot.next::after { animation: code-blink 1.2s step-end infinite; }
+  @keyframes code-blink { 50% { opacity: 0; } }
+}
 .slot.full {
   background: var(--tile); color: var(--tile-ink); border: 4px solid var(--tile-ink);
   box-shadow: inset 0 -8px 0 var(--tile-edge); padding-bottom: 8px;
@@ -159,6 +206,11 @@ button:disabled { cursor: default; }
   box-shadow: inset 0 -8px 0 var(--edge);
 }
 :is(#join #joinbtn, .hostpage .spark-button):active { box-shadow: inset 0 -4px 0 var(--edge); }
+/* A small lift under a mouse only, so a tap on a touch screen doesn't leave it lifted. */
+@media (hover: hover) and (pointer: fine) {
+  :is(#join #joinbtn, .hostpage .spark-button) { transition: transform 150ms ease-out; }
+  :is(#join #joinbtn, .hostpage .spark-button):hover:not(:active) { transform: translateY(-3px); }
+}
 /* Errors under the button, in today's words; no space kept for one until there is one. */
 #join #joinerror, .hostpage .error { min-height: 0; margin: 0; font-size: clamp(16px, 2.6vh, 18px); }
 :is(#join #joinerror, .hostpage .error):not(:empty) { margin-top: 12px; }
@@ -217,7 +269,7 @@ button:disabled { cursor: default; }
 .top .who.long-3 { font-size: 0.7em; }
 .top { align-items: center; }
 
-/* The Wordfire logo (logo.js). Its box is 481 x 94, so the width follows the height. */
+/* The Wordfire logo (logo.js). Its box is 498 x 94, so the width follows the height. */
 .logo { display: block; flex: none; width: auto; overflow: visible; }
 .logo-small { height: 28px; }
 .top .logo-small { height: 24px; }
@@ -1939,6 +1991,10 @@ p.sd-line { margin: 4px 0 0; font-weight: 600; color: var(--names); }
   font-family: var(--font-display); font-weight: 800; font-size: clamp(17px, 3vh, 21px);
   text-decoration: underline; text-decoration-color: var(--tile-edge); text-decoration-thickness: 2px; text-underline-offset: 6px; cursor: pointer;
 }
+/* "Try the demo" is a <button>: it drops the general button's width, margin, rounding and shadows, so it
+   looks like "How a lesson works" above it (first-screen.md 6). The 2 px press nudge stays. */
+.choice-link { width: auto; margin: 0; border-radius: 4px; box-shadow: none; }
+.choice-link:active:not(:disabled) { box-shadow: none; }
 .choice-toggle { color: var(--muted); font-size: clamp(14px, 2.3vh, 16px); }
 .choice-line { grid-column: 1 / -1; margin: 2px 0 0; color: var(--muted); font-size: clamp(14px, 2.3vh, 16px); }
 .host-choice .when-open, .host-choice[open] .when-closed { display: none; }

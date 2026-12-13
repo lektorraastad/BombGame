@@ -43,11 +43,12 @@ export function clearJoin(storage) {
 }
 
 /**
- * An error that means this game is over for the player: stop reconnecting.
- * @param {string} reason @returns {string | null}
+ * An error that means this game is over for the player: stop reconnecting. Before joining, no room
+ * means a mistyped code, not an ended game: the join form says so (REASONS in render-player.js).
+ * @param {string} reason @param {boolean} [joined] whether the player was in the room @returns {string | null}
  */
-export function terminalError(reason) {
-  if (reason === "no-room") return "This game has ended";
+export function terminalError(reason, joined = true) {
+  if (reason === "no-room") return joined ? "This game has ended" : null;
   if (reason === "kicked") return "You were removed from the game";
   return null;
 }

@@ -84,7 +84,7 @@ const REASONS = {
   "bad-host-key": "This computer isn't remembered any more. Type the passcode",
   "too-many-attempts": "Too many tries. Wait a minute",
   "server-full": "The server is full right now",
-  "no-room": "No game with that code",
+  "no-room": "No game with that code. Check the big screen",
   "not-host": "Only the host can do that",
   "already-joined": "You are already in a game",
   "not-player": "You are not in this game",

@@ -2,7 +2,7 @@
 import { createConnection } from "./net.js";
 import { createCountdown, URGENT_MS } from "./countdown.js";
 import { renderPlayer, reasonText, wordTiles } from "./render-player.js";
-import { themeOf } from "./theme.js";
+import { themeOf, stageColour } from "./theme.js";
 import { BOMB_CSS, ARROW_SWING_MS } from "./bomb.js";
 import { AVATARS } from "./avatars.js";
 import { seatOf } from "./emoji-ring.js";
@@ -10,9 +10,8 @@ import { isMe } from "./render-lobby.js";
 import { createMotion } from "./motion.js";
 import { createKnockoutMoments, OUT_LEAD_MS } from "./knockout-moments.js";
 import { initialJoin, saveJoin, clearJoin, terminalError, joinStatusText, submitOutcome, rememberKick, wasKicked, KICKED_TEXT, promptKey, putBack, sendingExpired } from "./session.js";
-import { renderLogo } from "./logo.js";
 import { safeStore, readHostKey } from "./host-memory.js";
-import { cleanCode, codeSlots, joinExample } from "./join-form.js";
+import { cleanCode, codeSlots, firstScreen, firstFocus, movesToName } from "./join-form.js";
 import { takesLetter } from "./type-anywhere.js";
 
 const TYPING_GAP_MS = 100; // at most 10 typing messages a second
@@ -43,9 +42,8 @@ function token() {
   document.head.append(style);
 }
 
-// The join page: the logo and the example of the game, drawn once.
-$("joinlogo").innerHTML = renderLogo("large");
-$("joinbomb").innerHTML = joinExample();
+// The join page: the bomb beside the name and the sentence, drawn once (the "o" and "r" rise once).
+$("first-show").innerHTML = firstScreen();
 
 /** Draws the code's four slots under the see-through code box. */
 function paintCode() {
@@ -55,11 +53,27 @@ function paintCode() {
 const start = initialJoin(sessionStorage, location.search);
 codeBox.value = start.code;
 nickBox.value = start.nickname;
+// The cursor starts in the room code, or in the name when the code is already there (first-screen.md 1).
+(firstFocus(start.code) === "nick" ? nickBox : codeBox).focus();
 paintCode();
+/** The code before the latest edit: the cursor moves to the name when it has just become four letters. */
+let codeBefore = codeBox.value;
+/** An error under the button goes as soon as the student fixes the code or the name (not while joining). */
+function editedBeforeJoining() {
+  if (!joined && conn === null) joinError("");
+}
+nickBox.addEventListener("input", editedBeforeJoining);
+/** After every edit of the code (typed or pasted): the slots, any old error, and on to the name box if the code was just completed. */
+function codeEdited() {
+  paintCode();
+  editedBeforeJoining();
+  if (movesToName(codeBefore, codeBox.value)) nickBox.focus();
+  codeBefore = codeBox.value;
+}
 codeBox.addEventListener("input", () => {
   const clean = cleanCode(codeBox.value);
   if (clean !== codeBox.value) codeBox.value = clean;
-  paintCode();
+  codeEdited();
 });
 for (const type of ["focus", "blur"]) codeBox.addEventListener(type, paintCode);
 // A paste (or anything inserted more than one letter at a time) is cleaned before the box's
@@ -75,7 +89,7 @@ codeBox.addEventListener("beforeinput", (ev) => {
   codeBox.value = cleanCode(before + codeBox.value.slice(to));
   const at = Math.min(cleanCode(before).length, codeBox.value.length);
   codeBox.setSelectionRange(at, at);
-  paintCode();
+  codeEdited();
 });
 
 /** @type {any} */ let view = null;
@@ -160,11 +174,16 @@ $("joinform").addEventListener("submit", (ev) => {
   connect(code, nickname);
 });
 
-/** @param {string} code @param {string} nickname */
-function connect(code, nickname) {
+/** Whether this join is a reload of a game the student was in (the saved code and name): a closed
+ * room then means the game has ended, not a mistyped code. */
+let rejoining = false;
+
+/** @param {string} code @param {string} nickname @param {boolean} [again] joining again after a reload */
+function connect(code, nickname, again = false) {
   joinError("");
   conn?.close();
   joined = false;
+  rejoining = again;
   pending = { code, nickname };
   conn = createConnection(
     {
@@ -183,7 +202,7 @@ function connect(code, nickname) {
 if (start.auto && wasKicked(localStorage, start.code)) {
   clearJoin(sessionStorage);
   joinError(KICKED_TEXT);
-} else if (start.auto) connect(start.code, start.nickname);
+} else if (start.auto) connect(start.code, start.nickname, true);
 
 /** @param {any} msg */
 function onMessage(msg) {
@@ -195,6 +214,7 @@ function onMessage(msg) {
   } else if (msg.t === "view") {
     view = msg.view;
     document.documentElement.dataset.theme = themeOf(view);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", stageColour(themeOf(view)));
     countdown.update(view);
     motion.view(view);
     const wasOut = knockout.outShown();
@@ -232,7 +252,7 @@ function onMessage(msg) {
     paintWord(); // the sending tiles go
     draw();
   } else if (msg.t === "error") {
-    const end = terminalError(msg.reason);
+    const end = terminalError(msg.reason, joined || rejoining);
     if (end) {
       if (msg.reason === "kicked" && pending) rememberKick(localStorage, pending.code);
       conn?.close();

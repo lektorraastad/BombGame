@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { THEME_IDS } from "../../src/engine/settings.ts";
-import { THEME_IDS as THEME_IDS_CLIENT, themeOf } from "../../public/app/theme.js";
+import { THEME_IDS as THEME_IDS_CLIENT, themeOf, stageColour } from "../../public/app/theme.js";
 import { BOMB_CSS } from "../../public/app/bomb.js";
 
 const APP = new URL("../../public/app/", import.meta.url);
@@ -141,7 +141,9 @@ test("no colour is written outside themes.css", () => {
   const BATCH7 = ["render-lobby.js", "join-form.js", "emoji-ring.js", "render-player.js", "render-results.js", "player-page.js"];
   const files: [string, string][] = [
     ...BATCH7.map((f): [string, string] => [f, read(f)]),
-    ["index.html", readFileSync(new URL("../../public/index.html", import.meta.url), "utf8")],
+    // The browser's theme-color must be a real colour: Workshop's stage, checked against themes.css
+    // by the stageColour test. It is the only colour the page may carry.
+    ["index.html", readFileSync(new URL("../../public/index.html", import.meta.url), "utf8").replace('<meta name="theme-color" content="#182238">', "")],
   ];
   for (const [f, text] of files) {
     assert.ok(!HEX.test(text), `${f} has ${text.match(HEX)?.[0]}`);
@@ -193,4 +195,15 @@ test("fonts are local woff2 files with font-display: swap", () => {
   assert.match(css, /--font-read:/);
   assert.match(css, /--font-display:/);
   assert.ok(!/var\(--font\)/.test(css), "the old --font is gone");
+});
+
+test("stageColour is each theme's --stage, for the browser's theme-color (polish batch 1)", () => {
+  assert.equal(stageColour("workshop"), "#182238", "the pages' own theme-color tag holds this");
+  const css = readFileSync(new URL("../../public/app/themes.css", import.meta.url), "utf8");
+  for (const id of THEME_IDS) {
+    const block = css.slice(css.indexOf(`[data-theme="${id}"]`));
+    const stage = /--stage:\s*(#[0-9A-Fa-f]{6});/.exec(block)![1];
+    assert.equal(stageColour(id).toLowerCase(), stage.toLowerCase(), id);
+  }
+  assert.equal(stageColour("nope"), stageColour("workshop"));
 });

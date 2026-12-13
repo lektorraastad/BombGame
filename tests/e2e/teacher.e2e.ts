@@ -118,6 +118,12 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     await waitForKey(phone, "t1.");
     await phone.locator("#signin-back").waitFor({ timeout: WAIT });
     assert.equal(await phone.locator("#passcode").isHidden(), true, "no passcode box");
+    // The same drawing as the first screens, with the control page's own line under it (polish batch 1).
+    assert.equal(await phone.locator(".first-line").textContent(), "Type a word with the bomb's letters in it, before it explodes.");
+    assert.equal(await phone.locator("#join-line").textContent(), "Control the game from this phone or window.");
+    assert.ok(!(await phone.locator("#start").textContent())!.includes("CONTAINS"));
+    const fits = await phone.evaluate(() => document.querySelector(".first")!.getBoundingClientRect().right <= innerWidth);
+    assert.equal(fits, true, "the drawing fits the phone");
     assert.ok(!(await phone.content()).includes(DEV_LINK_SECRET), "the secret is never on the page");
     await phone.fill("#code", code);
     await phone.click("#controlbtn");
@@ -152,6 +158,8 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     const page = await newPage(`/host#${DEV_LINK_SECRET}`, "domcontentloaded");
     await page.locator("#welcome-heading", { hasText: "You're in" }).waitFor({ timeout: WAIT });
     assert.ok((await page.locator("#join-line").textContent()).startsWith("A word game for English lessons."));
+    // The students' sentence is drawn once: changing cards changes only the teachers' line under it (B3-3).
+    await page.locator(".first-line").evaluate((el: Element) => { (el as any).__drawnOnce = true; });
     await page.locator("summary", { hasText: "Four steps, one minute to read." }).waitFor({ state: "visible" });
     assert.equal(await page.locator("#steps").evaluate((d: HTMLDetailsElement) => d.open), false);
     assert.equal(await page.locator("#steps .host-steps").isVisible(), false);
@@ -159,11 +167,21 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     assert.equal(await page.locator("#steps .host-steps li").count(), 4);
     await page.locator("summary >> text=Hide steps").waitFor({ state: "visible" });
     assert.equal(await page.locator("#welcome-demo").isVisible(), true);
+    // "Try the demo" looks like "How a lesson works": a name at the left, not a full-width bar (polish batch 1).
+    const look = await page.evaluate(() => {
+      const [demo, name, card] = ["#welcome-demo", "#steps .choice-name", ".host-card"].map((s) => document.querySelector(s)!.getBoundingClientRect());
+      return { demo: demo.left, name: name.left, width: demo.width, card: card.width, shadow: getComputedStyle(document.querySelector("#welcome-demo")!).boxShadow };
+    });
+    assert.ok(Math.abs(look.demo - look.name) < 2, `lined up: ${look.demo} against ${look.name}`);
+    assert.ok(look.width < look.card / 2, `not full width: ${look.width} of ${look.card}`);
+    assert.equal(look.shadow, "none");
     assert.equal(await page.locator("#more-link").getAttribute("href"), "/teachers");
     await page.click("#welcome-create");
     await page.locator("#signin-back", { hasText: "Welcome back" }).waitFor({ state: "visible", timeout: WAIT });
     assert.equal(await page.locator("#card-welcome").isHidden(), true);
-    assert.equal(await page.locator(".join-line").textContent(), "Open this page on the screen the class can see.");
+    assert.equal(await page.locator("#join-line").textContent(), "Open this page on the screen the class can see.");
+    assert.equal(await page.locator(".first-line").evaluate((el: Element) => (el as any).__drawnOnce === true), true, "the sentence was not redrawn");
+    assert.equal(await page.locator(".first-line").textContent(), "Type a word with the bomb's letters in it, before it explodes.");
   });
 
   test("the Create screen remembers mode, setup and theme but never Practice", async () => {

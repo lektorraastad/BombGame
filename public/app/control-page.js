@@ -4,8 +4,7 @@ import { createConnection } from "./net.js";
 import { reasonText } from "./render-player.js";
 import { mountPanel } from "./panel-page.js";
 import { BOMB_CSS } from "./bomb.js";
-import { renderLogo } from "./logo.js";
-import { cleanCode, codeSlots, joinExample } from "./join-form.js";
+import { cleanCode, codeSlots, firstScreen } from "./join-form.js";
 import { safeStore, readHostKey, saveHostKey, forgetHostKey } from "./host-memory.js";
 import { claimLink } from "./host-link.js";
 import { linkMessage } from "./host-cards.js";
@@ -53,8 +52,8 @@ const rememberBox = /** @type {HTMLInputElement} */ ($("remember"));
 }
 
 // The sign-in card is the host page's: the join page's look, with the passcode or a remembered device.
-$("joinlogo").innerHTML = renderLogo("large");
-$("joinbomb").innerHTML = joinExample();
+// The first screens' drawing and sentence (polish batch 1), with this page's own line under it.
+$("first-show").innerHTML = firstScreen("Control the game from this phone or window.");
 
 /** Shows the card's state for this device: the passcode box, or "Welcome back" when it is remembered. */
 function showSignIn() {
