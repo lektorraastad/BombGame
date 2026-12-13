@@ -27,6 +27,7 @@
 }
 
 :root {
+  color-scheme: dark; /* the browser's own scrollbars, dropdowns and tick boxes are drawn dark */
   --font-read: "Lexend", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-display: "Rubik", "Lexend", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
   --overlay-w: min(520px, 100vw);

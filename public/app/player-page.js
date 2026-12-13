@@ -2,7 +2,7 @@
 import { createConnection } from "./net.js";
 import { createCountdown, URGENT_MS } from "./countdown.js";
 import { renderPlayer, reasonText, wordTiles } from "./render-player.js";
-import { themeOf } from "./theme.js";
+import { themeOf, stageColour } from "./theme.js";
 import { BOMB_CSS, ARROW_SWING_MS } from "./bomb.js";
 import { AVATARS } from "./avatars.js";
 import { seatOf } from "./emoji-ring.js";
@@ -209,6 +209,7 @@ function onMessage(msg) {
   } else if (msg.t === "view") {
     view = msg.view;
     document.documentElement.dataset.theme = themeOf(view);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", stageColour(themeOf(view)));
     countdown.update(view);
     motion.view(view);
     const wasOut = knockout.outShown();
