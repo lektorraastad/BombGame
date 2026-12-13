@@ -2030,6 +2030,7 @@ p.sd-line { margin: 4px 0 0; font-weight: 600; color: var(--names); }
    page asks whether the room still runs (at most 3 s), the card is hidden, so no button changes under a click. */
 #back-line { color: var(--names); }
 .back-code { color: var(--spark); font-family: var(--font-display); font-weight: 800; letter-spacing: 0.04em; }
+.back-count { white-space: nowrap; }
 .host-card.checking { visibility: hidden; }
 
 /* Copy link: beside the room code on the waiting screen and beside "Room ABCD" in the control panel. */

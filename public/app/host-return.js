@@ -113,6 +113,7 @@ export function checkRoom({ room, token, connect, setTimeout, clearTimeout, time
 
 /** The back card's line, with the code in the spark colour. @param {string} code @param {number} students */
 export function backLineHtml(code, students) {
-  const count = students === 1 ? ", with 1 student" : students > 1 ? `, with ${students} students` : "";
+  // The number and "students" stay on one line.
+  const count = students === 1 ? ', with <span class="back-count">1 student</span>' : students > 1 ? `, with <span class="back-count">${students} students</span>` : "";
   return `Your room <span class="back-code">${esc(code)}</span> is still running${count}.`;
 }

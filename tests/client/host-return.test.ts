@@ -138,8 +138,8 @@ test("checkRoom: no answer in time answers null and closes", async () => {
 });
 
 test("backLineHtml: the code in its own span, and the count in words", () => {
-  assert.equal(backLineHtml("GTPD", 6), 'Your room <span class="back-code">GTPD</span> is still running, with 6 students.');
-  assert.equal(backLineHtml("GTPD", 1), 'Your room <span class="back-code">GTPD</span> is still running, with 1 student.');
+  assert.equal(backLineHtml("GTPD", 6), 'Your room <span class="back-code">GTPD</span> is still running, with <span class="back-count">6 students</span>.');
+  assert.equal(backLineHtml("GTPD", 1), 'Your room <span class="back-code">GTPD</span> is still running, with <span class="back-count">1 student</span>.');
   assert.equal(backLineHtml("GTPD", 0), 'Your room <span class="back-code">GTPD</span> is still running.');
-  assert.equal(backLineHtml("<b>", 2), 'Your room <span class="back-code">&lt;b&gt;</span> is still running, with 2 students.');
+  assert.equal(backLineHtml("<b>", 2), 'Your room <span class="back-code">&lt;b&gt;</span> is still running, with <span class="back-count">2 students</span>.');
 });
