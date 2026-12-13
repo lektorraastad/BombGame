@@ -20,6 +20,7 @@ export const EXPLOSION_MS = 1200;
  *   fuse: null | { totalMs: number, elapsedMs: number },     // visible timer → fuse burns down over totalMs
  *   explosion: null | { elapsedMs: number },                 // within EXPLOSION_MS of an explosion
  *   tension?: Tension,                                       // hidden fuse: the flame grows as the turn goes on
+ *   bare?: boolean,                                          // no fuse and no flame of its own (the first screens draw them with the name)
  * }} BombState */
 /**
  * The hidden fuse's turn: how long it has gone, and whether it is still going (playing, not paused).
@@ -52,10 +53,10 @@ const growScale = (p) => 1 + (TENSION_SCALE - 1) * p * p;
 
 // ---- The drawing, in a 120 × 120 box. The body is in the middle, so the arrow turns about it. ----
 
-const R_BODY = 34;
+const R_BODY = 41;
 /** The fuse is an arc of a circle: it leaves the cap going up, then curls over to the right. */
 const FUSE_R = 18;
-const FUSE_START = { x: 60 + 42 * Math.SQRT1_2, y: 60 - 42 * Math.SQRT1_2 }; // the top of the cap
+const FUSE_START = { x: 60 + 49 * Math.SQRT1_2, y: 60 - 49 * Math.SQRT1_2 }; // the top of the cap
 const FUSE_C = { x: FUSE_START.x + FUSE_R, y: FUSE_START.y };
 const FUSE_FROM_DEG = 180; // where the fuse leaves the cap, on the arc's circle
 const FUSE_TO_DEG = 285; // the fuse's tip
@@ -86,10 +87,23 @@ function star(n, outer, inner, turn) {
 
 const FUSE_D = `M${f1(FUSE_START.x)} ${f1(FUSE_START.y)} A${FUSE_R} ${FUSE_R} 0 0 1 ${f1(TIP.x)} ${f1(TIP.y)}`;
 
-const BODY = `<circle class="bomb-shell" cx="60" cy="60" r="${R_BODY}"/>
-<path class="bomb-shade" d="M89.6 51.2 A31 31 0 0 1 41.8 85.9 A36 36 0 0 0 89.6 51.2 Z"/>
-<path class="bomb-shine" d="M39 55 A22 22 0 0 1 54 39"/>
-<rect class="bomb-cap" x="${f1(60 + 36 * Math.SQRT1_2 - 9)}" y="${f1(60 - 36 * Math.SQRT1_2 - 6)}" width="18" height="12" rx="3" transform="rotate(45 ${f1(60 + 36 * Math.SQRT1_2)} ${f1(60 - 36 * Math.SQRT1_2)})"/>`;
+/** The cap's centre: on the ball's edge at 45°, up and to the right. */
+const CAP = { x: 60 + 43 * Math.SQRT1_2, y: 60 - 43 * Math.SQRT1_2 };
+
+/** The ball (polish batch 1, "design 2 with the shadow and gloss"): a thin light ring round it, the red
+ * fill, a darker bottom edge, a dark outline in the tiles' ink, a curved gloss with a dot, and a cap in
+ * the tile colour. The bomb and the letter tiles look like one set. */
+const BODY = `<circle class="bomb-ring" cx="60" cy="60" r="${f1(R_BODY + 3.2)}"/>
+<circle class="bomb-shell" cx="60" cy="60" r="${R_BODY}"/>
+<path class="bomb-shade" d="M100.75 55.5 A41 41 0 1 1 19.25 55.5 A41 41 0 0 0 100.75 55.5 Z"/>
+<circle class="bomb-outline" cx="60" cy="60" r="${R_BODY}"/>
+<path class="bomb-gloss" d="M27.1 48.0 A35 35 0 0 1 45.2 28.3"/>
+<circle class="bomb-gloss-dot" cx="25.6" cy="54.6" r="2.1"/>
+<rect class="bomb-cap" x="${f1(CAP.x - 9)}" y="${f1(CAP.y - 6)}" width="18" height="12" rx="3" transform="rotate(45 ${f1(CAP.x)} ${f1(CAP.y)})"/>`;
+
+/** The ground shadow under the ball. Outside the body, so it stays on the ground; in an explosion it
+ * widens and narrows with the ball's jolt about its own middle (Roy's choice B, 12 December 2026). */
+const SHADOW = `<ellipse class="bomb-shadow" cx="60" cy="109.5" rx="32" ry="4.6"`;
 
 const FLAME = `<path class="bomb-flame-out" transform="translate(${f1(TIP.x)} ${f1(TIP.y)})" d="M0 3C-7 3-9-4-6-10C-4-14-1-16-1-24C4-19 9-13 8-5C7 0 4 3 0 3Z"/>
 <path class="bomb-flame-in" transform="translate(${f1(TIP.x)} ${f1(TIP.y)})" d="M0 2C-4 2-5-3-3-7C-2-10 0-11 0-15C3-11 5-7 4-3C4 0 2 2 0 2Z"/>`;
@@ -97,8 +111,9 @@ const FLAME = `<path class="bomb-flame-out" transform="translate(${f1(TIP.x)} ${
 /** The turn arrow, pointing up before it is turned. It starts at least 52.8 units
  * out (its base corners; the notch between them is 56 out), clear of the prompt's
  * tiles and label (they sit above the drawing and would hide its base when it points sideways), and
- * its tip stops 72 units out, short of the inner ring's seats. It is drawn after the fuse and the
- * flame, so it stays on top where it crosses them. */
+ * its tip stops 72 units out, short of the inner ring's seats. It is drawn after the fuse, so it stays
+ * on top where it crosses it, and before the flame: on the bigger ball the fuse keeps its length, so
+ * the flame's base (about 77 out) is beyond the arrow's tip and never covered by it. */
 const ARROW = `<polygon points="60,-12 77,10 60,4 43,10"/>`;
 
 /** Bits flying out of the explosion, every 30°. */
@@ -135,7 +150,7 @@ export function renderBomb(state, inner) {
     : fuse
       ? `<g class="bomb-fuse" style="stroke-dashoffset:${f1((BURNT * Math.min(gone, total)) / total)}">`
       : `<g class="bomb-fuse">`;
-  const fusePaths = `${fuseOpen}<path class="bomb-fuse-edge" pathLength="100" d="${FUSE_D}"/><path class="bomb-fuse-core" pathLength="100" d="${FUSE_D}"/></g>`;
+  const fusePaths = state.bare === true ? "" : `${fuseOpen}<path class="bomb-fuse-edge" pathLength="100" d="${FUSE_D}"/><path class="bomb-fuse-core" pathLength="100" d="${FUSE_D}"/></g>`;
 
   // The flame rides the tip of the fuse and flickers; the burst takes its place in an explosion.
   // The flicker starts from a clock that keeps running between redraws, so it never restarts.
@@ -153,7 +168,7 @@ export function renderBomb(state, inner) {
   const flameInner = age === null
     ? flickering
     : `<g class="bomb-grow${sudden ? " sudden" : ""}" style="transform:scale(${num(growScale(p), 3)});animation-delay:-${age}ms${t?.running ? "" : ";animation-play-state:paused"}">${flickering}</g>`;
-  const flame = !lit || boom !== null
+  const flame = !lit || boom !== null || state.bare === true
     ? ""
     : burning
       ? `<g class="bomb-travel" style="${burnStyle}"><g class="bomb-upright" style="${burnStyle}">${flameInner}</g></g>`
@@ -182,9 +197,10 @@ ${DEBRIS_ANGLES.map((a, i) => `<circle class="bomb-debris${i % 2 ? " alt" : ""}"
   const count = ms === null ? "" : `<span class="bomb-count" data-countdown>${Math.ceil(ms / 1000)}</span>`;
   const tensionAttr = age === null ? "" : ` data-tension-ms="${age}"`;
   return `<div class="${cls}" data-bomb${tensionAttr}><svg class="bomb-svg" viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+${SHADOW}${delay}/>
 ${fusePaths}
 <g class="bomb-body"${delay}>${BODY}</g>
-${flame}${arrow}
+${arrow}${flame}
 </svg><div class="bomb-face">${inner}${count}</div>${explosion}</div>`;
 }
 
@@ -197,16 +213,20 @@ export const BOMB_CSS = `
 .bomb-svg, .bomb-boom { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; pointer-events: none; }
 .bomb-svg *, .bomb-boom * { transform-box: view-box; }
 
-.bomb-shell { fill: var(--bomb); stroke: var(--bomb-rim); stroke-width: 4; }
+.bomb-shadow { fill: black; opacity: 0.34; transform-origin: 60px 109.5px; }
+.bomb-ring { fill: none; stroke: var(--bomb-rim); stroke-width: 2.6; }
+.bomb-shell { fill: var(--bomb); }
 .bomb-shade { fill: var(--bomb-shade); }
-.bomb-shine { fill: none; stroke: var(--bomb-rim); stroke-opacity: 0.55; stroke-width: 5; stroke-linecap: round; }
-.bomb-cap { fill: var(--bomb-shade); stroke: var(--bomb-rim); stroke-width: 3; }
+.bomb-outline { fill: none; stroke: var(--tile-ink); stroke-width: 2.8; }
+.bomb-gloss { fill: none; stroke: white; stroke-width: 4.6; stroke-linecap: round; opacity: 0.42; }
+.bomb-gloss-dot { fill: white; opacity: 0.5; }
+.bomb-cap { fill: var(--tile); stroke: var(--tile-ink); stroke-width: 2.6; }
 .bomb-body { transform-origin: 60px 60px; }
 
 .bomb-fuse { stroke-dasharray: 100 200; stroke-dashoffset: 0; }
 .bomb-fuse path { fill: none; stroke-linecap: round; }
-.bomb-fuse-edge { stroke: var(--tile-edge); stroke-width: 8; }
-.bomb-fuse-core { stroke: var(--tile); stroke-width: 4.5; }
+.bomb-fuse-edge { stroke: var(--tile-ink); stroke-width: 8.5; }
+.bomb-fuse-core { stroke: var(--tile); stroke-width: 4.6; }
 .bomb-fuse.burning { animation: bomb-burn linear both; }
 .bomb-travel { transform-origin: ${px(FUSE_C)}; animation: bomb-travel linear both; }
 .bomb-upright { transform-origin: ${px(TIP)}; animation: bomb-upright linear both; }
@@ -236,6 +256,7 @@ export const BOMB_CSS = `
 .urgent .bomb-body { animation: bomb-shake 0.25s linear infinite; }
 
 .bomb.exploding .bomb-body { animation: bomb-jolt ${EXPLOSION_MS}ms ease-out both; }
+.bomb.exploding .bomb-shadow { animation: bomb-shadow-jolt ${EXPLOSION_MS}ms ease-out both; }
 .bomb-boom * { transform-origin: 60px 60px; }
 .bomb-burst { fill: var(--spark); stroke: var(--lives); stroke-width: 4; stroke-linejoin: round; animation: bomb-burst ${EXPLOSION_MS}ms ease-out both; }
 .bomb-burst-core { fill: var(--lives); animation: bomb-burst-core ${EXPLOSION_MS}ms ease-out both; }
@@ -261,6 +282,12 @@ export const BOMB_CSS = `
   75% { transform: translate(-1px, 2px) rotate(-2deg); }
 }
 @keyframes bomb-jolt {
+  0% { transform: scale(1); }
+  8% { transform: scale(1.16); }
+  18% { transform: scale(0.9); }
+  32%, 100% { transform: scale(1); }
+}
+@keyframes bomb-shadow-jolt {
   0% { transform: scale(1); }
   8% { transform: scale(1.16); }
   18% { transform: scale(0.9); }
@@ -301,7 +328,7 @@ export const BOMB_CSS = `
 /* Reduced motion: the flame is still, the arrow jumps, the fuse moves only when the screen is
    redrawn, and the explosion is a brief still flash. */
 @media (prefers-reduced-motion: reduce) {
-  .bomb-flame, .bomb-arrow.swing, .urgent .bomb-body, .bomb.exploding .bomb-body { animation: none; }
+  .bomb-flame, .bomb-arrow.swing, .urgent .bomb-body, .bomb.exploding .bomb-body, .bomb.exploding .bomb-shadow { animation: none; }
   .bomb-fuse.burning, .bomb-travel, .bomb-upright { animation-play-state: paused; }
   .bomb-shock, .bomb-debris { display: none; }
   .bomb-burst, .bomb-burst-core { transform: none; animation: bomb-flash 500ms step-end both; }

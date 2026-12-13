@@ -50,7 +50,7 @@ export function renderPicker(view, pick = null) {
       return `<button type="button" class="pick${off ? " taken" : ""}" data-avatar="${s.avatar}" aria-label="${esc(AVATARS[s.avatar].label)}" aria-pressed="${mine}" style="left:${s.left}%;top:${s.top}%"${off ? " disabled" : ""}>${avatarImg(s.avatar)}</button>`;
     })
     .join("");
-  const bomb = renderBomb({ lit: true, arrow, countdownMs: null, fuse: null, explosion: null, tension: null }, "");
+  const bomb = renderBomb({ lit: false, arrow, countdownMs: null, fuse: null, explosion: null, tension: null }, "");
   return `<section class="picker" aria-labelledby="pickhead"><div class="ring">${buttons}${bomb}</div></section>`;
 }
 
@@ -69,8 +69,10 @@ export function renderLobby(view, ui, kind) {
   const label = AVATARS[me.avatar]?.label ?? "";
   const players = playersOf(view);
   const others = players.filter((p) => !isMe(view, p));
-  const shown = others.slice(0, MAX_OTHERS).map(nameChip).join("");
-  const more = others.length > MAX_OTHERS ? `<li class="more">+ ${others.length - MAX_OTHERS} more</li>` : "";
+  // One name more than MAX_OTHERS takes the same room as "+ 1 more", so it shows instead.
+  const fits = others.length <= MAX_OTHERS + 1;
+  const shown = (fits ? others : others.slice(0, MAX_OTHERS)).map(nameChip).join("");
+  const more = fits ? "" : `<li class="more">+ ${others.length - MAX_OTHERS} more</li>`;
   const line = kind === "spectator" ? "You'll join the next game. Watch the big screen for now." : "You're in! The game starts soon.";
   const paused = kind === "spectator" && view.paused ? `<div class="banner">Paused by the host</div>` : "";
   const you =

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { renderProjector } from "../../public/app/render-projector.js";
+import { renderProjector, onBomb } from "../../public/app/render-projector.js";
 import { renderResults } from "../../public/app/render-results.js";
 import { setupLine } from "../../public/app/host-bar.js";
 import { WORD_LIST_CREDITS } from "../../src/words/credits.ts";
@@ -163,7 +163,7 @@ test("classic: the circle, a lit bomb with the arrow, and the prompt on the bomb
   const on = current(c.room);
   const html = draw(c.room, { bomb: { ...LIT, countdownMs: null, fuse: null } });
   const face = part(html, "bomb-face");
-  assert.equal(text(part(face, "p-ask")), "CONTAINS");
+  assert.ok(!face.includes("p-ask"), "a room that deals contains alone has no label on the bomb (polish batch 1)");
   assert.equal(part(face, "p-prompt"), tiles("ST"), "the prompt in upper case on tiles, on the bomb");
   assert.match(html, /class="bomb lit"/);
   assert.ok(html.includes("bomb-flame"), "a lit flame");
@@ -431,12 +431,12 @@ test("lobby with 2 or more players: the bomb is an enabled Start button with CLI
   }
 });
 
-test("lobby with 0 or 1 player: the button is disabled and the label reads WAITING FOR 2", () => {
-  for (const n of [0, 1]) {
+test("lobby with 0 or 1 player: the button is disabled and the label says how many are needed", () => {
+  for (const [n, label] of [[0, "NEEDS 2 PLAYERS"], [1, "NEEDS 1 MORE"]] as const) {
     const html = renderProjector(lobbyView(n), ui());
     assert.equal(tagOf(html, /<button [^>]*data-start[^>]*>/), `<button type="button" class="circle-centre bomb-start" data-start aria-label="Start game" disabled>`);
     const face = part(html, "bomb-face");
-    assert.equal(text(part(face, "p-ask")), "WAITING FOR 2");
+    assert.equal(text(part(face, "p-ask")), label);
     assert.equal(part(face, "p-prompt"), tiles("START", "start-tiles waiting"));
   }
 });
@@ -503,6 +503,13 @@ test("lobbyHover lights the lobby bomb", () => {
   }
 });
 
+test("lobbyHoverMs makes a ready lobby bomb hot; never without lobbyHover or before 2 students", () => {
+  assert.ok(renderProjector(lobbyView(3), ui({ lobbyHover: true, lobbyHoverMs: 90 })).includes('bomb-start hot" style="animation-delay:-90ms"'));
+  assert.ok(!renderProjector(lobbyView(3), ui({ lobbyHover: false, lobbyHoverMs: 90 })).includes("bomb-start hot"));
+  assert.ok(!renderProjector(lobbyView(3), ui({ lobbyHover: true })).includes("bomb-start hot"), "no time: as today");
+  assert.ok(!renderProjector(lobbyView(1), ui({ lobbyHover: true, lobbyHoverMs: 90 })).includes("bomb-start hot"));
+});
+
 test("the lobby's sound button falls back to Sound: Normal without ui.soundText", () => {
   const corner = part(renderProjector(lobbyView(3), ui()), "p-corner right");
   assert.match(corner, /<button type="button" data-sound>Sound: Normal<\/button>/);
@@ -560,6 +567,22 @@ test("lobby: Copy link beside the code; Copied after; the fallback box holds the
   assert.ok(!draw(room).includes("tok-secret"), "no tokens");
 });
 
+test("lobby: Copy link sits in the bottom-right row, between the count and More settings, not beside the code", () => {
+  const { room } = game({});
+  const html = draw(room);
+  const row = html.match(/<div class="p-corner-row">(.*?)<\/div><\/div>\n<\/main>/s)?.[1] ?? "";
+  const at = (s: string) => row.indexOf(s);
+  assert.ok(at("p-count") >= 0 && at("data-copy-link") > at("p-count") && at("data-more") > at("data-copy-link"), row);
+  const codeRow = html.match(/<div class="p-code-row">.*?<\/div>\n/s)?.[0] ?? "";
+  assert.ok(codeRow.includes("p-code") && !codeRow.includes("data-copy-link"), codeRow);
+});
+
+test("lobby: a long address (a deploy preview's) may wrap; the live one stays on one line", () => {
+  const { room } = game({});
+  assert.match(draw(room, { site: "wordfire.netlify.app" }), /<p class="p-goto">Go to <strong>wordfire\.netlify\.app<\/strong>/);
+  assert.match(draw(room, { site: "deploy-preview-24--wordfire.netlify.app" }), /<p class="p-goto long">Go to <strong>deploy-preview-24--wordfire\.netlify\.app<\/strong>/);
+});
+
 test("demoStrip: nothing without demo; with it the line and both buttons", async () => {
   const { demoStrip } = await import("../../public/app/render-projector.js");
   assert.equal(demoStrip({}), "");
@@ -614,4 +637,21 @@ test("the name box escapes the name and shows nothing but it; a box for a player
   const other = renderProjector(lobbyView(2), ui());
   assert.ok(!/data-seat/.test(renderProjector({ ...lobbyView(2), phase: "playing", mode: { current: null, seats: [] } }, ui())));
   assert.ok(other.includes("data-seat"));
+});
+
+test("a prompt of three letters or more is marked long, so the laptop can draw it smaller (polish batch 1)", () => {
+  const on = (text: string) => onBomb({ prompt: { text, type: "contains" } });
+  assert.match(on("rea"), /<div class="p-prompt long">/);
+  assert.match(on("ing"), /<div class="p-prompt long">/);
+  assert.match(on("es"), /<div class="p-prompt">/);
+  assert.ok(!on("es").includes("long"));
+});
+
+test("onBomb leaves out the label in a contains-only room, and keeps it otherwise (polish batch 1)", () => {
+  const only = onBomb({ prompt: { text: "ing", type: "contains" }, containsOnly: true });
+  assert.ok(!only.includes("p-ask"), "no label, not an empty one");
+  assert.ok(only.includes(tiles("ING")), "the tiles stay");
+  assert.equal(text(part(onBomb({ prompt: { text: "ing", type: "contains" }, containsOnly: false }), "p-ask")), "CONTAINS");
+  assert.equal(text(part(onBomb({ prompt: { text: "es", type: "starts" }, containsOnly: false }), "p-ask")), "STARTS WITH");
+  assert.equal(text(part(onBomb({ prompt: { text: "ing", type: "ends" }, containsOnly: false }), "p-ask")), "ENDS WITH");
 });

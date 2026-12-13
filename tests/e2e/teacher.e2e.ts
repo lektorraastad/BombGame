@@ -11,6 +11,11 @@ if (!HAVE_PLAYWRIGHT) test("Playwright is installed", () => assert.fail(notFound
 delete process.env.HOST_PASSCODE; // the dev server then uses "test"
 const PASSCODE = "test";
 const WAIT = 15_000;
+/** /host while this computer's room still runs shows Back to room first: take "Start a new room instead". */
+async function pastBackCard(page: any): Promise<void> {
+  await page.locator("#card-back").waitFor({ state: "visible", timeout: 15_000 });
+  await page.click("#back-new");
+}
 
 let pw: any;
 let browser: any;
@@ -85,6 +90,7 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     await host.locator(".p-code").waitFor({ timeout: WAIT });
     const before = await waitForKey(host, "v1.");
     const tab = await newTab(host, `/host#${DEV_LINK_SECRET}`, "domcontentloaded");
+    await pastBackCard(tab); // the first room still runs
     await tab.locator("#signin-back").waitFor({ timeout: WAIT });
     await tab.waitForSelector('body[data-link="linked"]', { timeout: WAIT }); // the server has answered
     assert.equal(await storedKey(tab), before, "the passcode key is kept");
@@ -118,6 +124,12 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     await waitForKey(phone, "t1.");
     await phone.locator("#signin-back").waitFor({ timeout: WAIT });
     assert.equal(await phone.locator("#passcode").isHidden(), true, "no passcode box");
+    // The same drawing as the first screens, with the control page's own line under it (polish batch 1).
+    assert.equal(await phone.locator(".first-line").textContent(), "Type a word with the bomb's letters in it, before it explodes.");
+    assert.equal(await phone.locator("#join-line").textContent(), "Control the game from this phone or window.");
+    assert.ok(!(await phone.locator("#start").textContent())!.includes("CONTAINS"));
+    const fits = await phone.evaluate(() => document.querySelector(".first")!.getBoundingClientRect().right <= innerWidth);
+    assert.equal(fits, true, "the drawing fits the phone");
     assert.ok(!(await phone.content()).includes(DEV_LINK_SECRET), "the secret is never on the page");
     await phone.fill("#code", code);
     await phone.click("#controlbtn");
@@ -152,6 +164,8 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     const page = await newPage(`/host#${DEV_LINK_SECRET}`, "domcontentloaded");
     await page.locator("#welcome-heading", { hasText: "You're in" }).waitFor({ timeout: WAIT });
     assert.ok((await page.locator("#join-line").textContent()).startsWith("A word game for English lessons."));
+    // The students' sentence is drawn once: changing cards changes only the teachers' line under it (B3-3).
+    await page.locator(".first-line").evaluate((el: Element) => { (el as any).__drawnOnce = true; });
     await page.locator("summary", { hasText: "Four steps, one minute to read." }).waitFor({ state: "visible" });
     assert.equal(await page.locator("#steps").evaluate((d: HTMLDetailsElement) => d.open), false);
     assert.equal(await page.locator("#steps .host-steps").isVisible(), false);
@@ -159,11 +173,21 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     assert.equal(await page.locator("#steps .host-steps li").count(), 4);
     await page.locator("summary >> text=Hide steps").waitFor({ state: "visible" });
     assert.equal(await page.locator("#welcome-demo").isVisible(), true);
+    // "Try the demo" looks like "How a lesson works": a name at the left, not a full-width bar (polish batch 1).
+    const look = await page.evaluate(() => {
+      const [demo, name, card] = ["#welcome-demo", "#steps .choice-name", ".host-card"].map((s) => document.querySelector(s)!.getBoundingClientRect());
+      return { demo: demo.left, name: name.left, width: demo.width, card: card.width, shadow: getComputedStyle(document.querySelector("#welcome-demo")!).boxShadow };
+    });
+    assert.ok(Math.abs(look.demo - look.name) < 2, `lined up: ${look.demo} against ${look.name}`);
+    assert.ok(look.width < look.card / 2, `not full width: ${look.width} of ${look.card}`);
+    assert.equal(look.shadow, "none");
     assert.equal(await page.locator("#more-link").getAttribute("href"), "/teachers");
     await page.click("#welcome-create");
     await page.locator("#signin-back", { hasText: "Welcome back" }).waitFor({ state: "visible", timeout: WAIT });
     assert.equal(await page.locator("#card-welcome").isHidden(), true);
-    assert.equal(await page.locator(".join-line").textContent(), "Open this page on the screen the class can see.");
+    assert.equal(await page.locator("#join-line").textContent(), "Open this page on the screen the class can see.");
+    assert.equal(await page.locator(".first-line").evaluate((el: Element) => (el as any).__drawnOnce === true), true, "the sentence was not redrawn");
+    assert.equal(await page.locator(".first-line").textContent(), "Type a word with the bomb's letters in it, before it explodes.");
   });
 
   test("the Create screen remembers mode, setup and theme but never Practice", async () => {
@@ -178,8 +202,9 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     await page.locator(".p-code").waitFor({ timeout: WAIT });
     await page.locator('[data-mode="random"][aria-pressed="true"]').waitFor({ timeout: WAIT });
     await page.locator('[data-preset="fast"][aria-pressed="true"]').waitFor({ timeout: WAIT });
-    // End the room: the tab's room is forgotten, so the next /host visit starts at the Create screen.
+    // The room still runs, so the next /host visit offers it first; Start a new room instead opens the Create screen.
     const again = await newTab(page, "/host");
+    await pastBackCard(again);
     await again.locator('[data-create-mode="random"][aria-pressed="true"]').waitFor({ timeout: WAIT });
     await again.locator('[data-create-preset="fast"][aria-pressed="true"]').waitFor({ timeout: WAIT });
     assert.equal(await again.locator("#practice").isChecked(), false);
@@ -444,6 +469,7 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
     await page.locator(".p-code").waitFor({ timeout: WAIT });
     const before = await page.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => k !== "wordfire.demoId").sort()));
     const again = await newTab(page, "/host");
+    await pastBackCard(again); // the first room still runs
     await again.click("#create-demo");
     await again.locator(".p-demo").waitFor({ timeout: WAIT });
     await again.locator("[data-start]").waitFor({ timeout: WAIT });
@@ -576,6 +602,21 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
       assert.ok((await imgs.nth(i).getAttribute("alt"))!.length > 5);
       assert.ok(await imgs.nth(i).evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth === 800), `picture ${i}`);
     }
+  });
+
+  test("a failed check is marked with a red cross in a box; the opening line fits one line on a laptop", async () => {
+    const page = await newPage("/teachers");
+    await page.setViewportSize({ width: 1366, height: 641 });
+    const lead = await page.evaluate(() => { const e = document.querySelector(".t-lead")!; return { h: e.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(e).lineHeight) }; });
+    assert.ok(lead.h < 1.5 * lead.lh, `one line (${lead.h} vs line height ${lead.lh})`);
+    await page.routeWebSocket(/\/api\/check\/ws/, () => {}); // the live connection never answers
+    await page.reload(); // the route takes effect from the next load
+    await page.click("#netcheck-run");
+    await page.locator("#netcheck-result .check-cross").waitFor({ timeout: 30_000 });
+    const box = await page.evaluate(() => { const e = document.getElementById("netcheck-result")!; const cs = getComputedStyle(e); return { pad: cs.paddingLeft, bg: cs.backgroundColor, cross: getComputedStyle(e.querySelector(".check-cross")!).color }; });
+    assert.equal(box.pad, "14px");
+    assert.notEqual(box.bg, "rgba(0, 0, 0, 0)", "the result has a box");
+    assert.equal(await page.locator("#netcheck-result a").count(), 0);
   });
 
   test("Run the check on the dev server shows 4 of 4 checks passed", async () => {
@@ -832,6 +873,148 @@ describe("teacher side end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwrigh
       if (JSON.parse(String(ev.data)).t === "view") ws.send(JSON.stringify({ t: "cmd", cmd: "kick", pid }));
     });
     await host.locator("[data-name-box]").waitFor({ state: "detached", timeout: WAIT });
+  });
+
+
+  // ---- Back to room: the projector tab closed ----
+  /** Closes the host page and opens /host again in the same browser (a closed tab, not a reload). */
+  async function reopenHost(host: any, path = "/host"): Promise<any> {
+    const ctx = host.context();
+    await host.close();
+    const page = await ctx.newPage();
+    page.on("pageerror", (e: Error) => pageErrors.push(`${path}: ${e.message}`));
+    await page.goto(server.url + path);
+    return page;
+  }
+  const lastRoom = (page: any): Promise<string | null> => page.evaluate(() => localStorage.getItem("wordfire.lastRoom"));
+
+  test("Back to room: a closed projector tab comes back in one click", async () => {
+    const { host, code } = await waitingRoom();
+    await joinSocket(code, "Ann");
+    await host.locator("#projector .seat", { hasText: "Ann" }).waitFor({ timeout: WAIT });
+    const token = JSON.parse((await lastRoom(host))!).hostToken;
+    const page = await reopenHost(host);
+    await page.setViewportSize({ width: 1366, height: 641 });
+    await page.locator("#card-back").waitFor({ state: "visible", timeout: WAIT });
+    assert.equal(await page.locator("#back-line").textContent(), `Your room ${code} is still running, with 1 student.`);
+    assert.equal(await page.locator("#back-line .back-code").textContent(), code);
+    assert.equal(await page.locator("#back-btn").textContent(), `Back to room ${code}`);
+    assert.equal(await page.evaluate(() => document.activeElement?.id), "back-btn");
+    for (const id of ["card-welcome", "card-create", "card-link", "card-rejoin"]) assert.equal(await page.locator(`#${id}`).isVisible(), false, id);
+    assert.ok(!(await page.content()).includes(token), "the host token is never on the page");
+    const fits = await page.evaluate(() => document.scrollingElement!.scrollHeight <= innerHeight && document.scrollingElement!.scrollWidth <= innerWidth);
+    assert.ok(fits, "the card fits a laptop window without scrolling");
+    await page.click("#back-btn");
+    await page.locator(".p-code", { hasText: code }).waitFor({ timeout: WAIT });
+    await page.locator("#projector .seat", { hasText: "Ann" }).waitFor({ timeout: WAIT });
+    assert.equal(await rooms(), 1);
+    await page.reload();
+    await page.locator(".p-code", { hasText: code }).waitFor({ timeout: WAIT });
+    assert.equal(await page.locator("#card-back").isVisible(), false);
+  });
+
+  test("Back to room: a room that has gone shows today's card and says nothing", async () => {
+    const page = await newPage(`/host#${DEV_LINK_SECRET}`, "domcontentloaded");
+    await waitForKey(page, "t1.");
+    await page.evaluate(() => localStorage.setItem("wordfire.lastRoom", JSON.stringify({ code: "ZZZQ", hostToken: "gone", at: Date.now() })));
+    await page.goto(server.url + "/host");
+    await page.locator("#createbtn").waitFor({ state: "visible", timeout: WAIT });
+    assert.equal(await page.locator("#card-back").isVisible(), false);
+    assert.equal(await page.locator("#createerror").textContent(), "");
+    await page.waitForFunction(() => localStorage.getItem("wordfire.lastRoom") === null, null, { timeout: WAIT });
+    assert.equal(await rooms(), 0);
+  });
+
+  test("Back to room: a demo is never remembered", async () => {
+    const { page } = await startDemoFromWelcome();
+    await page.waitForFunction(() => document.querySelectorAll("#projector .seat").length >= 2, null, { timeout: WAIT });
+    assert.equal(await lastRoom(page), null);
+    const again = await newTab(page, "/host");
+    await again.locator("#createbtn").waitFor({ state: "visible", timeout: WAIT });
+    assert.equal(await again.locator("#card-back").isVisible(), false);
+  });
+
+  test("Back to room: Start a new room instead opens the Create card, and the old room keeps running", async () => {
+    const { host, code } = await waitingRoom();
+    const page = await reopenHost(host);
+    await page.locator("#card-back").waitFor({ state: "visible", timeout: WAIT });
+    assert.equal(await page.locator("#back-line").textContent(), `Your room ${code} is still running.`);
+    await page.click("#back-new");
+    await page.locator("#createbtn").waitFor({ state: "visible", timeout: WAIT });
+    assert.equal(await page.evaluate(() => document.activeElement?.id), "createbtn");
+    assert.equal(await rooms(), 1);
+    await page.click("#createbtn");
+    await page.locator(".p-code").waitFor({ timeout: WAIT });
+    const newCode = ((await page.locator(".p-code").textContent()) ?? "").trim();
+    assert.notEqual(newCode, code);
+    await page.waitForFunction((c: string) => JSON.parse(localStorage.getItem("wordfire.lastRoom") ?? "{}").code === c, newCode, { timeout: WAIT });
+  });
+
+  test("Back to room: a room made with the passcode on a computer that isn't remembered", async () => {
+    const host = await newPage("/host");
+    await host.click("#havepass");
+    await host.fill("#passcode", PASSCODE);
+    await host.click("#createbtn");
+    await host.locator(".p-code").waitFor({ timeout: WAIT });
+    const code = ((await host.locator(".p-code").textContent()) ?? "").trim();
+    const page = await reopenHost(host);
+    await page.locator("#card-back").waitFor({ state: "visible", timeout: WAIT });
+    await page.click("#back-new");
+    await page.locator("#passcode").waitFor({ state: "visible", timeout: WAIT });
+    const again = await reopenHost(page);
+    await again.locator("#card-back").waitFor({ state: "visible", timeout: WAIT });
+    await again.click("#back-btn");
+    await again.locator(".p-code", { hasText: code }).waitFor({ timeout: WAIT });
+  });
+
+  test("Back to room: a room that closes before the click says so, with the passcode box on a computer that isn't remembered", async () => {
+    const host = await newPage("/host");
+    await host.click("#havepass");
+    await host.fill("#passcode", PASSCODE);
+    await host.click("#createbtn");
+    await host.locator(".p-code").waitFor({ timeout: WAIT });
+    const page = await reopenHost(host);
+    await page.locator("#card-back").waitFor({ state: "visible", timeout: WAIT });
+    // The room goes before the click (as when the game is updated): a new server on the same port has no rooms.
+    await server.close();
+    server = await startDevServer(Number(new URL(server.url).port));
+    await page.click("#back-btn");
+    await page.locator("#createerror", { hasText: "That room has closed. Create a new one." }).waitFor({ timeout: WAIT });
+    await page.locator("#passcode").waitFor({ state: "visible", timeout: WAIT });
+  });
+
+  test("Back to room: a check with no answer keeps the room for next time", async () => {
+    const { host, code } = await waitingRoom();
+    const ctx = host.context();
+    await host.close();
+    const page = await ctx.newPage();
+    await page.routeWebSocket("**/api/ws", () => {}); // the socket opens and nothing ever answers
+    await page.goto(server.url + "/host");
+    await page.locator("#createbtn").waitFor({ state: "visible", timeout: WAIT });
+    assert.equal(await page.locator("#card-back").isVisible(), false);
+    assert.equal(JSON.parse((await lastRoom(page)) ?? "{}").code, code, "not forgotten after no answer");
+    const again = await ctx.newPage();
+    await again.goto(server.url + "/host");
+    await again.locator("#card-back").waitFor({ state: "visible", timeout: WAIT });
+  });
+
+  test("Forget this computer forgets its last room too", async () => {
+    const { host } = await waitingRoom();
+    const page = await reopenHost(host);
+    await page.locator("#card-back").waitFor({ state: "visible", timeout: WAIT });
+    await page.click("#back-new");
+    await page.click("#forget-link");
+    assert.equal(await lastRoom(page), null);
+  });
+
+  test("Back to room with the old tab still open: both show the room", async () => {
+    const { host, code } = await waitingRoom();
+    const page = await newTab(host, "/host");
+    await page.locator("#card-back").waitFor({ state: "visible", timeout: WAIT });
+    await page.click("#back-btn");
+    await page.locator(".p-code", { hasText: code }).waitFor({ timeout: WAIT });
+    await joinSocket(code, "Bo");
+    for (const p of [host, page]) await p.locator("#projector .seat", { hasText: "Bo" }).waitFor({ timeout: WAIT });
   });
 
 });

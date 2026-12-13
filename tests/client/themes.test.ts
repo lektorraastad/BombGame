@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { THEME_IDS } from "../../src/engine/settings.ts";
-import { THEME_IDS as THEME_IDS_CLIENT, themeOf } from "../../public/app/theme.js";
+import { THEME_IDS as THEME_IDS_CLIENT, themeOf, stageColour } from "../../public/app/theme.js";
 import { BOMB_CSS } from "../../public/app/bomb.js";
 
 const APP = new URL("../../public/app/", import.meta.url);
@@ -95,14 +95,17 @@ test("the soft light stays subtle", () => {
   }
 });
 
-test("Workshop keeps Roy's colours", () => {
+test("Workshop keeps Roy's colours, on ink navy (12 December 2026)", () => {
   assert.deepEqual(
     Object.fromEntries(Object.entries(parseThemes().workshop).filter(([k]) => !["--panel", "--answered", "--refusal", "--turn", "--bomb-rim", "--plate", "--plate-ink", "--turn-ink", "--stage-light", "--ghost", "--ghost-glow", "--ghost-sky", "--ghost-ink"].includes(k))),
     {
-      "--stage": "#1F2A36", "--tile": "#E8C48C", "--tile-edge": "#B48A4E", "--tile-ink": "#2B1D10", "--bomb": "#C8243A",
+      "--stage": "#182238", "--tile": "#E8C48C", "--tile-edge": "#B48A4E", "--tile-ink": "#2B1D10", "--bomb": "#C8243A",
       "--bomb-shade": "#8E1626", "--spark": "#FFC93C", "--names": "#F3EDE2", "--muted": "#8D9AA8", "--lives": "#FF6B6B",
     },
   );
+  // The soft light behind the bomb and the panels match the new stage (the trial's values).
+  assert.equal(parseThemes().workshop["--stage-light"], "#1E2A42");
+  assert.equal(parseThemes().workshop["--panel"], "#101828");
 });
 
 test("Enamel and Night fuse keep the sketched colours", () => {
@@ -138,7 +141,9 @@ test("no colour is written outside themes.css", () => {
   const BATCH7 = ["render-lobby.js", "join-form.js", "emoji-ring.js", "render-player.js", "render-results.js", "player-page.js"];
   const files: [string, string][] = [
     ...BATCH7.map((f): [string, string] => [f, read(f)]),
-    ["index.html", readFileSync(new URL("../../public/index.html", import.meta.url), "utf8")],
+    // The browser's theme-color must be a real colour: Workshop's stage, checked against themes.css
+    // by the stageColour test. It is the only colour the page may carry.
+    ["index.html", readFileSync(new URL("../../public/index.html", import.meta.url), "utf8").replace('<meta name="theme-color" content="#182238">', "")],
   ];
   for (const [f, text] of files) {
     assert.ok(!HEX.test(text), `${f} has ${text.match(HEX)?.[0]}`);
@@ -190,4 +195,15 @@ test("fonts are local woff2 files with font-display: swap", () => {
   assert.match(css, /--font-read:/);
   assert.match(css, /--font-display:/);
   assert.ok(!/var\(--font\)/.test(css), "the old --font is gone");
+});
+
+test("stageColour is each theme's --stage, for the browser's theme-color (polish batch 1)", () => {
+  assert.equal(stageColour("workshop"), "#182238", "the pages' own theme-color tag holds this");
+  const css = readFileSync(new URL("../../public/app/themes.css", import.meta.url), "utf8");
+  for (const id of THEME_IDS) {
+    const block = css.slice(css.indexOf(`[data-theme="${id}"]`));
+    const stage = /--stage:\s*(#[0-9A-Fa-f]{6});/.exec(block)![1];
+    assert.equal(stageColour(id).toLowerCase(), stage.toLowerCase(), id);
+  }
+  assert.equal(stageColour("nope"), stageColour("workshop"));
 });

@@ -2,7 +2,7 @@
 // Rendering is renderControl's job; this file only handles clicks, changes and focus.
 import { renderControl, kickClick } from "./render-control.js";
 import { reasonText } from "./render-player.js";
-import { themeOf } from "./theme.js";
+import { themeOf, stageColour } from "./theme.js";
 import { END_CONFIRM_MS } from "./host-bar.js";
 import { joinLink } from "./join-form.js";
 
@@ -302,6 +302,7 @@ export function mountPanel(root, opts) {
       }
       // The control page follows the theme too. On the projector the overlay's view is the same room.
       document.documentElement.dataset.theme = themeOf(v);
+      document.querySelector('meta[name="theme-color"]')?.setAttribute("content", stageColour(themeOf(v)));
       if (renaming && !v.players.some((/** @type {any} */ p) => p.id === renaming)) renaming = null;
       draw();
     },

@@ -394,6 +394,10 @@ async function hostSignIn(): Promise<void> {
   await first.locator(".p-code").waitFor({ timeout: WAIT });
   const back = await first.context().newPage();
   await back.goto(SITE + "/host");
+  // The room still runs, so this computer is offered Back to room first (polish batch 1).
+  await back.locator("#card-back").waitFor({ state: "visible", timeout: WAIT });
+  await shoot(back, "workshop-61-host-back-to-room");
+  await back.click("#back-new");
   await back.locator("#signin-back").waitFor({ timeout: WAIT });
   await shoot(back, "workshop-29-host-signin-back");
 }

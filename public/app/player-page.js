@@ -2,7 +2,7 @@
 import { createConnection } from "./net.js";
 import { createCountdown, URGENT_MS } from "./countdown.js";
 import { renderPlayer, reasonText, wordTiles } from "./render-player.js";
-import { themeOf } from "./theme.js";
+import { themeOf, stageColour } from "./theme.js";
 import { BOMB_CSS, ARROW_SWING_MS } from "./bomb.js";
 import { AVATARS } from "./avatars.js";
 import { seatOf } from "./emoji-ring.js";
@@ -10,9 +10,9 @@ import { isMe } from "./render-lobby.js";
 import { createMotion } from "./motion.js";
 import { createKnockoutMoments, OUT_LEAD_MS } from "./knockout-moments.js";
 import { initialJoin, saveJoin, clearJoin, terminalError, joinStatusText, submitOutcome, rememberKick, wasKicked, KICKED_TEXT, promptKey, putBack, sendingExpired } from "./session.js";
-import { renderLogo } from "./logo.js";
 import { safeStore, readHostKey } from "./host-memory.js";
-import { cleanCode, codeSlots, joinExample } from "./join-form.js";
+import { cleanCode, codeSlots, firstScreen, firstFocus, movesToName } from "./join-form.js";
+import { takesLetter } from "./type-anywhere.js";
 
 const TYPING_GAP_MS = 100; // at most 10 typing messages a second
 /** How long the large emoji on the emoji page pops when it changes (within the arrow's swing). */
@@ -42,9 +42,8 @@ function token() {
   document.head.append(style);
 }
 
-// The join page: the logo and the example of the game, drawn once.
-$("joinlogo").innerHTML = renderLogo("large");
-$("joinbomb").innerHTML = joinExample();
+// The join page: the bomb beside the name and the sentence, drawn once (the "o" and "r" rise once).
+$("first-show").innerHTML = firstScreen();
 
 /** Draws the code's four slots under the see-through code box. */
 function paintCode() {
@@ -54,11 +53,27 @@ function paintCode() {
 const start = initialJoin(sessionStorage, location.search);
 codeBox.value = start.code;
 nickBox.value = start.nickname;
+// The cursor starts in the room code, or in the name when the code is already there (first-screen.md 1).
+(firstFocus(start.code) === "nick" ? nickBox : codeBox).focus();
 paintCode();
+/** The code before the latest edit: the cursor moves to the name when it has just become four letters. */
+let codeBefore = codeBox.value;
+/** An error under the button goes as soon as the student fixes the code or the name (not while joining). */
+function editedBeforeJoining() {
+  if (!joined && conn === null) joinError("");
+}
+nickBox.addEventListener("input", editedBeforeJoining);
+/** After every edit of the code (typed or pasted): the slots, any old error, and on to the name box if the code was just completed. */
+function codeEdited() {
+  paintCode();
+  editedBeforeJoining();
+  if (movesToName(codeBefore, codeBox.value)) nickBox.focus();
+  codeBefore = codeBox.value;
+}
 codeBox.addEventListener("input", () => {
   const clean = cleanCode(codeBox.value);
   if (clean !== codeBox.value) codeBox.value = clean;
-  paintCode();
+  codeEdited();
 });
 for (const type of ["focus", "blur"]) codeBox.addEventListener(type, paintCode);
 // A paste (or anything inserted more than one letter at a time) is cleaned before the box's
@@ -74,7 +89,7 @@ codeBox.addEventListener("beforeinput", (ev) => {
   codeBox.value = cleanCode(before + codeBox.value.slice(to));
   const at = Math.min(cleanCode(before).length, codeBox.value.length);
   codeBox.setSelectionRange(at, at);
-  paintCode();
+  codeEdited();
 });
 
 /** @type {any} */ let view = null;
@@ -159,11 +174,16 @@ $("joinform").addEventListener("submit", (ev) => {
   connect(code, nickname);
 });
 
-/** @param {string} code @param {string} nickname */
-function connect(code, nickname) {
+/** Whether this join is a reload of a game the student was in (the saved code and name): a closed
+ * room then means the game has ended, not a mistyped code. */
+let rejoining = false;
+
+/** @param {string} code @param {string} nickname @param {boolean} [again] joining again after a reload */
+function connect(code, nickname, again = false) {
   joinError("");
   conn?.close();
   joined = false;
+  rejoining = again;
   pending = { code, nickname };
   conn = createConnection(
     {
@@ -182,7 +202,7 @@ function connect(code, nickname) {
 if (start.auto && wasKicked(localStorage, start.code)) {
   clearJoin(sessionStorage);
   joinError(KICKED_TEXT);
-} else if (start.auto) connect(start.code, start.nickname);
+} else if (start.auto) connect(start.code, start.nickname, true);
 
 /** @param {any} msg */
 function onMessage(msg) {
@@ -194,6 +214,7 @@ function onMessage(msg) {
   } else if (msg.t === "view") {
     view = msg.view;
     document.documentElement.dataset.theme = themeOf(view);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", stageColour(themeOf(view)));
     countdown.update(view);
     motion.view(view);
     const wasOut = knockout.outShown();
@@ -231,7 +252,7 @@ function onMessage(msg) {
     paintWord(); // the sending tiles go
     draw();
   } else if (msg.t === "error") {
-    const end = terminalError(msg.reason);
+    const end = terminalError(msg.reason, joined || rejoining);
     if (end) {
       if (msg.reason === "kicked" && pending) rememberKick(localStorage, pending.code);
       conn?.close();
@@ -309,7 +330,7 @@ function replaceAround(root, html, oldBox) {
   oldWrap.before(...kids.slice(0, at));
   oldWrap.after(...kids.slice(at + 1));
   // The new screen's class (main.turn-on starts the turn's pulse as it appears), its turn marker, and
-  // the box's class and placeholder (calm and "Answer silently..." while waiting, glowing on the turn).
+  // the box's class and placeholder (calm while waiting, glowing on the turn; the rule, "A word with PAN…").
   oldMain.className = newMain.className;
   oldMain.toggleAttribute("data-turn-start", newMain.hasAttribute("data-turn-start"));
   oldBox.className = /** @type {HTMLInputElement} */ (newBox).className;
@@ -368,6 +389,7 @@ function draw(again = true) {
     suddenAnnounce: motion.suddenAnnounce(),
     examples: motion.examplesShown(shown) ? shown.examples : null,
     examplesPrompt: motion.examplesShown(shown) ? shown.examplesPrompt ?? null : null,
+    examplesMs: motion.examplesElapsed(),
     pick,
   });
   // Kept as it is when it can be, the text box keeps its text, cursor, focus and any half-typed accent.
@@ -392,6 +414,10 @@ function draw(again = true) {
     const period = Number(/** @type {HTMLElement} */ (el).dataset.clock);
     if (period > 0) /** @type {HTMLElement} */ (el).style.animationDelay = `-${Date.now() % period}ms`;
   }
+  // The emoji under the mouse stays grown: the new button has the class from its first frame.
+  // Off the emoji page (the game started) it is forgotten, so the next one starts with none.
+  if (hoverAvatar !== null && !root.querySelector(".ring .pick")) hoverAvatar = null;
+  if (hoverAvatar !== null) root.querySelector(`.ring .pick[data-avatar="${hoverAvatar}"]`)?.classList.add("hot");
   // The large emoji pops when it changes: picked up where it is on each draw of the swing.
   const big = /** @type {HTMLElement | null} */ (root.querySelector("main.lobby .you .avatar.big"));
   if (big && pick && pick.elapsedMs < POP_MS) {
@@ -412,6 +438,27 @@ new ResizeObserver(() => draw()).observe($("game"));
 
 // The emoji picker is replaced on every view too. If a redraw lands between the press and the
 // release of a click, the button under the pointer is the new one.
+/**
+ * The emoji under the mouse on the emoji page (its data-avatar), or null. It grows (class hot), set
+ * here rather than by :hover, because a redraw (someone joins or picks) makes new buttons that are
+ * not hovered until the mouse moves. A mouse only: a touch screen gets no false hover after a tap.
+ * @type {number | null}
+ */
+let hoverAvatar = null;
+$("game").addEventListener("pointerover", (ev) => {
+  if (ev.pointerType !== "mouse" || !(ev.target instanceof Element)) return;
+  const pick = /** @type {HTMLElement | null} */ (ev.target.closest(".ring .pick"));
+  if (!pick) return;
+  for (const el of $("game").querySelectorAll(".ring .pick.hot")) if (el !== pick) el.classList.remove("hot");
+  pick.classList.add("hot");
+  hoverAvatar = Number(pick.dataset.avatar);
+});
+$("game").addEventListener("pointerout", (ev) => {
+  if (ev.relatedTarget instanceof Element && ev.relatedTarget.closest(".ring .pick")) return;
+  for (const el of $("game").querySelectorAll(".ring .pick.hot")) el.classList.remove("hot");
+  hoverAvatar = null;
+});
+
 $("game").addEventListener("click", (ev) => {
   const at = ev.detail > 0 ? document.elementFromPoint(ev.clientX, ev.clientY) : null;
   /** @param {string} sel */
@@ -520,6 +567,22 @@ document.addEventListener("keydown", (ev) => {
   if (ev.key !== "Enter" || !knockout.outShown() || knockout.outLead()) return;
   ev.preventDefault();
   if (!ev.repeat && knockout.enterAllowed()) goOn();
+});
+
+// A letter typed while the box has lost the cursor (after Tab, say) goes into it (polish batch 1): the box
+// takes the cursor, at the end, before the browser types the letter, so the letter lands there itself
+// (no preventDefault, so an accent or the box's own handling works as usual). Not on "You're out!".
+document.addEventListener("keydown", (ev) => {
+  const box = document.getElementById("word");
+  if (!(box instanceof HTMLInputElement) || knockout.outShown()) return;
+  const a = document.activeElement;
+  const active = a instanceof HTMLElement && a !== document.body
+    ? { tag: a.tagName, id: a.id, type: a.getAttribute("type") ?? "", editable: a.isContentEditable }
+    : null;
+  if (!takesLetter(ev.key, ev, active)) return;
+  const end = box.value.length;
+  box.focus();
+  box.setSelectionRange(end, end);
 });
 
 // The cursor moved without typing (arrow keys, Home, End, a click in the box): move the tile caret.

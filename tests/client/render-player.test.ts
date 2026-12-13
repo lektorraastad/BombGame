@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { renderPlayer, reasonText, renderPicker, wordTiles, bonusTiles, boxHearts as boxHeartsOf, PAST_WORDS } from "../../public/app/render-player.js";
+import { renderPlayer, ruleHint, reasonText, renderPicker, wordTiles, bonusTiles, boxHearts as boxHeartsOf, PAST_WORDS } from "../../public/app/render-player.js";
 import { AVATARS, avatarImg, trophyImg } from "../../public/app/avatars.js";
 import { tiles, matchedTiles } from "../../public/app/tiles.js";
 import { screenAngle } from "../../public/app/circle-geometry.js";
@@ -148,6 +148,7 @@ test("reasons are in plain English", () => {
     assert.ok(!t.includes("-"), `${r} -> ${t} looks like a code`);
   }
   assert.equal(reasonText("not-your-turn"), "Not your turn yet");
+  assert.equal(reasonText("no-room"), "No game with that code. Check the big screen");
 });
 
 const bomb = (over: Record<string, unknown> = {}): any =>
@@ -363,6 +364,20 @@ test("batch 11: on the last heart the box gets the last-heart look and Last hear
   assert.ok(!two.includes("Last heart!") && !two.includes("last-heart"));
 });
 
+test("the last heart beats on the clock (data-clock 1400), never during a comeback or a bonus heart", () => {
+  const CLOCK = 'class="hrt" data-clock="1400"';
+  const one = renderPlayer(waitingView({}, { lives: 1 }), ui({ maxLives: 3 }));
+  assert.equal(one.split(CLOCK).length - 1, 1, "the one filled heart");
+  assert.ok(renderPlayer(view({ players: withIds }, { id: "p1", avatar: 5, score: 4, lives: 1 }), ui({ maxLives: 3 })).includes(CLOCK), "on the student's turn too");
+  assert.ok(!renderPlayer(waitingView({}, { lives: 2 }), ui({ maxLives: 3 })).includes("data-clock"), "two lives: no clock");
+  assert.ok(!renderPlayer(waitingView({}, { lives: 1, alive: true }), ui({ comeback: 500, maxLives: 3 })).includes(CLOCK), "the comeback's heart keeps its own delay");
+  assert.ok(!boxHeartsOf(1, 3, null, 100, true).html.includes("data-clock"), "a heart popping in keeps its own animation");
+  assert.ok(!boxHeartsOf(1, 3, null, null).html.includes("data-clock"), "beat is off by default");
+  assert.ok(boxHeartsOf(1, 3, null, null, true).html.includes(CLOCK));
+  const css = readFileSync(new URL("../../public/app/style.css", import.meta.url), "utf8");
+  assert.match(css, /\.wordbox\.last-heart \.box-hearts \.hrt:not\(\.empty\) \{ animation: last-beat 1\.4s /, "1400 ms is the beat's 1.4s");
+});
+
 test("batch 11: junk lives draw 0 to 10 hearts", () => {
   for (const [lives, max] of [["x", 3], [-5, 3], [1e9, 3], [2, "y"], [2, 1e9]] as const) {
     const html = renderPlayer(waitingView({}, { lives }), ui({ maxLives: max }));
@@ -372,7 +387,7 @@ test("batch 11: junk lives draw 0 to 10 hearts", () => {
 });
 
 test("the text box is still the same input, with a tile mirror behind it", () => {
-  for (const [html, mine, placeholder] of [[renderPlayer(onTurn(), ui()), true, "type a word..."], [renderPlayer(waitingView(), ui()), false, "Wait for your turn"], [renderPlayer(ghostView(), ui()), false, "Ghost answer…"]] as const) {
+  for (const [html, mine, placeholder] of [[renderPlayer(onTurn(), ui()), true, "A word with AN…"], [renderPlayer(waitingView(), ui()), false, "Wait for your turn"], [renderPlayer(ghostView(), ui()), false, "A word with AN…"]] as const) {
     const box = html.match(/<div class="wordbox[^"]*"[^>]*>.*?<\/div><input[^>]*><\/div>/s)?.[0] ?? "";
     assert.ok(/^<div class="wordbox[^"]*"[^>]*>(<span class="box-hearts".*?<\/span>)?<div id="word-tiles" class="word-tiles" aria-hidden="true"><\/div><input id="word"/s.test(box), box);
     const input = html.match(/<input id="word"[^>]*>/)?.[0] ?? "";
@@ -674,9 +689,9 @@ test("batch 11: ghost, comebacks off or closed: no back meter", () => {
 
 const wordInput = (html: string) => html.match(/<input id="word"[^>]*>/)?.[0] ?? "";
 
-test("waiting: the box is calm, with Answer silently..., or Wait for your turn when silent answers are off", () => {
+test("waiting: the box is calm, with the rule, or Wait for your turn when silent answers are off", () => {
   const silent = wordInput(renderPlayer(waitingView({}, { canAnswerSilently: true }), ui()));
-  assert.ok(silent.includes('class="word calm"') && silent.includes('placeholder="Answer silently..."'), silent);
+  assert.ok(silent.includes('class="word calm"') && silent.includes('placeholder="A word with AN…"'), silent);
   const off = wordInput(renderPlayer(waitingView(), ui()));
   assert.ok(off.includes('class="word calm"') && off.includes('placeholder="Wait for your turn"'), off);
 });
@@ -819,11 +834,11 @@ test("batch 11: the ghost screen: the night sky with stars, the glowing outline 
   assert.ok(html.indexOf("ghost-look") < html.indexOf('class="circle compact"'));
 });
 
-test("batch 11: the ghost's box glows, with a bobbing ghost, Ghost answer… and no hearts", () => {
+test("batch 11: the ghost's box glows, with a bobbing ghost, the rule and no hearts", () => {
   const html = renderPlayer(ghostView(), ui());
   assert.ok(html.includes('<div class="wordbox ghost-box">'), html);
   assert.match(wordInput(html), /class="word ghost"/);
-  assert.match(wordInput(html), /placeholder="Ghost answer…"/);
+  assert.match(wordInput(html), /placeholder="A word with AN…"/);
   assert.ok(!html.includes("box-hearts"));
 });
 
@@ -933,4 +948,44 @@ test("sudden death with more than 20 students: the laptop's announcement is a li
   const html = renderPlayer(v, ui({ suddenAnnounce: 100 }));
   assert.ok(html.includes('<p class="sd-line" role="status"><span class="sd-word">SUDDEN DEATH</span> One heart each. Short fuses.</p>'));
   assert.ok(!renderPlayer(v, ui({ suddenAnnounce: null })).includes("sd-line"));
+});
+
+test("ruleHint writes the rule for each kind of prompt, escaped (polish batch 1)", () => {
+  assert.equal(ruleHint({ text: "pan", type: "contains" }), "A word with PAN…");
+  assert.equal(ruleHint({ text: "es", type: "starts" }), "A word that starts with ES…");
+  assert.equal(ruleHint({ text: "ing", type: "ends" }), "A word that ends with ING…");
+  assert.equal(ruleHint(null), null);
+  assert.equal(ruleHint(undefined), null);
+  assert.equal(ruleHint({ text: "", type: "contains" }), null);
+  assert.equal(ruleHint({ text: "an", type: "middle" }), null);
+  assert.equal(ruleHint({ text: 5, type: "contains" }), null);
+  const evil = ruleHint({ text: '"><b>', type: "contains" }) ?? "";
+  assert.ok(!evil.includes("<b>") && !evil.includes('"'), evil);
+});
+
+test("every word box says the rule: on the turn, waiting with silent answers on, and as a ghost (polish batch 1)", () => {
+  const starts = { prompt: { text: "es", type: "starts" } };
+  assert.match(wordInput(renderPlayer(view(starts), ui())), /placeholder="A word that starts with ES…"/);
+  assert.match(wordInput(renderPlayer(waitingView(starts, { canAnswerSilently: true }), ui())), /placeholder="A word that starts with ES…"/);
+  assert.match(wordInput(renderPlayer(waitingView(starts), ui())), /placeholder="Wait for your turn"/, "silent answers off");
+  const ghost = ghostView();
+  ghost.prompt = { text: "ing", type: "ends" };
+  assert.match(wordInput(renderPlayer(ghost, ui())), /placeholder="A word that ends with ING…"/);
+  // With no prompt the old wording stays.
+  assert.match(wordInput(renderPlayer(view({ prompt: null }), ui())), /placeholder="type a word..."/);
+  assert.match(wordInput(renderPlayer(waitingView({ prompt: null }, { canAnswerSilently: true }), ui())), /placeholder="Answer silently..."/);
+  const bare = ghostView();
+  bare.prompt = null;
+  assert.match(wordInput(renderPlayer(bare, ui())), /placeholder="Ghost answer…"/);
+});
+
+test("You're back! comes just before the status line, on the turn and waiting screens (polish batch 1)", () => {
+  for (const html of [renderPlayer(waitingView({}, { lives: 1, alive: true }), ui({ comeback: 1500, maxLives: 3 })), renderPlayer(onTurn(), ui({ comeback: 1500, maxLives: 3 }))]) {
+    const moment = html.indexOf('<div class="comeback-moment"');
+    const status = html.indexOf('<div class="status">');
+    assert.ok(moment > 0 && status > moment, "the moment comes before the status line");
+    const between = html.slice(moment, status);
+    assert.ok(between.endsWith("</span></div>"), `only the moment between them: ${between}`);
+    assert.ok(!html.slice(status).includes("comeback-moment"), "and not again after it");
+  }
 });

@@ -521,11 +521,10 @@ test("a tie of more than 8 keeps every id out of the shared results", () => {
   room.submit(current(room), "street");
   room.context().endGame([]);
   for (const r of [projectorView(room).results!, playerView(room, ids[0])!.results!, controlView(room).results!]) {
-    const most = r.awards.find((a) => a.kind === "mostWords")!;
-    assert.deepEqual(most, { kind: "mostWords", players: [], tied: 10 });
+    assert.equal(r.awards.find((a) => a.kind === "mostWords"), undefined, "no card for a tie of 10");
     const keys = keysOf(r.awards);
     assert.ok(!keys.has("ids"), "no internal id list");
-    assert.ok([...keys].every((k) => ["kind", "players", "word", "tied", "id", "nickname", "avatar"].includes(k)));
+    assert.ok([...keys].every((k) => ["kind", "players", "word", "id", "nickname", "avatar"].includes(k)));
   }
   assert.ok(playerView(room, ids[3])!.me.summary!.awards.includes("mostWords"));
 });
@@ -697,4 +696,12 @@ test("sudden death: the host's view is the projector view plus the button's stat
   room.pause();
   room.startSuddenDeath();
   assert.equal(hostView(room).suddenDeathButton, "waiting");
+});
+
+test("containsOnly is true only when the room deals contains alone (polish batch 1)", () => {
+  const plain = setup(4);
+  assert.equal(projectorView(plain.room).containsOnly, true, "the default deals contains alone");
+  assert.equal(playerView(plain.room, plain.ids[0])!.containsOnly, true, "the laptops know it too");
+  assert.equal(projectorView(setup(4, { promptTypes: ["contains", "starts"] }).room).containsOnly, false);
+  assert.equal(projectorView(setup(4, { promptTypes: ["contains", "ends"] }).room).containsOnly, false);
 });

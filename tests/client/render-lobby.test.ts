@@ -121,6 +121,17 @@ test("the room list shows MAX_OTHERS others, then + N more", () => {
   assert.ok(!exact.includes('class="more"'));
 });
 
+test("one over MAX_OTHERS shows that name instead of + 1 more", () => {
+  const others = (n: number) => Array.from({ length: n }, (_, k) => mkPlayer(k + 2, k + 10));
+  const names = (html: string) => html.match(/<ul class="names">.*?<\/ul>/s)![0].match(/<li>/g)?.length;
+  const eleven = renderLobby(view({ players: [withAvatars[0], ...others(MAX_OTHERS + 1)] }), ui(), "lobby");
+  assert.equal(names(eleven), MAX_OTHERS + 1);
+  assert.ok(!eleven.includes('class="more"'));
+  const twelve = renderLobby(view({ players: [withAvatars[0], ...others(MAX_OTHERS + 2)] }), ui(), "lobby");
+  assert.equal(names(twelve), MAX_OTHERS);
+  assert.ok(twelve.includes('<li class="more">+ 2 more</li>'));
+});
+
 test("a bad own avatar renders without throwing, with no arrow and nothing pressed", () => {
   for (const avatar of [-1, 60, undefined]) {
     const html = renderLobby(view({ players: [mkPlayer(1, avatar as any)] }, { avatar }), ui(), "lobby");
@@ -156,4 +167,10 @@ test("the picker shows on the lobby and spectator screens only", () => {
   assert.ok(!ghost.includes("data-avatar="));
   const results = renderPlayer(view({ phase: "results", results: { winners: [], ghostRanking: [], longestWord: null } }), ui());
   assert.ok(!results.includes("data-avatar="));
+});
+
+test("the emoji page's bomb is unlit: no flame there (polish batch 1, Roy's choice)", () => {
+  const html = renderLobby(view(), ui(), "lobby");
+  assert.match(html, /data-bomb/);
+  assert.ok(!/flame/.test(html), "no flame on the emoji page");
 });

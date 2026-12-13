@@ -50,8 +50,14 @@ test("saveJoin and clearJoin", () => {
   assert.equal(s.d.size, 0);
 });
 
+test("terminalError: before joining, no room is a mistyped code, not an ended game (polish batch 1)", () => {
+  assert.equal(terminalError("no-room", false), null);
+  assert.equal(terminalError("kicked", false), "You were removed from the game");
+});
+
 test("terminalError: no-room and kicked end the game, others do not", () => {
   assert.equal(terminalError("no-room"), "This game has ended");
+  assert.equal(terminalError("no-room", true), "This game has ended");
   assert.equal(terminalError("kicked"), "You were removed from the game");
   assert.equal(terminalError("name-blocked"), null);
 });

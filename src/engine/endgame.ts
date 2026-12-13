@@ -6,8 +6,8 @@ import type { Player, PlayerId, Room } from "./room.ts";
 
 export type AwardKind = "longest" | "rarest" | "longestRarest" | "mostWords" | "comeback" | "bestGhost";
 export type AwardPlayer = { id: PlayerId; nickname: string; avatar: number };
-/** players is empty and tied is set when more than 8 tie. word is set for longest, rarest and longestRarest. */
-export type Award = { kind: AwardKind; players: AwardPlayer[]; word?: string; tied?: number };
+/** word is set for longest, rarest and longestRarest. */
+export type Award = { kind: AwardKind; players: AwardPlayer[]; word?: string };
 export type PlayerSummary = {
   turnWords: number;
   silentWords: number;
@@ -20,7 +20,7 @@ export type PlayerSummary = {
   awards: AwardKind[];
 };
 
-/** Cards shown, and names shown on one card before it says "N students tied". */
+/** Cards shown, and the most students one card names (a bigger tie gets no card). */
 const MAX_AWARDS = 4;
 const MAX_NAMES = 8;
 
@@ -48,16 +48,18 @@ function rarestOf(words: string[], rarity: (w: string) => number | null): number
   return best;
 }
 
-/** An award with everyone who earned it. `ids` is internal: it never leaves this module. */
-type Earned = { award: Award; ids: PlayerId[] };
+/** An award with everyone who earned it. `ids` and `shown` are internal: they never leave this module. */
+type Earned = { award: Award; ids: PlayerId[]; shown: boolean };
 
 const single = (kind: AwardKind, p: Player, word?: string): Earned =>
-  ({ award: word === undefined ? { kind, players: [who(p)] } : { kind, players: [who(p)], word }, ids: [p.id] });
+  ({ award: word === undefined ? { kind, players: [who(p)] } : { kind, players: [who(p)], word }, ids: [p.id], shown: true });
 
-/** A card naming every player in `group` (join order), or "N tied" with no names above 8; ids keeps them all. */
+/**
+ * A card naming every player in `group` (join order). Above 8 it gets no card, since "20 students
+ * tied" celebrates nobody; ids keeps them all, so each one's own summary still lists it.
+ */
 function groupAward(kind: AwardKind, group: Player[]): Earned {
-  const award: Award = group.length > MAX_NAMES ? { kind, players: [], tied: group.length } : { kind, players: group.map(who) };
-  return { award, ids: group.map((p) => p.id) };
+  return { award: { kind, players: group.map(who) }, ids: group.map((p) => p.id), shown: group.length <= MAX_NAMES };
 }
 
 /** Every award earned, in the spec's order; kicked players' words count for nobody. */
@@ -94,8 +96,8 @@ function allAwards(room: Room): Earned[] {
 
 /** The award cards shown: at most 4, in order Longest, Rarest (or both in one), Most words, Comeback, Best ghost. */
 export function awardsOf(room: Room): Award[] {
-  // Simply the first 4 in order: Best ghost shows beside Comeback whenever fewer than 4 cards come before it.
-  return allAwards(room).slice(0, MAX_AWARDS).map((e) => e.award);
+  // Simply the first 4 shown, in order: Best ghost shows beside Comeback whenever fewer than 4 cards come before it.
+  return allAwards(room).filter((e) => e.shown).slice(0, MAX_AWARDS).map((e) => e.award);
 }
 
 /** The wall: every word the class saw (kicked players' too), each once, alphabetical. */

@@ -1,8 +1,11 @@
 <!doctype html>
-<html lang="en" data-theme="workshop">
+<html lang="en" translate="no" data-theme="workshop">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="google" content="notranslate">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#182238">
   <title>Wordfire: host</title>
   <script>
     // The host link's secret leaves the address bar before the page's modules load; they read it from here.
@@ -13,11 +16,7 @@
 </head>
 <body class="hostbody">
   <div id="start" class="joinpage hostpage">
-    <div class="join-show">
-      <h1 id="joinlogo" class="joinlogo"></h1>
-      <div id="joinbomb" class="joinbomb"></div>
-      <p id="join-line" class="join-line">Open this page on the screen the class can see.</p>
-    </div>
+    <div id="first-show" class="join-show"></div>
     <div class="join-card host-card">
       <section id="card-welcome" aria-labelledby="welcome-heading" hidden>
         <p class="host-tag">For teachers</p>
@@ -97,6 +96,14 @@
           <a id="reconnect-link-3" href="#">Reconnect to a running room</a>
           <a id="join-link" class="quiet" href="/">Join as a player</a>
         </p>
+      </section>
+
+      <section id="card-back" aria-labelledby="back-heading" hidden>
+        <p class="host-tag">For teachers</p>
+        <h2 id="back-heading" class="host-welcome">Welcome back</h2>
+        <p id="back-line" class="host-note"></p>
+        <button id="back-btn" class="spark-button" type="button"></button>
+        <p class="host-links"><a id="back-new" href="#">Start a new room instead</a></p>
       </section>
 
       <section id="card-rejoin" hidden>

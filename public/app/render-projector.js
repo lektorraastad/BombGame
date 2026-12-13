@@ -23,11 +23,13 @@ import { setupLine } from "./host-bar.js";
  *   sparks?: import("./render-circle.js").CircleOptions["sparks"],  // motion.sparks(): silent and ghost answers
  *   examples?: string[] | null,                    // the example words to show now (motion.examplesShown), else null or left out
  *   examplesPrompt?: import("./tiles.js").PromptInfo | null,  // the prompt those examples answer
+ *   examplesMs?: number | null,                   // motion.examplesElapsed(): how long the examples have shown (they fade)
  *   suddenAnnounce?: number | null,                // motion.suddenAnnounce(): sudden death's announcement, while it shows
  *   win?: WinMoment,                               // motion.win(): the winner's moment on the results
  *   finale?: { elapsedMs: number } | null,         // motion.finale(): the finale's clock on the results; null for its end picture
  *   maxWords?: number,                             // how many words fit on the results' word wall (host-page.js measures it)
  *   lobbyHover?: boolean,                          // the mouse is over the lobby's bomb (the Start button): its fuse lights
+ *   lobbyHoverMs?: number,                         // how long ago lobbyHover began: the Start bomb grows from it
  *   linkCopied?: boolean,                          // Copy link says "Copied" for a moment (host-page.js)
  *   linkFallback?: string | null,                  // the join link, in a box to copy by hand, when the clipboard refused
  *   nameBox?: { pid: string, armed: boolean, error: string } | null,  // the lobby's name box: rename or remove one student (host-page.js)
@@ -83,7 +85,7 @@ function screen(view, ui) {
  * and as wide as the screen allows; ui.ringAspect (its measured shape) turns the arrow to the seat.
  * In the lobby, `start` makes the bomb the Start button.
  * @param {any} view @param {ProjectorUi} ui @param {BombState} bomb @param {string} centre
- * @param {{ ready: boolean }} [start]
+ * @param {{ ready: boolean, hotMs?: number }} [start]
  * @param {boolean} [seatButtons] the host's lobby: every seat is a button (and the name box can open)
  */
 function ring(view, ui, bomb, centre, start, seatButtons) {
@@ -114,6 +116,8 @@ function segmented(label, attr, choices, chosen) {
  */
 function lobby(view, ui) {
   const site = ui.site ? esc(ui.site) : "this website";
+  // A deploy preview's address is about twice the live one's: it may wrap, at the same size, rather than run off the screen.
+  const long = String(ui.site ?? "").length > 24 ? " long" : "";
   const n = Array.isArray(view.players) ? view.players.length : 0;
   const locked = view.locked ? `<p class="p-locked">The game is locked: nobody new can join</p>` : "";
   // Nobody has lives until the game starts (the engine has everyone "not alive" in the lobby), so
@@ -123,23 +127,24 @@ function lobby(view, ui) {
   const ready = n >= 2;
   const centre = ready
     ? `<div class="p-ask">CLICK TO</div><div class="p-prompt">${tiles("START", "start-tiles")}</div>`
-    : `<div class="p-ask">WAITING FOR 2</div><div class="p-prompt">${tiles("START", "start-tiles waiting")}</div>`;
+    : `<div class="p-ask">${n === 1 ? "NEEDS 1 MORE" : "NEEDS 2 PLAYERS"}</div><div class="p-prompt">${tiles("START", "start-tiles waiting")}</div>`;
   // The fuse lights while the mouse is over an enabled Start; otherwise it is unlit, with no arrow.
   const bomb = { ...UNLIT, lit: ui.lobbyHover === true && ready };
   const setup = view.setup ?? {};
   const count = n ? `<strong>${n}</strong> joined` : "Waiting for players…";
   return `<main class="p-lobby">
 ${renderLogo("large")}
-<p class="p-goto">Go to <strong>${site}</strong> and enter the code</p>
-<div class="p-code-row"><div class="p-code">${tiles(String(view.code ?? ""))}</div>${copyLink(ui)}</div>
-${ring({ ...view, players }, ui, bomb, centre, { ready }, true)}
+<p class="p-goto${long}">Go to <strong>${site}</strong> and enter the code</p>
+<div class="p-code-row"><div class="p-code">${tiles(String(view.code ?? ""))}</div></div>
+${ring({ ...view, players }, ui, bomb, centre, ui.lobbyHover === true ? { ready, hotMs: ui.lobbyHoverMs } : { ready }, true)}
 <div class="p-corner left">${segmented("Mode", "data-mode", MODES, setup.mode)}<div class="p-setup">${segmented("Setup", "data-preset", PRESETS, setup.preset)}<p class="p-setup-line">${esc(setupLine(view.setup))}</p></div></div>
-<div class="p-corner right">${locked}<div class="p-corner-row"><p class="p-count">${count}</p><button type="button" data-more>⚙ More settings</button><button type="button" data-sound>${esc(ui.soundText ?? "Sound: Normal")}</button></div></div>
+<div class="p-corner right">${locked}<div class="p-corner-row"><p class="p-count">${count}</p>${copyLink(ui)}<button type="button" data-more>⚙ More settings</button><button type="button" data-sound>${esc(ui.soundText ?? "Sound: Normal")}</button></div></div>
 </main>`;
 }
 
 /**
- * "Copy link" under the code, and the link in a box when the clipboard refused. The link is only the
+ * "Copy link" in the bottom-right row, between the count and More settings, and the link in a box
+ * above the row when the clipboard refused. The link is only the
  * room code, which is on the screen already.
  * @param {ProjectorUi} ui
  */
@@ -160,14 +165,19 @@ function bombOf(view, ui) {
 }
 
 /**
- * What sits on the bomb: the prompt type, then the prompt on tiles. Shared with the student screens.
+ * What sits on the bomb: the prompt type (not in a contains-only room), then the prompt on tiles.
+ * Shared with the student screens.
  * @param {any} view a projector or player view
  * @returns {string}
  */
 export function onBomb(view) {
   const p = view.prompt;
   if (!p || typeof p.text !== "string") return "";
-  return `<div class="p-ask">${ASK[p.type] ?? ""}</div><div class="p-prompt">${tiles(p.text.toUpperCase())}</div>`;
+  // Three letters or more are marked "long": the screens draw them a little smaller (style.css), so the arrow shows.
+  const long = p.text.length >= 3 ? " long" : "";
+  // A room that deals "contains" alone leaves the label out (the word box says the rule, polish batch 1).
+  const ask = view.containsOnly === true && p.type === "contains" ? "" : `<div class="p-ask">${ASK[p.type] ?? ""}</div>`;
+  return `${ask}<div class="p-prompt${long}">${tiles(p.text.toUpperCase())}</div>`;
 }
 
 /**
