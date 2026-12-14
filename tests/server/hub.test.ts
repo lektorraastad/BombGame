@@ -4,6 +4,7 @@ import { Hub, MAX_ROOMS, IDLE_MS, DEMO_IDLE_MS } from "../../src/server/hub.ts";
 import type { Conn, ConnHandle } from "../../src/server/hub.ts";
 import { passcodeMatches, AttemptLimiter, makeHostKey, hostKeyValid, HOST_KEY_MAX_AGE_MS, makeTeacherKey, teacherKeyValid, linkSecretUsable } from "../../src/server/passcode.ts";
 import { createPromptBank } from "../../src/engine/prompts.ts";
+import { NO_BELLS } from "../../src/engine/bells.ts";
 import { makeDeps, makeTestChecker, fixturePrompts, fixtureBlocked } from "../engine/helpers.ts";
 
 const PASS = "secret";
@@ -21,6 +22,7 @@ function makeHub(...args: [passcode?: string | undefined, linkSecret?: string | 
     passcode,
     linkSecret,
     log: (e) => events.push(e),
+    bells: NO_BELLS, // the turns start at once here; tests/server/hub-bells.test.ts has the real waits
   });
   return { hub, clock, events };
 }

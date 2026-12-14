@@ -8,6 +8,8 @@ import type { PromptBank } from "../engine/prompts.ts";
 import type { PlayerId, Room } from "../engine/room.ts";
 import { makeRoomCode } from "../engine/room.ts";
 import { createRoom } from "../engine/registry.ts";
+import type { TurnBells } from "../engine/bells.ts";
+import { TURN_BELLS } from "../engine/bells.ts";
 import { controlView, hostView, playerView } from "../engine/views.ts";
 import { validate } from "./protocol.ts";
 import type { ClientMsg, Role, ServerMsg } from "./protocol.ts";
@@ -98,6 +100,8 @@ type Seen = {
   skipPid: string | null;
   /** Sudden death is on. */
   sudden: boolean;
+  /** The turn waits for its bell (game start, Sudden death): it has no age yet. */
+  held: boolean;
 };
 
 export type LastEvent = "explosion" | "word" | null;
@@ -137,6 +141,7 @@ function seenOf(room: Room): Seen {
     skip: skipped ? `${skipped.pid}:${skipped.n}` : null,
     skipPid: skipped ? skipped.pid : null,
     sudden: room.phase !== "lobby" && room.suddenDeath() === "on",
+    held: room.startsInMs() !== null,
   };
 }
 
@@ -233,6 +238,7 @@ export class Hub {
   /** Where counted games go; without it nothing is counted. */
   private readonly counting: CountKeeper | undefined;
   private readonly blockedNames: Set<string>;
+  private readonly bells: TurnBells;
   private nextClient = 1;
 
   constructor(opts: {
@@ -242,6 +248,8 @@ export class Hub {
     linkSecret?: string;
     log?: (event: string, n?: number) => void;
     counting?: CountKeeper;
+    /** The waits for the game start's and Sudden death's bells; the real ones unless a test turns them off. */
+    bells?: TurnBells;
   }) {
     this.deps = opts.deps;
     this.words = opts.words;
@@ -250,6 +258,7 @@ export class Hub {
     this.log = opts.log ?? (() => {});
     this.promptCounts = countPrompts(opts.words.bank);
     this.counting = opts.counting;
+    this.bells = opts.bells ?? TURN_BELLS;
     this.blockedNames = new Set(opts.words.blockedNames.map((w) => w.toLowerCase()));
   }
 
@@ -355,6 +364,7 @@ export class Hub {
       rarity: this.words.rarity,
       onChange: () => this.queueBroadcast(hr),
       onCount: (e) => this.count(hr, e),
+      bells: this.bells,
     });
     // The choices travel with Create: the host's first view already has them.
     if (msg.settings && demoId === null) hr.room.updateSettings({ ...msg.settings });
@@ -741,7 +751,7 @@ export class Hub {
    */
   private turnAge(hr: HubRoom, seen: Seen): number | undefined {
     const running = seen.phase === "playing" || seen.phase === "paused";
-    if (!running || seen.current === null) {
+    if (!running || seen.current === null || seen.held) {
       hr.turn = null;
       return undefined;
     }

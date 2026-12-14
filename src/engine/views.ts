@@ -73,6 +73,11 @@ export type ProjectorView = {
   suddenDeath: boolean;
   /** Milliseconds left on a visible bomb; frozen while paused. Absent for a hidden fuse. */
   bombRemainingMs?: number;
+  /**
+   * Milliseconds until the turn starts on its bell (the game start's or Sudden death's); frozen while
+   * paused. Present only while a turn waits: then there are no letters, no fuse and no box yet.
+   */
+  startsInMs?: number;
   examples?: string[];
   /** The prompt the examples answer; present exactly when examples is. */
   examplesPrompt?: { text: string; type: string };
@@ -151,6 +156,8 @@ export function projectorView(room: Room): ProjectorView {
   };
 
   if (running(room) && room.bombVisible()) view.bombRemainingMs = room.bombRemaining();
+  const startsIn = room.startsInMs();
+  if (startsIn !== null) view.startsInMs = startsIn;
   if (room.phase !== "lobby" && room.examples.length > 0) {
     view.examples = [...room.examples];
     if (room.examplesPrompt) view.examplesPrompt = { ...room.examplesPrompt };
@@ -194,7 +201,7 @@ export function playerView(room: Room, pid: PlayerId): PlayerView | null {
     bonusSaved: letters.length > 0 && letters.every((l) => p.bonusUsed.has(l)),
     bonusPending: letters.length > 0 && letters.every((l) => p.bonusUsed.has(l)) && p.lives < Number(room.settings.maxLives),
     canAnswerSilently:
-      room.phase === "playing" && p.role === "player" && p.alive && !room.isOn(pid) && room.settings.silentAnswers === true,
+      room.phase === "playing" && room.startsInMs() === null && p.role === "player" && p.alive && !room.isOn(pid) && room.settings.silentAnswers === true,
   };
   if (p.role === "player" && p.alive && room.nextUp() === pid) me.next = true;
   if (room.phase !== "lobby" && p.role === "player" && !p.alive) {

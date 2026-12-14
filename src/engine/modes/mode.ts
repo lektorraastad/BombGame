@@ -37,6 +37,8 @@ export interface ModeContext {
   dontCount(): void;
   /** True while sudden death is on in this game (not while it waits for Resume). */
   suddenDeath(): boolean;
+  /** How long the first Sudden death turn waits for its bell (0 without bells); the room holds the turn that long. */
+  suddenBellMs(): number;
   /** The mode's private state, reset each game. */
   state: Record<string, unknown>;
   /** The knockout activity's private state, reset each game, separate from `state`. */
