@@ -381,7 +381,7 @@ function draw(again = true) {
   const shown = motion.heldView(view);
   const countdownMs = countdown.remainingMs();
   const pick = currentPick();
-  const bomb = motion.bombState(countdownMs, shown.phase === "playing" && !shown.paused);
+  const bomb = motion.bombState(countdownMs, shown.phase === "playing" && !shown.paused && typeof shown.startsInMs !== "number"); // unlit till the bell
   const html = renderPlayer(shown, {
     countdownMs, lastResult, escHint, status, bomb, ringAspect, maxLives: maxLivesOf(shown), heartBreak: motion.ownHeart(), heartUp: motion.ownHeartUp(),
     out: knockout.outShown() ? { lead: knockout.outLead() } : null, comeback: knockout.comebackElapsed(), comebackNeed: knockout.comebackNeed(),

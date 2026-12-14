@@ -602,7 +602,7 @@ function draw(again = true) {
   // For a moment after the last explosion the circle stays up (motion.heldView), then the results show.
   const shown = motion.heldView(view);
   const countdownMs = countdown.remainingMs();
-  const bomb = motion.bombState(countdownMs, shown.phase === "playing" && !shown.paused);
+  const bomb = motion.bombState(countdownMs, shown.phase === "playing" && !shown.paused && typeof shown.startsInMs !== "number"); // unlit till the bell
   if (!lobbyHover) lobbyHoverAt = null;
   else if (lobbyHoverAt === null) lobbyHoverAt = Date.now();
   const ui = {

@@ -989,3 +989,17 @@ test("You're back! comes just before the status line, on the turn and waiting sc
     assert.ok(!html.slice(status).includes("comeback-moment"), "and not again after it");
   }
 });
+
+test("the sound upgrade: while the turn waits for its bell, every laptop says Get ready, the starter that they start", () => {
+  const held = { prompt: null, startsInMs: 1200 };
+  const starter = renderPlayer(view({ ...held, mode: { seats: ["p1", "p2"], current: "p1", lastWord: null } }, { id: "p1", isOn: false }), ui({ countdownMs: null }));
+  assert.ok(starter.includes("Get ready: you start!"));
+  assert.ok(!starter.includes("YOUR TURN"), "the box opens with the bell");
+  assert.ok(!starter.includes("Wait for your turn"));
+  const other = renderPlayer(view({ ...held, mode: { seats: ["p1", "p2"], current: "p1", lastWord: null } }, { id: "p2", nickname: "Jon", isOn: false }), ui({ countdownMs: null }));
+  assert.ok(other.includes("Get ready…"));
+  assert.ok(!other.includes("you start"));
+  assert.ok(!other.includes("Wait for your turn"));
+  const everyone = renderPlayer(view({ ...held, mode: { round: 1, answered: [] } }, { id: "p1", isOn: false }), ui({ countdownMs: null }));
+  assert.ok(everyone.includes("Get ready…"));
+});

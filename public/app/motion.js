@@ -18,6 +18,12 @@ export const HEART_MS = 900;
 export const HEART_UP_MS = 800;
 /** How long the laptop's own lost heart takes to break in its text box (batch 11). */
 export const HEART_BOX_MS = 1500;
+/**
+ * The sound upgrade (Roy, 14 December 2026): a heart lost to a bang breaks this long after the bang,
+ * and a bonus heart pops in this long after the word that won it, with their sounds (sound.js). Until
+ * then the heart is drawn as it was. A skip's or Sudden death's lost heart breaks at once.
+ */
+export const HEART_DELAY_MS = 700;
 /** How long the winner's moment lasts on the results screen. */
 export const WIN_MS = 1500;
 /** How long the circle stays up after the last explosion before the results show. */
@@ -116,6 +122,35 @@ export function createMotion(now) {
     return age === null ? 0 : tensionProgress(age, sudden);
   };
   const announcing = () => now() - suddenAt < SUDDEN_ANNOUNCE_MS;
+  /** Forgets every heart moment that hasn't started yet. @param {number} t */
+  const dropWaitingHearts = (t) => {
+    for (const map of [heartAt, heartUpAt]) for (const [pid, at] of map) if (at > t) map.delete(pid);
+    if (ownHeartAt > t) ownHeartAt = -Infinity;
+    if (ownHeartUpAt > t) ownHeartUpAt = -Infinity;
+  };
+  /**
+   * The view with every heart that is still waiting for its moment drawn as it was: a lost heart still
+   * there, a bonus heart not there yet. The same view when nothing waits. @param {any} v
+   */
+  const withWaitingHearts = (v) => {
+    const t = now();
+    /** @param {string} pid */
+    const shift = (pid) => ((heartAt.get(pid) ?? -Infinity) > t ? 1 : 0) - ((heartUpAt.get(pid) ?? -Infinity) > t ? 1 : 0);
+    const players = Array.isArray(v?.players) ? v.players : null;
+    const seatShift = players ? players.some((/** @type {any} */ p) => typeof p?.id === "string" && typeof p.lives === "number" && shift(p.id) !== 0) : false;
+    const own = (ownHeartAt > t ? 1 : 0) - (ownHeartUpAt > t ? 1 : 0);
+    const ownShift = own !== 0 && typeof v?.me?.lives === "number";
+    if (!seatShift && !ownShift) return v;
+    const out = { ...v };
+    if (seatShift && players) {
+      out.players = players.map((/** @type {any} */ p) => {
+        const d = typeof p?.id === "string" && typeof p.lives === "number" ? shift(p.id) : 0;
+        return d === 0 ? p : { ...p, lives: Math.max(0, p.lives + d) };
+      });
+    }
+    if (ownShift) out.me = { ...v.me, lives: Math.max(0, v.me.lives + own) };
+    return out;
+  };
 
   return {
     /** Feed every view from the server, in order. @param {any} v */
@@ -181,6 +216,9 @@ export function createMotion(now) {
       // The moments: never started from the first view after a load or refresh.
       const moments = first ? [] : momentsOf(v);
       const t = now();
+      // A new game (or the lobby): a heart still waiting from the last game is dropped.
+      const newGame = v?.phase === "playing" && (prev?.phase === "lobby" || prev?.phase === "results");
+      if (v?.phase === "lobby" || newGame) dropWaitingHearts(t);
       const exploded = moments.some((m) => m.kind === "explosion");
       if (exploded) {
         examplesAt = t;
@@ -212,11 +250,15 @@ export function createMotion(now) {
           refusedPid = m.pid;
           refusedAt = t;
         } else if (m.kind === "hearts") {
-          for (const pid of pidList(m.pids)) heartAt.set(pid, t);
-          if (typeof v?.me?.id === "string" && pidList(m.pids).includes(v.me.id)) ownHeartAt = t;
+          // Lost to a bang: with its sound, HEART_DELAY_MS later. A skip or Sudden death: at once.
+          const at = exploded ? t + HEART_DELAY_MS : t;
+          for (const pid of pidList(m.pids)) heartAt.set(pid, at);
+          if (typeof v?.me?.id === "string" && pidList(m.pids).includes(v.me.id)) ownHeartAt = at;
         } else if (m.kind === "heart-up") {
-          for (const pid of pidList(m.pids)) heartUpAt.set(pid, t);
-          if (typeof v?.me?.id === "string" && pidList(m.pids).includes(v.me.id)) ownHeartUpAt = t;
+          // With its sound, HEART_DELAY_MS after the chime for the word that won it.
+          const at = t + HEART_DELAY_MS;
+          for (const pid of pidList(m.pids)) heartUpAt.set(pid, at);
+          if (typeof v?.me?.id === "string" && pidList(m.pids).includes(v.me.id)) ownHeartUpAt = at;
         } else if ((m.kind === "silent" || m.kind === "ghost") && typeof m.pid === "string" && m.pid !== "" && v?.phase === "playing") {
           // One spark per answer, but a seat sparks at most once per SPARK_GAP_MS. The moment never carries the word.
           const last = sparkAt.get(m.pid);
@@ -280,7 +322,7 @@ export function createMotion(now) {
       const t = now();
       /** @type {Map<string, number>} */
       const out = new Map();
-      for (const [pid, at] of heartAt) if (t - at < HEART_MS) out.set(pid, t - at);
+      for (const [pid, at] of heartAt) if (t >= at && t - at < HEART_MS) out.set(pid, t - at);
       return out;
     },
 
@@ -289,7 +331,7 @@ export function createMotion(now) {
       const t = now();
       /** @type {Map<string, number>} */
       const out = new Map();
-      for (const [pid, at] of heartUpAt) if (t - at < HEART_UP_MS) out.set(pid, t - at);
+      for (const [pid, at] of heartUpAt) if (t >= at && t - at < HEART_UP_MS) out.set(pid, t - at);
       return out;
     },
 
@@ -340,7 +382,7 @@ export function createMotion(now) {
      * has already changed. @param {any} v
      */
     heldView(v) {
-      if (v?.phase !== "results" || !holding() || !holdBase) return v;
+      if (v?.phase !== "results" || !holding() || !holdBase) return withWaitingHearts(v);
       const { typing: _t, bombRemainingMs: _b, turnElapsedMs: _e, ...base } = holdBase;
       const held = { ...base, players: v.players, examples: v.examples, phase: "playing", paused: false, moments: [] };
       // The examples' prompt goes with the examples (the last explosion's, not an earlier one's).
@@ -350,7 +392,7 @@ export function createMotion(now) {
       // out screen) and nobody's turn, so the text box isn't live. Enter then does nothing harmful:
       // the server refuses a word outside a game.
       if (base.me && v.me) held.me = { ...base.me, lives: v.me.lives, score: v.me.score, isOn: false, canAnswerSilently: false };
-      return held;
+      return withWaitingHearts(held);
     },
 
     /**

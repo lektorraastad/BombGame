@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   createMotion, POP_MS, WORD_MS, REFUSED_MS, HEART_MS, WIN_MS, RESULTS_HOLD_MS, EXAMPLES_MS, TENSION_FULL_MS,
-  SPARK_MS, SPARK_GAP_MS, HEART_BOX_MS, HEART_UP_MS, SUDDEN_ANNOUNCE_MS,
+  SPARK_MS, SPARK_GAP_MS, HEART_BOX_MS, HEART_UP_MS, SUDDEN_ANNOUNCE_MS, HEART_DELAY_MS,
 } from "../../public/app/motion.js";
 import { seatPosition, seatedPlayers, arrowAngle, screenAngle } from "../../public/app/circle-geometry.js";
 import { ARROW_SWING_MS, EXPLOSION_MS } from "../../public/app/bomb.js";
@@ -385,13 +385,14 @@ test("results are held for 1.5 s after a final explosion", () => {
     results: { winners: ["a"] }, moments: [{ kind: "hearts", pids: ["b"] }, { kind: "explosion" }, { kind: "win", pids: ["a"] }],
   };
   m.view(results);
+  clock.t += HEART_DELAY_MS; // the last heart cracks with its sound, 0.7 s after the bang
   const held = m.heldView(results);
   const { typing: _t, bombRemainingMs: _b, ...still } = playing;
   assert.deepEqual(held, { ...still, players: losers, examples: ["stone"], examplesPrompt: { text: "st", type: "contains" }, phase: "playing", paused: false, moments: [] });
   assert.equal(held.me, undefined, "no player view here, so no me is invented");
   assert.equal(m.win(), null, "the win waits for the results");
   assert.equal(m.busy(), true);
-  clock.t += RESULTS_HOLD_MS - 1;
+  clock.t += RESULTS_HOLD_MS - HEART_DELAY_MS - 1;
   assert.equal(m.heldView(results).phase, "playing");
   assert.equal(m.win(), null);
   clock.t += 1;
@@ -591,6 +592,7 @@ test("a laptop's held view has the results' hearts and score, and is nobody's tu
     moments: [{ kind: "hearts", pids: ["b"] }, { kind: "explosion" }, { kind: "win", pids: ["a"] }],
   };
   m.view(results);
+  clock.t += HEART_DELAY_MS;
   const held = m.heldView(results);
   assert.equal(held.phase, "playing");
   assert.equal(held.me.lives, 0, "the last heart is gone");
@@ -728,9 +730,9 @@ test("part B: a heart-up moment pops a seat's heart for HEART_UP_MS, and the lap
   assert.equal(m.ownHeartUp(), null);
   clock.t += 100;
   m.view(mine({ moments: [{ kind: "heart-up", pids: ["c"] }] }));
-  assert.deepEqual([...m.heartUps()], [["c", 0]]);
-  assert.equal(m.ownHeartUp(), null, "someone else's heart");
   m.view(mine({ moments: [{ kind: "heart-up", pids: ["a"] }] }));
+  clock.t += HEART_DELAY_MS; // the sound upgrade: with its sound, 0.7 s after the chime
+  assert.deepEqual([...m.heartUps()].sort(), [["a", 0], ["c", 0]]);
   assert.equal(m.ownHeartUp(), 0);
   clock.t += 300;
   assert.deepEqual([...m.heartUps()].sort(), [["a", 300], ["c", 300]]);
@@ -776,4 +778,92 @@ test("tension in sudden death starts at 0.6 and reaches 1 at 8 s; the bomb is to
   assert.equal(m.tension(), 1);
   clock.t += 10_000;
   assert.equal(m.tension(), 1);
+});
+
+// ---- the sound upgrade: the heart moments wait for their sounds (0.7 s) ----
+
+test("a heart lost to a bang cracks HEART_DELAY_MS after it; until then the seat keeps that heart", () => {
+  assert.equal(HEART_DELAY_MS, 700);
+  const { clock, m } = tracker();
+  m.view(classicView("a"));
+  const hit = PLAYERS.map((p) => (p.id === "a" ? { ...p, lives: 2 } : p));
+  const v = classicView("b", { players: hit, lastEvent: "explosion", moments: [{ kind: "hearts", pids: ["a"] }, { kind: "explosion" }] });
+  m.view(v);
+  assert.equal(m.hearts().size, 0, "no crack yet");
+  assert.equal(m.heldView(v).players.find((p: any) => p.id === "a").lives, 3, "the heart is still drawn");
+  assert.equal(v.players.find((p: any) => p.id === "a").lives, 2, "the view itself is never changed");
+  assert.equal(m.busy(), true, "the page keeps redrawing so the crack starts on time");
+  clock.t += HEART_DELAY_MS - 1;
+  assert.equal(m.heldView(v).players.find((p: any) => p.id === "a").lives, 3);
+  clock.t += 1;
+  assert.deepEqual([...m.hearts()], [["a", 0]]);
+  assert.equal(m.heldView(v), v, "from the crack on, the view as it is");
+  clock.t += HEART_MS;
+  assert.equal(m.hearts().size, 0);
+});
+
+test("a skip's lost heart and Sudden death's cracks at once, as before", () => {
+  const { m } = tracker();
+  m.view(classicView("a"));
+  m.view(classicView("b", { moments: [{ kind: "hearts", pids: ["a"] }] }));
+  assert.deepEqual([...m.hearts()], [["a", 0]]);
+  m.view(classicView("b", { suddenDeath: true, moments: [{ kind: "sudden-death" }, { kind: "hearts", pids: ["c"] }] }));
+  assert.deepEqual([...m.hearts()].sort(), [["a", 0], ["c", 0]]);
+});
+
+test("a bonus heart pops in HEART_DELAY_MS after the word's chime; until then it isn't drawn", () => {
+  const { clock, m } = tracker();
+  const mine = (over: Record<string, unknown> = {}) => classicView("b", { me: { id: "a", lives: 3 }, ...over });
+  m.view(mine());
+  const up = PLAYERS.map((p) => (p.id === "a" ? { ...p, lives: 3 } : { ...p }));
+  const v = mine({ players: up, me: { id: "a", lives: 3 }, moments: [{ kind: "word", pid: "a" }, { kind: "heart-up", pids: ["a"] }] });
+  m.view(v);
+  assert.equal(m.heartUps().size, 0);
+  assert.equal(m.ownHeartUp(), null);
+  const held = m.heldView(v);
+  assert.equal(held.players.find((p: any) => p.id === "a").lives, 2);
+  assert.equal(held.me.lives, 2, "the laptop's box too");
+  clock.t += HEART_DELAY_MS;
+  assert.deepEqual([...m.heartUps()], [["a", 0]]);
+  assert.equal(m.ownHeartUp(), 0);
+  assert.equal(m.heldView(v), v);
+});
+
+test("the laptop's own heart breaks HEART_DELAY_MS after the bang, keeping its heart till then", () => {
+  const { clock, m } = tracker();
+  m.view(classicView("a", { me: { id: "a", lives: 3 } }));
+  const v = classicView("b", { me: { id: "a", lives: 2 }, lastEvent: "explosion", moments: [{ kind: "hearts", pids: ["a"] }, { kind: "explosion" }] });
+  m.view(v);
+  assert.equal(m.ownHeart(), null);
+  assert.equal(m.heldView(v).me.lives, 3);
+  clock.t += HEART_DELAY_MS;
+  assert.equal(m.ownHeart(), 0);
+  assert.equal(m.heldView(v).me.lives, 2);
+});
+
+test("the final bang: the held results keep the last heart until it cracks", () => {
+  const { clock, m } = tracker();
+  m.view(classicView("b", { me: { id: "b", lives: 1, alive: true, isOn: true } }));
+  const losers = PLAYERS.map((p) => (p.id === "b" ? { ...p, lives: 0, alive: false } : p));
+  const results = {
+    ...classicView(null), phase: "results", players: losers, lastEvent: "explosion", me: { id: "b", lives: 0, alive: false, isOn: false },
+    moments: [{ kind: "hearts", pids: ["b"] }, { kind: "explosion" }, { kind: "win", pids: ["a"] }],
+  };
+  m.view(results);
+  assert.equal(m.heldView(results).players.find((p: any) => p.id === "b").lives, 1);
+  assert.equal(m.heldView(results).me.lives, 1);
+  clock.t += HEART_DELAY_MS;
+  assert.equal(m.heldView(results).players.find((p: any) => p.id === "b").lives, 0);
+  assert.equal(m.heldView(results).me.lives, 0);
+});
+
+test("a new game drops a heart still waiting from the last one", () => {
+  const { clock, m } = tracker();
+  m.view(classicView("a"));
+  m.view(classicView("b", { lastEvent: "explosion", moments: [{ kind: "hearts", pids: ["a"] }, { kind: "explosion" }] }));
+  m.view({ phase: "lobby", paused: false, players: PLAYERS, prompt: null, mode: null, lastEvent: null, moments: [] });
+  const lobby = { phase: "lobby", paused: false, players: PLAYERS, prompt: null, mode: null, lastEvent: null, moments: [] };
+  assert.equal(m.heldView(lobby), lobby);
+  clock.t += HEART_DELAY_MS;
+  assert.equal(m.hearts().size, 0);
 });
