@@ -1095,3 +1095,15 @@ test("cardsShown: results without a finale play one card sound at rate 1, once, 
   w.cardsShown();
   assert.equal(wall.args.award, undefined);
 });
+
+test("a pause right after a bang keeps the falling note; only a new game drops it", () => {
+  const { order, sound } = recordingSound();
+  let now = 0;
+  const d = createSoundDriver(sound, () => now);
+  d.view(classic([]));
+  d.view(classic([{ kind: "hearts", pids: ["a"] }, { kind: "explosion" }], { lastEvent: "explosion" }));
+  d.view(classic([], { phase: "paused", paused: true }));
+  d.view(classic([]));
+  now = 700; d.step(null);
+  assert.ok(order.includes("fall"));
+});

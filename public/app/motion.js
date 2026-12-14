@@ -145,7 +145,10 @@ export function createMotion(now) {
     if (seatShift && players) {
       out.players = players.map((/** @type {any} */ p) => {
         const d = typeof p?.id === "string" && typeof p.lives === "number" ? shift(p.id) : 0;
-        return d === 0 ? p : { ...p, lives: Math.max(0, p.lives + d) };
+        if (d === 0) return p;
+        const lives = Math.max(0, p.lives + d);
+        // Knocked out by the bang: the seat stays in, with its last heart, until that heart cracks.
+        return d > 0 && p.alive === false && lives > 0 ? { ...p, lives, alive: true } : { ...p, lives };
       });
     }
     if (ownShift) out.me = { ...v.me, lives: Math.max(0, v.me.lives + own) };

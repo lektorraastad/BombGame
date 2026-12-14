@@ -632,8 +632,8 @@ export function createSoundDriver(sound, now) {
         finaleOn = false;
         sound.stopFinale();
       }
-      // A new game: a falling note still waiting from the last one's final explosion is dropped.
-      if (view.phase === "playing" && lastPhase !== undefined && lastPhase !== "playing") {
+      // A new game: a falling or rising note still waiting from the last one is dropped (a pause keeps it).
+      if (newGame) {
         fallAt = null;
         riseAt = null;
       }

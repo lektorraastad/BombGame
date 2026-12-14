@@ -867,3 +867,16 @@ test("a new game drops a heart still waiting from the last one", () => {
   clock.t += HEART_DELAY_MS;
   assert.equal(m.hearts().size, 0);
 });
+
+test("a seat knocked out by a bang stays in, with its last heart, until that heart cracks", () => {
+  const { clock, m } = tracker();
+  m.view(classicView("a"));
+  const out = PLAYERS.map((p) => (p.id === "a" ? { ...p, lives: 0, alive: false } : p));
+  const v = classicView("b", { players: out, lastEvent: "explosion", moments: [{ kind: "hearts", pids: ["a"] }, { kind: "explosion" }] });
+  m.view(v);
+  const seat = m.heldView(v).players.find((p: any) => p.id === "a");
+  assert.equal(seat.lives, 1);
+  assert.equal(seat.alive, true);
+  clock.t += HEART_DELAY_MS;
+  assert.equal(m.heldView(v).players.find((p: any) => p.id === "a").alive, false);
+});
