@@ -2,7 +2,7 @@
 // with the host bar during and after a game and the control panel as an overlay on demand.
 import { createConnection } from "./net.js";
 import { createCountdown, URGENT_MS } from "./countdown.js";
-import { createSound, createSoundDriver, nextLevel, readLevel } from "./sound.js";
+import { createSound, createSoundDriver, nextLevel, readLevel, SOUND_DIR } from "./sound.js";
 import { renderProjector } from "./render-projector.js";
 import { reasonText } from "./render-player.js";
 import { mountPanel } from "./panel-page.js";
@@ -10,6 +10,7 @@ import { themeOf, stageColour } from "./theme.js";
 import { BOMB_CSS } from "./bomb.js";
 import { createMotion } from "./motion.js";
 import { finaleCues } from "./finale.js";
+import { awardsShown } from "./render-results.js";
 import { cleanCode, codeSlots, firstScreen, joinLink } from "./join-form.js";
 import { safeStore, readHostKey, saveHostKey, forgetHostKey, readChoices, rememberChoices, createChoices, forgetPractice } from "./host-memory.js";
 import { claimLink, linkSecretFrom } from "./host-link.js";
@@ -92,7 +93,13 @@ let code = "";
 let hosting = false;
 const countdown = createCountdown(() => Date.now());
 const motion = createMotion(() => Date.now());
-const sound = createSound(() => new (window.AudioContext ?? /** @type {any} */ (window).webkitAudioContext)());
+// The recorded sounds (public/sounds/) are fetched as the page opens, so they are ready long before
+// the first student joins or the teacher presses Start; each is decoded on the first click.
+const sound = createSound(
+  () => new (window.AudioContext ?? /** @type {any} */ (window).webkitAudioContext)(),
+  undefined,
+  (file) => fetch(SOUND_DIR + file).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status))))),
+);
 const sounds = createSoundDriver(sound, () => Date.now());
 
 // ---- the sign-in card: the join page's look, with the passcode or a remembered computer ----
@@ -665,7 +672,10 @@ function draw(again = true) {
   const finale = motion.finale();
   if (onResults && !resultsDrawn && finale) {
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    sounds.finaleShown(finaleCues(shown, ringAspect), reduced, finale.elapsedMs / 1000);
+    sounds.finaleShown(finaleCues(shown, ringAspect, awardsShown(shown.results)), reduced, finale.elapsedMs / 1000);
+  } else if (onResults && !resultsDrawn && !(shown.results?.places?.length > 0) && awardsShown(shown.results) > 0) {
+    // No finale (no places): the award cards come in at once, with one card sound.
+    sounds.cardsShown();
   }
   resultsDrawn = onResults;
 }

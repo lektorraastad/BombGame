@@ -219,6 +219,7 @@ const STAGGERED_TILES = 16;
  *   notes: { hz: number, sec: number }[], // the winner's tune: each note with its letter's tile
  *   chord: number[],                      // the chord on the burst, in Hz
  *   popSec: number,                       // the burst
+ *   cardsSec: number[],                   // each award card coming in (the sound upgrade)
  * }} FinaleCues
  * Every time in s from when the results show; lapSec and slowSec are lengths.
  */
@@ -231,9 +232,10 @@ const STAGGERED_TILES = 16;
  * most 12 notes. null without a winner.
  * @param {any} view a results view
  * @param {number} [aspect] the ring box's width / height, as measured for the drawing
+ * @param {number} [cardCount] how many award cards the results draw (render-results.js awardsShown)
  * @returns {FinaleCues | null}
  */
-export function finaleCues(view, aspect = 1) {
+export function finaleCues(view, aspect = 1, cardCount = 0) {
   const seated = seatedPlayers(view);
   const seatPlaces = seatPlacesOf(view);
   if (!seatPlaces.includes(1)) return null;
@@ -266,5 +268,6 @@ export function finaleCues(view, aspect = 1) {
     notes,
     chord: tuneChord(notes.map((n) => n.hz)),
     popSec: FINALE.POP / 1000,
+    cardsSec: Array.from({ length: Number.isInteger(cardCount) && cardCount > 0 ? Math.min(cardCount, MAX_NOTES) : 0 }, (_, k) => (FINALE.CARD_IN + k * FINALE.CARD_STEP) / 1000),
   };
 }

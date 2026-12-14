@@ -25,6 +25,8 @@ function fakeAudio() {
       type: "",
       buffer: null as unknown,
       Q: param(),
+      playbackRate: param(),
+      loop: false,
       connect(to: unknown) { connections.push(to); n.connectedTo.push(to); return to; },
       connectedTo: [] as unknown[],
       start() { started.push(kind); },
@@ -83,4 +85,32 @@ test("tick-tock alternates two close pitches", () => {
   const second = a.pitches[0];
   assert.notEqual(first, second);
   assert.ok(Math.max(first, second) / Math.min(first, second) < 1.3, "close pitches");
+});
+
+test("the sound upgrade: with both recordings, tick-tock alternates tick.wav (0.55) and tock.wav (0.48); urgent at rate 1.05", () => {
+  const a = fakeAudio();
+  const files = { tick: { file: "tick.wav" }, tock: { file: "tock.wav" } };
+  const got: [string, number, number][] = [];
+  for (const urgent of [false, false, true, true]) {
+    const before = a.built.length;
+    TICK_TOCK.play(a.ctx, a.out, urgent, files);
+    const made = a.built.slice(before);
+    const src = made.find((n) => n.kind === "noise");
+    const gain = made.find((n) => n.kind === "gain");
+    assert.ok(src && gain, "a buffer source through a gain");
+    assert.ok(gain.connectedTo.includes(a.out), "into out");
+    got.push([src.buffer.file, gain.gain.value, src.playbackRate.value]);
+  }
+  assert.notEqual(got[0][0], got[1][0], "alternating");
+  for (const [file, gain] of got) assert.equal(gain, file === "tick.wav" ? 0.55 : 0.48);
+  assert.deepEqual(got.map((g) => g[2]), [1, 1, 1.05, 1.05]);
+  assert.equal(a.pitches.length, 0, "no synthesised blip");
+});
+
+test("the sound upgrade: without both recordings, tick-tock is today's blips", () => {
+  for (const files of [undefined, null, { tick: { file: "tick.wav" } }, { tock: { file: "tock.wav" } }]) {
+    const a = fakeAudio();
+    TICK_TOCK.play(a.ctx, a.out, false, files as any);
+    assert.equal(a.pitches.length, 1, "one sine blip");
+  }
 });

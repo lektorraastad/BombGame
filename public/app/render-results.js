@@ -42,6 +42,8 @@ const MANY = 3;
 const resultsOf = (view) => view?.results ?? {};
 /** @param {any} r */
 const awardsOf = (r) => (Array.isArray(r.awards) ? r.awards : []).filter((/** @type {any} */ a) => a && typeof a.kind === "string" && AWARD_LABEL[a.kind]);
+/** How many award cards the results draw (the sound upgrade gives each its sound). @param {any} r a view's results */
+export const awardsShown = (r) => (r && typeof r === "object" ? awardsOf(r).length : 0);
 /** @param {any} r @returns {string[]} */
 const wordsOf = (r) => (Array.isArray(r.words) ? r.words : []).filter((/** @type {unknown} */ w) => typeof w === "string");
 /** @param {number} n @param {string} one */

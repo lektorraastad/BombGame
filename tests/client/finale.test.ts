@@ -179,3 +179,15 @@ test("finaleCues: a name with no letters has only the chord; no winner, no cues"
   assert.equal(finaleCues(resultsView(4, {})), null);
   assert.equal(finaleCues({ phase: "results" }), null);
 });
+
+test("the sound upgrade: finaleCues has a time for each award card drawn, as each comes in (CARD_IN + k × CARD_STEP)", () => {
+  const v = resultsView(4, { 0: 1, 1: 2 });
+  const c = finaleCues(v, 1, 3);
+  assert.ok(c);
+  assert.equal(c.cardsSec.length, 3);
+  c.cardsSec.forEach((t, k) => close(t, (FINALE.CARD_IN + k * FINALE.CARD_STEP) / 1000, `card ${k}`));
+  close(c.cardsSec[0], 9.95, "the first at 9.95 s");
+  assert.deepEqual(finaleCues(v)!.cardsSec, [], "no cards: none");
+  assert.deepEqual(finaleCues(v, 1, Number.NaN)!.cardsSec, []);
+  assert.equal(finaleCues(v, 1, 99)!.cardsSec.length, 12, "never more than a few");
+});
