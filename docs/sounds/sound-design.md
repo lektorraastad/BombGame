@@ -63,7 +63,7 @@ Roy wants better audio quality. The current sounds work, and nobody in class has
 ## What exists today
 - All sound is synthesised in code with WebAudio (`public/app/sound.js`, `public/app/tick-styles.js`). There are no audio files.
 - Only the projector plays sound. Laptops never load `sound.js`.
-- The Sound button cycles Normal / Quiet / Off (`LEVEL_GAIN` 1 / 0.33 / 0) and is remembered in the projector's browser.
+- The Sound button cycles Normal / Quiet / Off (`LEVEL_GAIN` 0.85 / 0.28 / 0, lowered 15% on 14 December 2026) and is remembered in the projector's browser.
 - `createSoundDriver` decides *when* each sound plays. `createSound` decides *what* it sounds like. Each tick is triggered on its own, so the rhythm (once a second, four a second in the last 3 s, speeding up from 1 s to 0.7 s gaps with a hidden fuse) lives in the driver, not in the sound. Tick and tock alternate (`TICK_TOCK` in `tick-styles.js`). The first tick of a turn plays as soon as the turn starts (`step()` plays a tick whenever the countdown enters a new second).
 - A heart lost together with an explosion plays 350 ms after the bang (`FALL_DELAY_MS`); on its own it plays at once.
 - A heart gained ("heart-up" moment, `rise()`) plays in the same view as the chime for the word that won it, so the two sound together.

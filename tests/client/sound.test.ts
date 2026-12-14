@@ -111,7 +111,7 @@ test("nextLevel and readLevel fall back to normal", () => {
   assert.equal(readLevel(() => null), "normal");
   assert.equal(readLevel(() => "loud"), "normal");
   assert.equal(readLevel(() => { throw new Error(); }), "normal");
-  assert.deepEqual(LEVEL_GAIN, { normal: 1, quiet: 0.33, off: 0 });
+  assert.deepEqual(LEVEL_GAIN, { normal: 0.85, quiet: 0.28, off: 0 });
 });
 
 test('setLevel("off") silences and "quiet" lowers', () => {
@@ -121,13 +121,13 @@ test('setLevel("off") silences and "quiet" lowers', () => {
   s.unlock();
   const master = a.gains[0];
   assert.ok(master, "a master gain node is made on unlock");
-  assert.equal(master.gain.value, 0.33);
+  assert.equal(master.gain.value, LEVEL_GAIN.quiet);
   s.setLevel("off");
   assert.equal(master.gain.value, 0);
   s.setLevel("quiet");
-  assert.equal(master.gain.value, 0.33);
+  assert.equal(master.gain.value, LEVEL_GAIN.quiet);
   s.setLevel("normal");
-  assert.equal(master.gain.value, 1);
+  assert.equal(master.gain.value, LEVEL_GAIN.normal);
 });
 
 test("tick uses the given style, and every sound goes through the master gain", () => {

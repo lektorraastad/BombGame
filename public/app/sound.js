@@ -9,8 +9,8 @@ import { HEART_DELAY_MS } from "./motion.js";
 
 /** @typedef {"normal" | "quiet" | "off"} SoundLevel */
 
-/** The master volume for each level. Quiet is about a third, for ticking and explosion alike. */
-export const LEVEL_GAIN = { normal: 1, quiet: 0.33, off: 0 };
+/** The master volume for each level: Normal is 85% (lowered 15% on 14 December 2026), Quiet about a third of it, for ticking and explosion alike. */
+export const LEVEL_GAIN = { normal: 0.85, quiet: 0.28, off: 0 };
 
 /** @type {SoundLevel[]} */
 const LEVELS = ["normal", "quiet", "off"];
