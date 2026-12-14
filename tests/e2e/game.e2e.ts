@@ -1843,7 +1843,13 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     /** One round: the players at `who` answer (and the ghost at `ghost`); the round ends with a skip or the bomb. */
     const round = async (who: number[], end: "skip" | "explode" | "none", ghost?: number) => {
       const answering = ghost === undefined ? who : [...who, ghost];
-      const { found: words } = await promptWith(host, code, () => view().prompt as Prompt, (p) => wordsFor(p, answering), `words for ${answering.length} players`);
+      // The letters come once the game start's bell has rung (the first round waits for it).
+      const dealt = async () => {
+        const deadline = Date.now() + WAIT;
+        while (!view()?.prompt && Date.now() < deadline) await host.waitForTimeout(25);
+        return view().prompt as Prompt;
+      };
+      const { found: words } = await promptWith(host, code, dealt, (p) => wordsFor(p, answering), `words for ${answering.length} players`);
       for (const [k, i] of answering.entries()) {
         used.add(words[k]);
         (usedBy.get(i) ?? usedBy.set(i, new Set()).get(i)!).add(words[k]);
