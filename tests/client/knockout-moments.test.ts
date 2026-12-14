@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createKnockoutMoments, OUT_LEAD_MS, OUT_ENTER_GRACE_MS } from "../../public/app/knockout-moments.js";
+import { HEART_DELAY_MS } from "../../public/app/motion.js";
 
 const me = (alive: boolean, over: Record<string, unknown> = {}) => ({ id: "p1", alive, lives: alive ? 1 : 0, ...over });
 const view = (alive: boolean, phase = "playing", over: Record<string, unknown> = {}): any => ({ phase, paused: false, me: me(alive), ...over });
@@ -160,4 +161,20 @@ test("the comeback remembers how many prompts the ghost needed, for its full met
   const j = tracker().k;
   j.view({ ...view(false), me: { ...me(false), activity: { comebackStreak: "x" } } });
   assert.equal(j.comebackNeed(), 3);
+});
+
+test("the sound upgrade: knocked out by a bang, the lead-in waits HEART_DELAY_MS for the heart to break", () => {
+  const { clock, k } = tracker();
+  k.view(view(true));
+  k.view(view(false, "playing", { moments: [{ kind: "hearts", pids: ["p1"] }, { kind: "explosion" }] }));
+  assert.equal(k.outShown(), true);
+  clock.t += HEART_DELAY_MS + OUT_LEAD_MS - 1;
+  assert.equal(k.outLead(), true, "the heart is still breaking in the box");
+  assert.equal(k.busy(), true);
+  clock.t += 1;
+  assert.equal(k.outLead(), false);
+  clock.t += OUT_ENTER_GRACE_MS - 1;
+  assert.equal(k.enterAllowed(), false);
+  clock.t += 1;
+  assert.equal(k.enterAllowed(), true);
 });

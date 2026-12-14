@@ -2,7 +2,7 @@
 // and the comeback. Pure: it is fed every player view and a clock, and only answers questions;
 // player-page.js draws. As in motion.js, the first view after a load or refresh never starts anything,
 // so a student who reconnects while out goes straight to the ghost screen (or the out screen).
-import { HEART_BOX_MS } from "./motion.js";
+import { HEART_BOX_MS, HEART_DELAY_MS } from "./motion.js";
 
 /** The last heart breaks in the text box first (as any heart does), then "You're out!" shows. */
 export const OUT_LEAD_MS = HEART_BOX_MS;
@@ -44,7 +44,9 @@ export function createKnockoutMoments(now) {
         wasAlive = v.phase === "lobby" ? null : alive;
         return;
       }
-      if (wasAlive === true && !alive) outAt = now();
+      // Knocked out by a bang, the last heart breaks HEART_DELAY_MS after it (with its sound): the lead-in waits too.
+      const bang = Array.isArray(v.moments) && v.moments.some((/** @type {any} */ m) => m?.kind === "explosion");
+      if (wasAlive === true && !alive) outAt = now() + (bang ? HEART_DELAY_MS : 0);
       if (wasAlive === false && alive) {
         comebackAt = now();
         outAt = null;

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { renderResults, renderSummaryCard } from "../../public/app/render-results.js";
+import { renderResults, renderSummaryCard, awardsShown } from "../../public/app/render-results.js";
 import { avatarImg } from "../../public/app/avatars.js";
 import { tiles, matchedTiles } from "../../public/app/tiles.js";
 import { renderFinale } from "../../public/app/render-finale.js";
@@ -349,4 +349,10 @@ test("Your game names the prompt beside the longest and rarest words and raises 
   assert.ok(!none.includes("yg-for") && !none.includes("matched") && none.includes(tiles("nation")), "an older server: today's heading, nothing raised");
   const bad = renderSummaryCard(view({}, { me: sum({ longestPrompt: { text: "<b>", type: "contains" } }) }));
   assert.ok(!bad.includes("<b>\"") && bad.includes("&lt;B&gt;"));
+});
+
+test("the sound upgrade: awardsShown counts the cards the results draw (the award sounds follow it)", () => {
+  assert.equal(awardsShown({ awards: [{ kind: "longest" }, { kind: "nope" }, null, { kind: "comeback" }] }), 2);
+  assert.equal(awardsShown({}), 0);
+  assert.equal(awardsShown(null), 0);
 });

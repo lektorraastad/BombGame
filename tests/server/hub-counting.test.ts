@@ -10,6 +10,7 @@ import { CountKeeper, type CountStore } from "../../src/server/counting/keeper.t
 import { memoryStore } from "../../src/server/counting/memory-store.ts";
 import { cleanCounts, emptyCounts, type Counts } from "../../src/server/counting/counts.ts";
 import { health } from "../../src/server/health.ts";
+import { NO_BELLS } from "../../src/engine/bells.ts";
 import { makeDeps, makeTestChecker, fixturePrompts, fixtureBlocked, fixtureWords } from "../engine/helpers.ts";
 
 const PASS = "secret";
@@ -31,6 +32,7 @@ function makeHub(opts: Opts = {}) {
     passcode: opts.passcode ?? PASS,
     log: (e) => events.push(e),
     counting: keeper,
+    bells: NO_BELLS,
   });
   return { hub, clock, events, store, keeper };
 }

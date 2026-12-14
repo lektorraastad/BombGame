@@ -13,6 +13,8 @@ import type { Rarity } from "./rarity.ts";
 import { placesOf } from "./endgame.ts";
 import type { CountEvent, PromptOutcome } from "./counting.ts";
 import type { SuddenDeath } from "./sudden-death.ts";
+import type { TurnBells } from "./bells.ts";
+import { NO_BELLS } from "./bells.ts";
 
 export type PlayerId = string;
 
@@ -52,6 +54,11 @@ export type StartResult =
 export type { SubmitResult };
 
 type Bomb = { handle: unknown; endsAt: number; visible: boolean };
+/**
+ * A turn waiting for its bell (game start, Sudden death): it starts at `endsAt` (or, while paused,
+ * `remaining` after Resume) with the fuse the mode armed meanwhile. No letters, no box, no fuse till then.
+ */
+type Hold = { handle: unknown; endsAt: number; remaining: number; fuse: { ms: number; visible: boolean } | null };
 /** The wait before an offline student on turn is skipped. */
 type Away = { g: Game; pid: PlayerId; handle: unknown; endsAt: number };
 /** A player's latest accepted real-turn word and the prompt it answered. */
@@ -106,6 +113,8 @@ type Game = {
   promptGhost: Set<PlayerId>;
   /** Sudden death: off, waiting for Resume, or on until the game ends. */
   sudden: SuddenDeath;
+  /** The turn waiting for its bell; null when none is. */
+  hold: Hold | null;
 };
 
 export const ROOM_CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ";
@@ -168,6 +177,7 @@ export class Room {
   private readonly modes: GameMode[];
   private readonly activities: KnockoutActivity[];
   private readonly rarity: Rarity;
+  private readonly bells: TurnBells;
   private game: Game | null = null;
   private stepTimer: unknown = null;
   /** The running offline wait, if any. */
@@ -188,6 +198,8 @@ export class Room {
     rarity?: Rarity;
     /** Told what happens in games of modes that count; see counting.ts. A bug in it never affects a game. */
     onCount?: (e: CountEvent) => void;
+    /** How long a game's first turn and the first Sudden death turn wait for their bells; none by default. */
+    bells?: TurnBells;
   }) {
     this.code = opts.code;
     this.deps = opts.deps;
@@ -199,6 +211,7 @@ export class Room {
     this.modes = opts.modes ?? [];
     this.activities = opts.activities ?? [];
     this.rarity = opts.rarity ?? (() => 400000);
+    this.bells = opts.bells ?? NO_BELLS;
     this.settings = this.resolve({});
   }
 
@@ -370,11 +383,14 @@ export class Room {
       promptSilent: new Set(),
       promptGhost: new Set(),
       sudden: "off",
+      hold: null,
     };
     g.ctx = this.makeContext(g);
     this.game = g;
     this.phase = "playing";
     this.emit(g, { kind: "game-start", mode: mode.id, setup: String(this.settings.preset), players: this.list.filter((p) => p.role === "player" && p.connected).length });
+    // The first turn waits for the game start's bell; the mode picks who starts now (the arrow swings in).
+    this.holdTurn(g, this.bells.startMs);
     mode.start(g.ctx);
     this.changed();
     return { ok: true };
@@ -386,6 +402,11 @@ export class Room {
     g.pausedRemaining = this.bombRemaining();
     g.pausedAt = this.deps.now();
     if (g.bomb) this.deps.clearTimeout(g.bomb.handle);
+    if (g.hold) {
+      this.deps.clearTimeout(g.hold.handle);
+      g.hold.handle = undefined;
+      g.hold.remaining = Math.max(0, g.hold.endsAt - this.deps.now());
+    }
     this.phase = "paused";
     this.changed();
   }
@@ -402,6 +423,7 @@ export class Room {
     g.bomb = null;
     this.phase = "playing";
     if (hadBomb && remaining !== null) this.armBomb(g, remaining, visible);
+    if (g.hold) this.startHold(g, g.hold, g.hold.remaining);
     // Pressed while paused: sudden death starts now (the mode re-deals and re-arms).
     if (g.sudden === "waiting") {
       this.beginSuddenDeath(g);
@@ -453,6 +475,8 @@ export class Room {
     this.examples = [];
     this.examplesPrompt = null;
     for (const p of g.ctx.alive()) p.lives = Math.min(p.lives, 1);
+    // The next turn waits for the Sudden death bell; the hearts drop at once.
+    this.holdTurn(g, this.bells.suddenMs);
     g.mode.onSuddenDeath?.(g.ctx);
     this.changed();
   }
@@ -497,6 +521,8 @@ export class Room {
     const g = this.game;
     if (!g || this.phase === "lobby" || this.phase === "results") return { ok: false, reason: "not-playing" };
     if (this.phase === "paused") return { ok: false, reason: "paused" };
+    // The turn waits for its bell: nobody answers yet (no letters are shown).
+    if (g.hold) return { ok: false, reason: "not-your-turn" };
 
     const p = this.find(pid);
     if (!p || p.role !== "player") return { ok: false, reason: "not-playing" };
@@ -556,13 +582,23 @@ export class Room {
 
   // ---- read access for views ----
 
+  /** The prompt the screens show: none while the turn waits for its bell. */
   prompt(): Prompt | null {
+    if (this.game?.hold) return null;
     return this.game?.prompt ?? null;
+  }
+
+  /** Milliseconds until the held turn starts on its bell (frozen while paused); null when no turn waits. */
+  startsInMs(): number | null {
+    const h = this.game?.hold;
+    if (!h || !this.running()) return null;
+    return this.phase === "paused" ? h.remaining : Math.max(0, h.endsAt - this.deps.now());
   }
 
   bombRemaining(): number {
     const g = this.game;
     if (!g) return 0;
+    if (g.hold) return g.hold.fuse?.ms ?? 0;
     if (g.pausedRemaining !== null) return g.pausedRemaining;
     return g.bomb ? Math.max(0, g.bomb.endsAt - this.deps.now()) : 0;
   }
@@ -606,7 +642,7 @@ export class Room {
   /** Whether this player is on (their words count as real turns) in the running game, paused or not. */
   isOn(pid: PlayerId): boolean {
     const g = this.game;
-    return !!g && this.running() && g.mode.isOn(g.ctx, pid);
+    return !!g && this.running() && !g.hold && g.mode.isOn(g.ctx, pid);
   }
 
   /** Who gets the bomb next, only when "You're next!" is on and the mode knows. Private to that student's laptop. */
@@ -698,6 +734,7 @@ export class Room {
       endGame: (winners) => { if (this.live(g)) this.finish(winners); },
       dontCount: () => { if (this.live(g)) g.promptCounted = false; },
       suddenDeath: () => this.game === g && g.sudden === "on",
+      suddenBellMs: () => this.bells.suddenMs,
       state: {},
       activityState: {},
     };
@@ -754,6 +791,11 @@ export class Room {
   }
 
   private armBomb(g: Game, ms: number, visible: boolean): void {
+    if (g.hold) {
+      // The turn waits for its bell: the fuse starts then.
+      g.hold.fuse = { ms, visible };
+      return;
+    }
     this.clearBomb();
     const bomb: Bomb = { handle: undefined, endsAt: this.deps.now() + ms, visible };
     g.bomb = bomb;
@@ -764,12 +806,51 @@ export class Room {
     bomb.handle = this.deps.setTimeout(() => this.explode(g, bomb), ms);
   }
 
+  /** Stops the bomb, and a turn still waiting for its bell. */
   private clearBomb(): void {
     const g = this.game;
+    if (g?.hold) {
+      this.deps.clearTimeout(g.hold.handle);
+      g.hold = null;
+    }
     if (!g?.bomb) return;
     this.deps.clearTimeout(g.bomb.handle);
     g.bomb = null;
     g.pausedRemaining = null;
+  }
+
+  /**
+   * The turn waits `ms` for its bell (nothing with 0). A fuse already burning stops and starts again
+   * on the bell with what it had left; a wait already running is replaced (it keeps its fuse).
+   */
+  private holdTurn(g: Game, ms: number): void {
+    if (!(ms > 0)) return;
+    let fuse = g.hold?.fuse ?? null;
+    if (g.hold) this.deps.clearTimeout(g.hold.handle);
+    else if (g.bomb || g.pausedRemaining !== null) {
+      fuse = { ms: this.bombRemaining(), visible: g.bomb?.visible ?? false };
+      this.clearBomb();
+    }
+    const hold: Hold = { handle: undefined, endsAt: this.deps.now() + ms, remaining: ms, fuse };
+    g.hold = hold;
+    if (this.phase === "playing") this.startHold(g, hold, ms);
+  }
+
+  /** Runs a wait's timer: `ms` from now. */
+  private startHold(g: Game, hold: Hold, ms: number): void {
+    this.deps.clearTimeout(hold.handle);
+    hold.endsAt = this.deps.now() + ms;
+    hold.handle = this.deps.setTimeout(() => this.releaseHold(g, hold), ms);
+  }
+
+  /** The bell: the letters show, the box opens and the fuse starts. The prompt's counted time starts now. */
+  private releaseHold(g: Game, hold: Hold): void {
+    if (this.game !== g || g.hold !== hold || this.phase !== "playing") return;
+    g.hold = null;
+    g.promptAt = this.deps.now();
+    g.promptPausedMs = g.pausedMs;
+    if (hold.fuse) this.armBomb(g, hold.fuse.ms, hold.fuse.visible);
+    this.changed();
   }
 
   private explode(g: Game, bomb: Bomb): void {
@@ -918,6 +999,7 @@ export class Room {
    * student is still connected (a Wi-Fi cut for everyone skips nobody). Undefined if none.
    */
   private awayTarget(g: Game): PlayerId | undefined {
+    if (g.hold) return undefined; // the turn hasn't started: its wait starts with the bell
     const alive = g.ctx.alive();
     if (!alive.some((p) => p.connected)) return undefined;
     return alive.find((p) => !p.connected && g.mode.isOn(g.ctx, p.id))?.id;

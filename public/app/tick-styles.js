@@ -1,5 +1,6 @@
-// The ticking sound for the projector, synthesised with WebAudio: a wall clock, "tick-tock" (Roy's
-// choice). play(ctx, out, urgent) builds a short sound at ctx.currentTime, connects only to `out`
+// The ticking sound for the projector: a wall clock, "tick-tock" (Roy's choice). Since the sound
+// upgrade (14 December 2026) it plays Roy's recordings, tick.wav and tock.wav, when the caller has
+// both; without them, the synthesised blips below (today's sound) stand in. play(ctx, out, urgent) builds a short sound at ctx.currentTime, connects only to `out`
 // (a gain node the caller owns) and stops every node it starts, so nothing is left running. Urgent
 // ticks come faster (the caller decides the rhythm) and may be a little shorter, but never more than
 // 1.25x the calm gain or 1.2x the calm pitch: the ticking should get tense, not shrill.
@@ -29,12 +30,31 @@ function blip(ctx, out, o) {
 
 let tickTockCount = 0;
 
-/** @type {{ label: string, play(ctx: any, out: any, urgent: boolean): void }} */
+/** The recordings' gains (the tock's lower pitch is in its file), and the last 3 s's rate. */
+const TICK_GAIN = 0.55;
+const TOCK_GAIN = 0.48;
+const URGENT_RATE = 1.05;
+
+/**
+ * @typedef {{ tick?: any, tock?: any } | null | undefined} TickFiles the decoded tick.wav and tock.wav
+ * @type {{ label: string, play(ctx: any, out: any, urgent: boolean, files?: TickFiles): void }}
+ */
 export const TICK_TOCK = {
   label: "Tick-tock",
   // A wall clock: two close pitches, one after the other.
-  play(ctx, out, urgent) {
+  play(ctx, out, urgent, files) {
     const high = tickTockCount++ % 2 === 0;
+    if (files?.tick && files?.tock) {
+      const src = ctx.createBufferSource();
+      src.buffer = high ? files.tick : files.tock;
+      src.playbackRate.value = urgent ? URGENT_RATE : 1;
+      const gain = ctx.createGain();
+      gain.gain.value = high ? TICK_GAIN : TOCK_GAIN;
+      src.connect(gain);
+      gain.connect(out);
+      src.start(ctx.currentTime);
+      return;
+    }
     const base = high ? 840 : 740;
     blip(ctx, out, { type: "sine", from: base * (urgent ? 1.05 : 1), gain: urgent ? 0.2 : 0.18, decay: urgent ? 0.035 : 0.045 });
   },

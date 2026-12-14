@@ -20,11 +20,15 @@ function fakeAudio() {
     };
     return p;
   };
+  /** Every recorded file started, with its time, rate, loop and the gain it goes through. */
+  const played = [] as { file: string; t: number; rate: number; loop: boolean; gain: number; via: any }[];
   const node = (kind: string) => ({
     kind,
     frequency: param(),
     gain: param(),
     Q: param(),
+    playbackRate: param(),
+    loop: false,
     type: "",
     buffer: null as unknown,
     to: [] as unknown[],
@@ -34,6 +38,11 @@ function fakeAudio() {
       log.push(`start:${kind}`);
       starts.push({ kind, t, hz: this.frequency.first ?? 0 });
       if (kind === "osc") oscTypes.push(this.type);
+      const file = (this.buffer as { file?: string } | null)?.file;
+      if (file) {
+        const via = this.to[0] as any;
+        played.push({ file, t, rate: this.playbackRate.value || 1, loop: this.loop, gain: via?.gain?.value ?? 0, via });
+      }
     },
     stop() {},
   });
@@ -54,9 +63,11 @@ function fakeAudio() {
       createBiquadFilter: () => node("filter"),
       createBufferSource: () => node("noise"),
       createBuffer: (_ch: number, length: number) => ({ getChannelData: () => new Float32Array(length) }),
+      // The fake bytes are { file } (see filesFrom); "bad" ones fail to decode.
+      decodeAudioData: (bytes: any) => (bytes?.bad ? Promise.reject(new Error("bad")) : Promise.resolve({ file: bytes.file, duration: 1 })),
     };
   };
-  return { factory: factory as any, log, made: () => made, gains, oscTypes, starts, disconnected };
+  return { factory: factory as any, log, made: () => made, gains, oscTypes, starts, disconnected, played };
 }
 
 test("sound does nothing until unlocked and when off", () => {
@@ -100,7 +111,7 @@ test("nextLevel and readLevel fall back to normal", () => {
   assert.equal(readLevel(() => null), "normal");
   assert.equal(readLevel(() => "loud"), "normal");
   assert.equal(readLevel(() => { throw new Error(); }), "normal");
-  assert.deepEqual(LEVEL_GAIN, { normal: 1, quiet: 0.33, off: 0 });
+  assert.deepEqual(LEVEL_GAIN, { normal: 0.85, quiet: 0.28, off: 0 });
 });
 
 test('setLevel("off") silences and "quiet" lowers', () => {
@@ -110,13 +121,13 @@ test('setLevel("off") silences and "quiet" lowers', () => {
   s.unlock();
   const master = a.gains[0];
   assert.ok(master, "a master gain node is made on unlock");
-  assert.equal(master.gain.value, 0.33);
+  assert.equal(master.gain.value, LEVEL_GAIN.quiet);
   s.setLevel("off");
   assert.equal(master.gain.value, 0);
   s.setLevel("quiet");
-  assert.equal(master.gain.value, 0.33);
+  assert.equal(master.gain.value, LEVEL_GAIN.quiet);
   s.setLevel("normal");
-  assert.equal(master.gain.value, 1);
+  assert.equal(master.gain.value, LEVEL_GAIN.normal);
 });
 
 test("tick uses the given style, and every sound goes through the master gain", () => {
@@ -171,6 +182,8 @@ function countingSound() {
       explode: () => { calls.explode++; calls.order.push("explode"); },
       chime: rec("chime"), fall: rec("fall"), rise: rec("rise"), patter: rec("patter"),
       fizz: rec("fizz"), winTune: rec("winTune"), stopFinale: rec("stopFinale"),
+      place: rec("place"), award: rec("award"), join: rec("join"), resetJoins: rec("resetJoins"),
+      gameStart: rec("gameStart"), suddenDeath: rec("suddenDeath"), loaded: () => Promise.resolve(),
     },
   };
 }
@@ -290,20 +303,20 @@ test("final explosion orders boom, note, tune", () => {
   d.view(classic([]));
   d.view({ phase: "results", paused: false, lastEvent: "explosion", mode: { seats: [] }, moments: [{ kind: "explosion" }, { kind: "hearts", pids: ["a"] }, { kind: "win", pids: ["b"] }] });
   assert.deepEqual(calls.order, ["explode"]);
-  now = 349; d.step(null);
+  now = 699; d.step(null);
   assert.deepEqual(calls.order, ["explode"]);
-  now = 350; d.step(null);
+  now = 700; d.step(null); // the sound upgrade: 0.7 s after the bang (was 0.35 s)
   assert.deepEqual(calls.order, ["explode", "fall"]);
   d.step(null);
   assert.deepEqual(calls.order, ["explode", "fall"], "fall only once");
   d.finaleShown(CUES, false);
-  assert.deepEqual(calls.order, ["explode", "fall", "fizz", "chime", "chime", "winTune"]);
+  assert.deepEqual(calls.order, ["explode", "fall", "fizz", "place", "place", "winTune"]);
   d.finaleShown(CUES, false);
   assert.equal(calls.order.length, 6, "the finale's sound once per game");
   d.view(classic([])); // a new game
   calls.order.length = 0;
   d.finaleShown(CUES, false);
-  assert.deepEqual(calls.order, ["fizz", "chime", "chime", "winTune"]);
+  assert.deepEqual(calls.order, ["fizz", "place", "place", "winTune"]);
 });
 
 test("first view plays nothing", () => {
@@ -347,8 +360,8 @@ test("a falling note still pending when a new game starts is dropped", () => {
   now = 100;
   d.view({ phase: "lobby", paused: false, lastEvent: null, moments: [] });
   d.view(classic([])); // the new game starts before the note was due
-  now = 400; d.step(9000);
-  assert.deepEqual(calls.order, ["explode"]);
+  now = 800; d.step(9000);
+  assert.ok(!calls.order.includes("fall"));
 });
 
 test("silent and ghost moments play nothing", () => {
@@ -364,7 +377,7 @@ test("silent and ghost moments play nothing", () => {
 const CUES = {
   fizzSec: 0.4, lapSec: 4.4, slowSec: 3.08, chimesSec: [3.2, 4.4],
   notes: [{ hz: 1568, sec: 6.4 }, { hz: 784, sec: 6.475 }, { hz: 1175, sec: 6.55 }],
-  chord: [523, 784, 1568, 1175], popSec: 7.35,
+  chord: [523, 784, 1568, 1175], popSec: 7.35, cardsSec: [] as number[],
 };
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
 
@@ -482,7 +495,7 @@ test("the step to words stops the finale, and so does leaving the results", () =
   d2.finaleShown(CUES, false);
   two.calls.order.length = 0;
   d2.view({ phase: "lobby" });
-  assert.deepEqual(two.calls.order, ["stopFinale"]);
+  assert.deepEqual(two.calls.order.filter((o) => o !== "resetJoins"), ["stopFinale"]);
 });
 
 test("results that lose their places stop the finale", () => {
@@ -521,7 +534,7 @@ test("finaleShown with no cues plays nothing", () => {
 test("finaleShown a little after the results showed: every cue that much sooner", () => {
   const got: any = {};
   const sound: any = {
-    fizz: (...a: number[]) => { got.fizz = a; }, chime: (t: number) => { (got.chimes ??= []).push(t); },
+    fizz: (...a: number[]) => { got.fizz = a; }, place: (t: number) => { (got.chimes ??= []).push(t); }, award() {},
     winTune: (notes: any[], chord: number[], at: number) => { got.tune = { notes, chord, at }; },
     stopFinale() {},
   };
@@ -544,7 +557,7 @@ test("finaleShown a little after the results showed: every cue that much sooner"
 function lateFinale(elapsedSec: number) {
   const got: any = { fizz: null, chimes: [], tune: null };
   const sound: any = {
-    fizz: (...a: number[]) => { got.fizz = a; }, chime: (t: number) => { got.chimes.push(t); },
+    fizz: (...a: number[]) => { got.fizz = a; }, place: (t: number) => { got.chimes.push(t); }, award() {},
     winTune: (notes: any[], chord: number[], at: number) => { got.tune = { notes, chord, at }; },
     stopFinale() {},
   };
@@ -606,7 +619,7 @@ test("results that arrive on the words step (Show words during the hold) never s
   d.view({ phase: "results", results: { step: "awards" } });
   calls.order.length = 0;
   d.finaleShown(CUES, false);
-  assert.deepEqual(calls.order, ["fizz", "chime", "chime", "winTune"]);
+  assert.deepEqual(calls.order, ["fizz", "place", "place", "winTune"]);
 });
 
 test("explode: three layers, a snap, a triangle body and a crackle blast, peaking at 0.16, 0.26 and 0.22", () => {
@@ -627,13 +640,17 @@ test("explode: three layers, a snap, a triangle body and a crackle blast, peakin
   assert.ok(peaks.every((p) => p <= 0.26), "nothing above 0.26");
 });
 
-test("part B: a heart-up moment plays one rising note", () => {
+test("part B: a heart-up moment plays one rising note (the sound upgrade: 0.7 s later)", () => {
   const { calls, sound } = countingSound();
-  const d = createSoundDriver(sound, () => 0);
-  d.view(classic([]));
-  d.view(classic([{ kind: "heart-up", pids: ["a"] }]));
+  let now = 0;
+  const d = createSoundDriver(sound, () => now);
+  d.view(classic([], { paused: true }));
+  d.view(classic([{ kind: "heart-up", pids: ["a"] }], { paused: true }));
+  assert.deepEqual(calls.order, []);
+  now = 700; d.step(null);
   assert.deepEqual(calls.order, ["rise"]);
-  d.view(classic([]));
+  d.view(classic([], { paused: true }));
+  d.step(null);
   assert.deepEqual(calls.order, ["rise"]);
 });
 
@@ -643,4 +660,450 @@ test("part B: rise builds one rising sine note", () => {
   s.unlock();
   s.rise();
   assert.deepEqual(a.oscTypes, ["sine"]);
+});
+
+// ---- the sound upgrade: recorded files (docs/sounds/handover.md) ----
+
+import { readdirSync } from "node:fs";
+import {
+  SOUND_FILES, nearestRecording, joinNotes, awardRate, pickExplosion, JOIN_GLOCK_HZ,
+} from "../../public/app/sound.js";
+
+/** A loader that hands out fake bytes for each file; the names in `fail` never arrive, those in `bad` don't decode. */
+function filesFrom(opts: { fail?: string[]; bad?: string[] } = {}) {
+  const asked: string[] = [];
+  const load = (file: string) => {
+    asked.push(file);
+    if (opts.fail?.includes(file)) return Promise.reject(new Error("404"));
+    return Promise.resolve({ file, bad: opts.bad?.includes(file) === true } as any);
+  };
+  return { load, asked };
+}
+
+/** A sound with every file decoded. */
+async function recorded(opts: { fail?: string[]; bad?: string[]; random?: () => number } = {}) {
+  const a = fakeAudio();
+  const f = filesFrom(opts);
+  const s = createSound(a.factory, undefined, f.load, opts.random);
+  s.unlock();
+  await s.loaded();
+  a.played.length = 0;
+  return { a, s, f };
+}
+
+const semis = (a: number, b: number) => 12 * Math.log2(a / b);
+
+test("the 20 files the game plays are all in public/sounds", () => {
+  const onDisk = new Set(readdirSync(new URL("../../public/sounds/", import.meta.url)));
+  assert.equal(SOUND_FILES.length, 20);
+  assert.equal(new Set(SOUND_FILES).size, 20);
+  for (const f of SOUND_FILES) assert.ok(onDisk.has(f), `${f} is in public/sounds`);
+});
+
+test("the files are asked for at once, and decoded only once the first click unlocks audio", async () => {
+  const a = fakeAudio();
+  const f = filesFrom();
+  const s = createSound(a.factory, undefined, f.load);
+  assert.deepEqual([...f.asked].sort(), [...SOUND_FILES].sort(), "fetched while the page loads (the lobby)");
+  assert.equal(a.made(), 0, "no AudioContext before the click");
+  s.unlock();
+  await s.loaded();
+  s.explode();
+  assert.equal(a.played.length, 1);
+  assert.ok(/^explosion-[123]\.mp3$/.test(a.played[0].file));
+});
+
+test("nearestRecording takes the nearer recording in semitones, at rate wanted ÷ measured", () => {
+  const bells = [{ file: "note-bells.mp3", hz: 527 }, { file: "note-bells-g6.mp3", hz: 1574 }];
+  assert.deepEqual(nearestRecording(783.99, bells), { file: "note-bells.mp3", rate: 783.99 / 527 });
+  assert.deepEqual(nearestRecording(1568, bells), { file: "note-bells-g6.mp3", rate: 1568 / 1574 });
+  const glock = [{ file: "note-glock.mp3", hz: 1054 }, { file: "note-glock-g6.mp3", hz: 1573 }];
+  assert.deepEqual(nearestRecording(523.25, glock), { file: "note-glock.mp3", rate: 523.25 / 1054 }, "a low letter: C6 down an octave");
+  assert.equal(nearestRecording(1000, []), null);
+});
+
+test("joinNotes: C, D, E, G, A each in the octave nearest f × 2^octave", () => {
+  for (const [f, o] of [[3985, -1], [8234, -2], [1573, -1]] as const) {
+    const target = f * 2 ** o;
+    const notes = joinNotes(f, o);
+    assert.equal(notes.length, 5);
+    // C, D, E, G, A: 0, 2, 4, 7, 9 semitones above some C.
+    [0, 2, 4, 7, 9].forEach((pc, i) => {
+      const fromC = (((Math.round(semis(notes[i], 261.6256)) % 12) + 12) % 12);
+      assert.equal(fromC, pc, `note ${i} of ${f}`);
+      assert.ok(Math.abs(semis(notes[i], target)) <= 6 + 1e-9, `within half an octave of ${target}`);
+    });
+  }
+  assert.deepEqual(JOIN_GLOCK_HZ, [523.25, 587.35, 659.25, 784, 880], "the glockenspiel: the tune's C6–A6, an octave down");
+});
+
+test("awardRate climbs G, A, C, D, E, G and round again from a 7th card", () => {
+  const steps = [0, 2, 5, 7, 9, 12, 0, 2];
+  steps.forEach((st, k) => assert.ok(Math.abs(awardRate(k) - 2 ** (st / 12)) < 1e-12, `card ${k}`));
+});
+
+test("pickExplosion never picks the same one twice in a row", () => {
+  for (let r = 0; r < 1; r += 0.05) {
+    for (const last of [-1, 0, 1, 2]) {
+      const i = pickExplosion(3, last, () => r);
+      assert.ok(i >= 0 && i < 3);
+      assert.notEqual(i, last);
+    }
+  }
+  assert.equal(pickExplosion(1, 0, () => 0.9), 0, "with one, that one");
+});
+
+test("explode: one recording at gain 0.8, picked at random, never the same twice in a row, all three used", async () => {
+  let x = 0;
+  const { a, s } = await recorded({ random: () => ((x = (x * 9301 + 49297) % 233280) / 233280) });
+  for (let i = 0; i < 30; i++) s.explode();
+  assert.equal(a.played.length, 30);
+  assert.ok(a.played.every((p) => p.gain === 0.8));
+  for (let i = 1; i < 30; i++) assert.notEqual(a.played[i].file, a.played[i - 1].file);
+  assert.deepEqual([...new Set(a.played.map((p) => p.file))].sort(), ["explosion-1.mp3", "explosion-2.mp3", "explosion-3.mp3"]);
+  assert.equal(a.starts.filter((p) => p.kind === "osc").length, 0, "no synthesised boom");
+});
+
+test("the moment sounds: their files, gains and rates", async () => {
+  const { a, s } = await recorded();
+  const master = a.gains[0];
+  s.chime();
+  s.fall();
+  s.rise();
+  s.patter();
+  s.gameStart();
+  s.suddenDeath();
+  const got = a.played.map((p) => [p.file, p.gain, p.rate]);
+  assert.deepEqual(got, [
+    ["chime.wav", 0.55, 1],
+    ["heart-lost-a.mp3", 0.6, 2],
+    ["heart-gained.mp3", 0.7, 0.5],
+    ["patter-vibes.wav", 0.45, 1],
+    ["game-start.mp3", 0.7, 1],
+    ["sudden-death.mp3", 0.7, 1],
+  ]);
+  assert.ok(a.played.every((p) => p.via.to.includes(master)), "all through the master gain (Normal, Quiet, Off)");
+  assert.equal(a.starts.filter((p) => p.kind === "osc").length, 0);
+});
+
+test("tick and tock alternate, 0.55 and 0.48; the last 3 s at rate 1.05", async () => {
+  const { a, s } = await recorded();
+  s.tick(false);
+  s.tick(false);
+  s.tick(true);
+  s.tick(true);
+  const ticks = a.played.map((p) => [p.file, p.gain, p.rate]);
+  const first = ticks[0][0];
+  assert.ok(first === "tick.wav" || first === "tock.wav");
+  assert.notEqual(ticks[1][0], first);
+  for (const [file, gain] of ticks) assert.equal(gain, file === "tick.wav" ? 0.55 : 0.48);
+  assert.deepEqual(ticks.map((t) => t[2]), [1, 1, 1.05, 1.05]);
+});
+
+test("the fizz: the loop from 0.4 s, up to 0.5, down to 0.2 from 70% of the lap, through the finale's gain", async () => {
+  const { a, s } = await recorded();
+  const master = a.gains[0];
+  s.fizz(0.4, 4.4, 3.08);
+  assert.equal(a.played.length, 1);
+  const f = a.played[0];
+  assert.equal(f.file, "fizz-loop.wav");
+  assert.equal(f.loop, true);
+  assert.ok(near(f.t, 0.4));
+  assert.equal(f.via.gain.peak, 0.5);
+  assert.ok(f.via.to[0] !== master && f.via.to[0].to.includes(master), "into the finale's gain");
+});
+
+test("places on tubular bells (G5 from C5 pitched up), the tune on glockenspiel, the chord on bells", async () => {
+  const { a, s } = await recorded();
+  s.place(3.2);
+  s.winTune([{ hz: 523.25, sec: 6.4 }, { hz: 1568, sec: 6.475 }, { hz: 1568, sec: 6.475 }], [523.25, 784, 1568], 7.35);
+  const [place, ...rest] = a.played;
+  assert.deepEqual([place.file, place.gain], ["note-bells.mp3", 0.55]);
+  assert.ok(near(place.rate, 783.99 / 527));
+  assert.ok(near(place.t, 3.2));
+  const tune = rest.filter((p) => p.file.startsWith("note-glock"));
+  assert.deepEqual(tune.map((p) => p.file), ["note-glock.mp3", "note-glock-g6.mp3", "note-glock-g6.mp3"]);
+  assert.deepEqual(tune.map((p) => p.gain), [0.54, 0.27, 0.27], "notes that start together share the level");
+  const chord = rest.filter((p) => p.file.startsWith("note-bells"));
+  assert.equal(chord.length, 3);
+  assert.ok(chord.every((p) => p.gain === 0.4 && near(p.t, 7.35)));
+  assert.equal(a.starts.filter((p) => p.kind === "osc").length, 0, "no triangle notes");
+});
+
+test("award cards: award.wav at 0.56, climbing", async () => {
+  const { a, s } = await recorded();
+  for (let k = 0; k < 4; k++) s.award(9.95 + 0.16 * k, k);
+  assert.deepEqual(a.played.map((p) => p.file), Array(4).fill("award.wav"));
+  assert.ok(a.played.every((p) => p.gain === 0.56));
+  a.played.forEach((p, k) => {
+    assert.ok(near(p.rate, awardRate(k)));
+    assert.ok(near(p.t, 9.95 + 0.16 * k));
+  });
+});
+
+test("joins: four instruments at random, never the same twice in a row; the notes climb C, D, E, G, A across them", async () => {
+  let x = 7;
+  const { a, s } = await recorded({ random: () => ((x = (x * 9301 + 49297) % 233280) / 233280) });
+  for (let i = 0; i < 12; i++) s.join(false);
+  assert.equal(a.played.length, 12);
+  const inst = (f: string) => (f.startsWith("note-glock") ? "glock" : f);
+  for (let i = 1; i < 12; i++) assert.notEqual(inst(a.played[i].file), inst(a.played[i - 1].file));
+  assert.deepEqual([...new Set(a.played.map((p) => inst(p.file)))].sort(), ["glock", "join-bellshigh.wav", "join-handbell.wav", "join-quizbell.wav"]);
+  const measured: Record<string, [number, number]> = {
+    "join-handbell.wav": [3985, -1], "join-quizbell.wav": [8234, -2], "join-bellshigh.wav": [1573, -1],
+  };
+  a.played.forEach((p, i) => {
+    const step = i % 5;
+    const want = p.file.startsWith("note-glock")
+      ? JOIN_GLOCK_HZ[step] / (p.file === "note-glock.mp3" ? 1054 : 1573)
+      : joinNotes(...measured[p.file])[step] / measured[p.file][0];
+    assert.ok(near(p.rate, want), `join ${i} (${p.file}) at its note`);
+    assert.equal(p.gain, p.file.startsWith("note-glock") ? 0.33 : 0.6);
+  });
+});
+
+test("joins: soft is 0.7 × the gain; resetJoins starts at C again", async () => {
+  const { a, s } = await recorded({ random: () => 0 });
+  s.join(true);
+  assert.ok(near(a.played[0].gain, (a.played[0].file.startsWith("note-glock") ? 0.33 : 0.6) * 0.7));
+  s.join(false);
+  s.resetJoins();
+  s.join(false);
+  const third = a.played[2];
+  const c = third.file.startsWith("note-glock") ? JOIN_GLOCK_HZ[0] / (third.file === "note-glock.mp3" ? 1054 : 1573) : null;
+  if (c !== null) assert.ok(near(third.rate, c));
+  else {
+    const m: Record<string, [number, number]> = { "join-handbell.wav": [3985, -1], "join-quizbell.wav": [8234, -2], "join-bellshigh.wav": [1573, -1] };
+    assert.ok(near(third.rate, joinNotes(...m[third.file])[0] / m[third.file][0]), "back to C");
+  }
+});
+
+test("fallback: a file that fails to load or decode plays today's synthesised sound", async () => {
+  const { a, s } = await recorded({ fail: ["chime.wav", "tick.wav", "heart-lost-a.mp3"], bad: ["explosion-1.mp3", "explosion-2.mp3", "explosion-3.mp3", "fizz-loop.wav"] });
+  s.chime();
+  s.tick(false);
+  s.fall();
+  s.explode();
+  s.fizz(0.4, 4.4, 3.08);
+  assert.equal(a.played.length, 0, "none of them from a file");
+  assert.ok(a.starts.filter((p) => p.kind === "osc").length >= 4, "the synthesised chime, tick, fall and boom");
+  s.patter();
+  assert.deepEqual(a.played.map((p) => p.file), ["patter-vibes.wav"], "the others still play their files");
+});
+
+test("fallback: the new sounds have none, so a missing file is silent; a missing join instrument is left out", async () => {
+  const { a, s } = await recorded({ fail: ["game-start.mp3", "sudden-death.mp3", "award.wav", "join-handbell.wav", "join-quizbell.wav", "join-bellshigh.wav"] });
+  s.gameStart();
+  s.suddenDeath();
+  s.award(0, 0);
+  assert.equal(a.starts.length, 0, "silence");
+  for (let i = 0; i < 4; i++) s.join(false);
+  assert.ok(a.played.every((p) => p.file.startsWith("note-glock")), "only the glockenspiel is left");
+  assert.equal(a.played.length, 4, "the same instrument may then come twice");
+});
+
+test("fallback: places and the tune fall back to triangle notes without their instruments", async () => {
+  const { a, s } = await recorded({ fail: ["note-bells.mp3", "note-bells-g6.mp3", "note-glock.mp3", "note-glock-g6.mp3"] });
+  s.place(1);
+  s.winTune([{ hz: 523, sec: 2 }], [523, 784], 3);
+  assert.deepEqual(a.played, []);
+  assert.equal(a.oscTypes.filter((t) => t === "triangle").length, 2 + 1 + 2, "today's place chime, note and chord");
+});
+
+test("before the files are decoded a moment uses the synthesised sound; Off plays nothing", async () => {
+  const a = fakeAudio();
+  const f = filesFrom();
+  const s = createSound(a.factory, undefined, f.load);
+  s.unlock();
+  s.explode(); // the decode hasn't finished yet
+  assert.equal(a.played.length, 0);
+  assert.ok(a.starts.some((p) => p.kind === "osc"));
+  await s.loaded();
+  s.setLevel("off");
+  a.log.length = 0;
+  s.explode(); s.chime(); s.gameStart(); s.join(false); s.award(0, 0); s.place(1);
+  assert.deepEqual([...a.log], []);
+});
+
+// ---- the driver: the new moments ----
+
+/** A fake sound that records every call with its arguments. */
+function recordingSound() {
+  const order = [] as string[];
+  const args = {} as Record<string, unknown[][]>;
+  const rec = (n: string) => (...xs: unknown[]) => { order.push(n); (args[n] ??= []).push(xs); };
+  const sound: any = {
+    unlock() {}, setLevel() {},
+    tick: rec("tick"), explode: rec("explode"), chime: rec("chime"), fall: rec("fall"), rise: rec("rise"), patter: rec("patter"),
+    fizz: rec("fizz"), winTune: rec("winTune"), stopFinale: rec("stopFinale"), place: rec("place"), award: rec("award"),
+    join: rec("join"), resetJoins: rec("resetJoins"), gameStart: rec("gameStart"), suddenDeath: rec("suddenDeath"),
+  };
+  return { order, args, sound };
+}
+
+const lobby = (ids: string[], code = "ABCD") => ({ code, phase: "lobby", paused: false, lastEvent: null, moments: [], players: ids.map((id) => ({ id })) });
+
+test("game start: from the lobby or the results into a game, never after a refresh", () => {
+  const { order, sound } = recordingSound();
+  const d = createSoundDriver(sound, () => 0);
+  d.view(classic([], { startsInMs: 1320 })); // a refresh during the wait
+  assert.deepEqual(order, []);
+  d.view({ phase: "results", paused: false, lastEvent: null, moments: [], results: { step: "awards" } });
+  d.view(classic([], { startsInMs: 1320 }));
+  assert.deepEqual(order, ["gameStart"], "Play again");
+  d.view(classic([], { startsInMs: 900 }));
+  assert.deepEqual(order, ["gameStart"], "once");
+  d.view(lobby(["a"]));
+  d.view(classic([], { startsInMs: 1320 }));
+  assert.deepEqual(order.filter((o) => o === "gameStart").length, 2);
+});
+
+test("no ticking while the turn waits for its bell; ticking from the bell", () => {
+  const { order, sound } = recordingSound();
+  let now = 0;
+  const d = createSoundDriver(sound, () => now);
+  d.view(lobby([]));
+  d.view(classic([], { startsInMs: 1320 }));
+  for (; now < 1320; now += 50) d.step(null);
+  assert.ok(!order.includes("tick"));
+  d.view(classic([], { bombRemainingMs: 20_000 }));
+  d.step(20_000);
+  assert.ok(order.includes("tick"), "the first tick with the bell");
+});
+
+test("Sudden death: its sound on the moment; its lost hearts fall at once", () => {
+  const { order, sound } = recordingSound();
+  const d = createSoundDriver(sound, () => 0);
+  d.view(classic([]));
+  d.view(classic([{ kind: "sudden-death" }, { kind: "hearts", pids: ["a"] }], { suddenDeath: true, startsInMs: 1830 }));
+  assert.deepEqual(order, ["suddenDeath", "fall"]);
+});
+
+test("the heart lost to a bang falls 0.7 s after it; the bonus heart rises 0.7 s after its chime", () => {
+  const { order, sound } = recordingSound();
+  let now = 0;
+  const d = createSoundDriver(sound, () => now);
+  const still = { paused: true }; // no ticking in the way
+  d.view(classic([], still));
+  d.view(classic([{ kind: "hearts", pids: ["a"] }, { kind: "explosion" }], { lastEvent: "explosion", ...still }));
+  now = 699; d.step(null);
+  assert.deepEqual(order, ["explode"]);
+  now = 700; d.step(null);
+  assert.deepEqual(order, ["explode", "fall"]);
+  now = 1000;
+  d.view(classic([{ kind: "word", pid: "a" }, { kind: "heart-up", pids: ["a"] }], still));
+  assert.deepEqual(order, ["explode", "fall", "chime"]);
+  now = 1699; d.step(null);
+  assert.equal(order.length, 3);
+  now = 1700; d.step(null);
+  assert.deepEqual(order, ["explode", "fall", "chime", "rise"]);
+  d.step(null);
+  assert.equal(order.length, 4, "once");
+});
+
+test("a rising note still waiting when a new game starts is dropped", () => {
+  const { order, sound } = recordingSound();
+  let now = 0;
+  const d = createSoundDriver(sound, () => now);
+  d.view(classic([]));
+  d.view(classic([{ kind: "word", pid: "a" }, { kind: "heart-up", pids: ["a"] }]));
+  d.view({ phase: "results", paused: false, lastEvent: null, moments: [], results: { step: "awards" } });
+  d.view(lobby([]));
+  d.view(classic([], { startsInMs: 1320 }));
+  now = 800; d.step(null);
+  assert.ok(!order.includes("rise"));
+});
+
+test("joins: a student new to the room in the lobby rings; returning students and refreshes don't", () => {
+  const { order, args, sound } = recordingSound();
+  let now = 10_000;
+  const d = createSoundDriver(sound, () => now);
+  d.view(lobby(["a", "b"])); // the first view: already there
+  assert.equal(order.length, 0);
+  d.view(lobby(["a", "b", "c"]));
+  assert.deepEqual(order, ["join"]);
+  assert.deepEqual(args.join[0], [false]);
+  now += 100;
+  d.view(lobby(["a", "b", "c", "d"]));
+  assert.equal(order.length, 1, "less than 0.16 s after: shares the last bell");
+  now += 200;
+  d.view(lobby(["a", "b", "c", "d", "e", "f"]));
+  assert.deepEqual(args.join[1], [true], "less than 0.5 s after the last bell: soft; two in one view: one bell");
+  now += 500;
+  d.view(lobby(["a", "b", "c", "d", "e", "f", "g"]));
+  assert.deepEqual(args.join[2], [false]);
+  // A game, a student joining during it (a spectator), then back to the lobby.
+  d.view(classic([], { players: [{ id: "a" }, { id: "b" }], startsInMs: 1320 }));
+  now += 1000;
+  d.view(classic([], { players: [{ id: "a" }, { id: "b" }, { id: "h" }] }));
+  d.view({ phase: "results", paused: false, lastEvent: null, moments: [], players: [{ id: "a" }], results: { step: "awards" } });
+  const before = order.filter((o) => o === "join").length;
+  d.view(lobby(["a", "b", "c", "d", "e", "f", "g", "h"]));
+  assert.equal(order.filter((o) => o === "join").length, before, "the class coming back makes no sound");
+  assert.ok(order.includes("resetJoins"), "the notes start at C again in the new lobby");
+  now += 1000;
+  d.view(lobby(["a", "b", "c", "d", "e", "f", "g", "h", "i"]));
+  assert.equal(order.filter((o) => o === "join").length, before + 1, "a new student does");
+  // Another room on the same page: its students are new.
+  now += 1000;
+  d.view(lobby(["x"], "WXYZ"));
+  assert.equal(order.filter((o) => o === "join").length, before + 2);
+});
+
+test("the finale's places ring on bells, and the award cards each get their sound", () => {
+  const { order, args, sound } = recordingSound();
+  const d = createSoundDriver(sound, () => 0);
+  d.view({ phase: "results", results: { step: "awards" } });
+  d.finaleShown({ ...CUES, cardsSec: [9.95, 10.11, 10.27] }, false);
+  assert.deepEqual(order, ["fizz", "place", "place", "winTune", "award", "award", "award"]);
+  assert.deepEqual(args.place, [[3.2], [4.4]]);
+  assert.deepEqual(args.award, [[9.95, 0], [10.11, 1], [10.27, 2]]);
+});
+
+test("the award cards late: only those still to come; with reduced motion one sound at once", () => {
+  const late = recordingSound();
+  const d = createSoundDriver(late.sound, () => 0);
+  d.view({ phase: "results", results: { step: "awards" } });
+  d.finaleShown({ ...CUES, cardsSec: [9.95, 10.11, 10.27] }, false, 10.2);
+  assert.equal(late.args.award.length, 1);
+  assert.ok(near(late.args.award[0][0] as number, 10.27 - 10.2));
+  assert.equal(late.args.award[0][1], 2);
+  const reduced = recordingSound();
+  const r = createSoundDriver(reduced.sound, () => 0);
+  r.view({ phase: "results", results: { step: "awards" } });
+  r.finaleShown({ ...CUES, cardsSec: [9.95, 10.11] }, true);
+  assert.deepEqual(reduced.args.award, [[0, 0]]);
+});
+
+test("cardsShown: results without a finale play one card sound at rate 1, once, never after a refresh or on the wall", () => {
+  const { args, sound } = recordingSound();
+  const d = createSoundDriver(sound, () => 0);
+  d.view(classic([]));
+  d.view({ phase: "results", paused: false, lastEvent: null, moments: [], results: { step: "awards" } });
+  d.cardsShown();
+  d.cardsShown();
+  assert.deepEqual(args.award, [[0, 0]]);
+  const fresh = recordingSound();
+  const r = createSoundDriver(fresh.sound, () => 0);
+  r.view({ phase: "results", paused: false, lastEvent: null, moments: [], results: { step: "awards" } }); // a refresh
+  r.cardsShown();
+  assert.equal(fresh.args.award, undefined);
+  const wall = recordingSound();
+  const w = createSoundDriver(wall.sound, () => 0);
+  w.view(classic([]));
+  w.view({ phase: "results", paused: false, lastEvent: null, moments: [], results: { step: "words" } });
+  w.cardsShown();
+  assert.equal(wall.args.award, undefined);
+});
+
+test("a pause right after a bang keeps the falling note; only a new game drops it", () => {
+  const { order, sound } = recordingSound();
+  let now = 0;
+  const d = createSoundDriver(sound, () => now);
+  d.view(classic([]));
+  d.view(classic([{ kind: "hearts", pids: ["a"] }, { kind: "explosion" }], { lastEvent: "explosion" }));
+  d.view(classic([], { phase: "paused", paused: true }));
+  d.view(classic([]));
+  now = 700; d.step(null);
+  assert.ok(order.includes("fall"));
 });

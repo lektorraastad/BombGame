@@ -383,10 +383,12 @@ function screen(view, ui) {
 function waitingScreen(view, ui, paused, letters) {
   const me = view.me;
   const cb = ui.out ? null : comebackMs(ui.comeback);
-  const hint = me.canAnswerSilently ? "You can answer silently for points" : "Wait for your turn";
+  // The sound upgrade: the turn waits for the game start's (or Sudden death's) bell. The box opens with it.
+  const ready = typeof view.startsInMs === "number" ? (view.mode?.current === me.id && typeof me.id === "string" ? "Get ready: you start!" : "Get ready…") : null;
+  const hint = ready ?? (me.canAnswerSilently ? "You can answer silently for points" : "Wait for your turn");
   // Random with "You're next!" on: only this student's own view says so (never the projector).
   const nextUp = me.next === true && me.alive !== false && !me.isOn ? `<p class="next-up">You're next!</p>` : "";
-  const placeholder = me.canAnswerSilently ? ruleHint(view.prompt) ?? "Answer silently..." : "Wait for your turn";
+  const placeholder = ready ?? (me.canAnswerSilently ? ruleHint(view.prompt) ?? "Answer silently..." : "Wait for your turn");
   return `<main class="waiting${cb === null ? "" : " comeback"}">${comebackLook(cb, ui.comebackNeed)}${paused}${corner(me)}${arena(view, ui)}${comebackMoment(cb)}`
     + `<div class="status">${turnLine(view)}${nextUp}<p class="hint">${hint}</p>${suddenStatus(view, ui)}</div>`
     + `${wordBox("calm", placeholder, boxHearts(me.lives, ui.maxLives, ui.heartBreak, ui.heartUp, cb === null), cb)}${resultLine(ui.lastResult, view.prompt)}${letters}</main>`;

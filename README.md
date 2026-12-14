@@ -173,7 +173,7 @@ In the control panel you can:
    - At the end of the lap the bomb disappears, the winner walks into the middle and their name pops in, with a burst of letter tiles.
    - Then the award cards come in below: Longest word, Rarest word, Most words, and Comeback or Best ghost when one happened.
    - The places are only 1, 2 and 3: never points or scores, and nobody is ever shown in last place. When two students go out at the same moment they share a place.
-   - The sound: a soft fizz while the fuse burns, a chime for third and second place, and a short tune made from the winner's name. The Sound button (Normal, Quiet, Off) works as always, and the laptops stay silent.
+   - The sound: a fizzing fuse while it burns, a tubular bell for third and second place, a short glockenspiel tune made from the winner's name, a chord of bells, and a card sound as each award card comes in. The Sound button (Normal, Quiet, Off) works as always, and the laptops stay silent.
    - If the projector page is reloaded during the fuse, it shows the end (the top three and the cards) straight away, without sound.
    - If you end the game early with **End**, there's no winner and no fuse: the screen says "No winner this time", with the cards, for about 10 seconds.
 2. **Words we played**: every word the class saw during the game, each once, in alphabetical order, with no names. Words students typed silently or as ghosts are never shown.
@@ -188,6 +188,13 @@ Each laptop shows the same fuse and top three in the student's own circle, and b
 Click **Play again** when you're ready for the next game.
 
 Sound plays only on the projector. The **Sound** button (in the projector's bottom-right corner before a game, and in the game bar) switches between **Normal**, **Quiet** and **Off**. The projector browser remembers your choice for the next lesson.
+
+The sounds are real recordings (made with ElevenLabs, chosen by Roy in December 2026): the clock, the bang, the chime, the hearts, a bell for each student who joins the lobby, the game start machine and the Sudden death machine. Browsers only play sound after a click on the page, so after reloading the projector, click anywhere once. Two of the sounds are part of the game's timing, on every screen, even with the sound Off:
+
+- **The game starts:** the arrow shows who starts at once, and the first turn (the letters, the fuse and that student's text box) starts 1.3 seconds later, as the start bell rings. The laptops say "Get ready…" until then.
+- **Sudden death:** everyone drops to one heart at once, and the next turn starts 1.8 seconds later, as its bell rings.
+
+A lost heart now breaks 0.7 seconds after the bang, and a won-back heart pops in 0.7 seconds after the word that won it, each with its sound.
 
 Things that are fine during a lesson:
 

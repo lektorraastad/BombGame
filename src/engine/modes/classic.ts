@@ -212,8 +212,9 @@ export function makeTurnMode(o: { id: string; name: string; description: string;
     },
     onSuddenDeath(ctx) {
       // The holder keeps the bomb: new, very easy letters and a short fuse, plus time for the announcement.
+      // The room holds the turn for the Sudden death bell first; that wait is part of the announcement's time.
       ctx.newPrompt();
-      armFresh(ctx, SUDDEN_START_FREEZE_MS);
+      armFresh(ctx, Math.max(0, SUDDEN_START_FREEZE_MS - ctx.suddenBellMs()));
     },
     onSkip(ctx) {
       ctx.newPrompt();
