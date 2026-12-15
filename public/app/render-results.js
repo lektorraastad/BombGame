@@ -188,7 +188,7 @@ export function wallShown(words, keep, maxWords) {
   });
 }
 
-/** Step 2: "Words we played", every word once, alphabetical, no names; the award words glow. @param {any} view @param {ResultsUi} ui */
+/** Step 2: "Words we played", every word once, alphabetical, no names; the award words glow. Each word carries its own text (data-word): a click shows it big (big-word.js). @param {any} view @param {ResultsUi} ui */
 function wordsStep(view, ui) {
   const r = resultsOf(view);
   const words = wordsOf(r);
@@ -199,11 +199,11 @@ function wordsStep(view, ui) {
   const tilesOf = shown.map((w) => {
     const label = glow.get(w);
     return label
-      ? `<span class="r-word hl" data-award="${esc(label)}">${tiles(w)}<span class="r-wlbl">${esc(label)}</span></span>`
-      : `<span class="r-word">${tiles(w)}</span>`;
+      ? `<span class="r-word hl" data-award="${esc(label)}" data-word="${esc(w)}">${tiles(w)}<span class="r-wlbl">${esc(label)}</span></span>`
+      : `<span class="r-word" data-word="${esc(w)}">${tiles(w)}</span>`;
   });
   const more = words.length > shown.length
-    ? `<p class="r-more">+ ${words.length - shown.length} more: Copy words in the control panel</p>`
+    ? `<p class="r-more">+ ${words.length - shown.length} more: Copy words</p>`
     : "";
   return `<main class="p-results step-words">${renderLogo("small")}`
     + `<div class="r-wallhead"><h1>Words we played</h1><span class="r-count">${count(words.length, "word")}</span></div>`

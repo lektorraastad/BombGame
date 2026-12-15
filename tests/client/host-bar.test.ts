@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { suddenHint, stillIn, barFocusAfter, barShown, setupLine, renderHostBar, HIDE_MS, END_CONFIRM_MS } from "../../public/app/host-bar.js";
+import { suddenHint, stillIn, barFocusAfter, barShown, setupLine, renderHostBar, hintStarts, hintVisible, HIDE_MS, END_CONFIRM_MS, HINT_MS } from "../../public/app/host-bar.js";
 
 const setup = (over: Record<string, unknown> = {}): any => ({ mode: "classic", preset: "gentle", band: "easy", startLives: 3, timerStyle: "hidden", fuseMin: 15, fuseMax: 40, turnTime: 0, roundTime: 0, ...over });
 const base = { now: 10000, movedAt: 10000, hovered: false, focused: false, paused: false };
@@ -83,6 +83,33 @@ test("renderHostBar on the results", () => {
   assert.match(words, /Play again/);
 });
 
+test("renderHostBar on the results: Copy words after Show words, whenever there are words", () => {
+  const words = { winners: [], words: ["apple", "milk"] };
+  for (const step of ["finale", "awards", "words"]) {
+    const html = renderHostBar(view("results", { results: { ...words, step } }), ui);
+    const copy = html.match(/<button type="button" class="copy-words" data-copy-words>([^<]*)<\/button>/);
+    assert.ok(copy, step);
+    assert.equal(copy![1], "Copy words");
+    const at = order(html, ["Play again", step === "words" ? "Play again" : "Show words", "Copy words", "More settings"]);
+    assert.ok(at.every((n, i) => n >= 0 && (i === 0 || n >= at[i - 1])), `${step}: ${at}`);
+  }
+  const copied = renderHostBar(view("results", { results: { ...words, step: "words" } }), { ...ui, copied: true });
+  assert.match(copied, /data-copy-words>Copied</);
+  for (const v of [view("results", { results: { step: "words", words: [] } }), view("results", { results: { step: "words" } }), view("playing", { results: words })]) {
+    assert.doesNotMatch(renderHostBar(v, ui), /data-copy-words/, "no words, or not the results: no Copy words");
+  }
+});
+
+test("the bar's copy box: hidden until the clipboard refuses, then the words one per line, escaped, outside the toolbar", () => {
+  const v = view("results", { results: { step: "words", words: ["apple", "<b>x</b>"] } });
+  assert.doesNotMatch(renderHostBar(v, ui), /bar-copybox/);
+  const html = renderHostBar(v, { ...ui, copyFallback: true });
+  const box = html.match(/<\/div><textarea class="bar-copybox" data-bar-copy-fallback readonly rows="6" aria-label="The words, to copy by hand">([^<]*)<\/textarea>$/);
+  assert.ok(box, html);
+  assert.equal(box![1], "apple\n&lt;b&gt;x&lt;/b&gt;");
+  assert.doesNotMatch(renderHostBar(view("playing"), { ...ui, copyFallback: true }), /bar-copybox/);
+});
+
 test("renderHostBar is empty in the lobby and escapes the sound text", () => {
   assert.equal(renderHostBar(view("lobby"), ui), "");
   assert.doesNotMatch(renderHostBar(view("playing"), { ...ui, soundText: "<b>x</b>" }), /<b>/);
@@ -150,4 +177,27 @@ test("the armed Sudden death button in the bar carries the time hint", () => {
   assert.match(html, /data-cmd="suddenDeath">Sudden death now\? About 3 min<\/button>/);
   const unarmed = renderHostBar(view("playing", { suddenDeathButton: "ready", players: crowd(15) }), ui);
   assert.match(unarmed, /class="sudden" data-cmd="suddenDeath">Sudden death<\/button>/);
+});
+
+// ---- the one-time hint, "Move the mouse for controls" ----
+
+const hint = { seen: false, phase: "playing", paused: false, announcing: false, barShown: false, overlayOpen: false };
+
+test("the hint starts once the bar is hidden in a running game, on a computer that hasn't seen it", () => {
+  assert.equal(HINT_MS, 6000);
+  assert.equal(hintStarts(hint), true);
+  assert.equal(hintStarts({ ...hint, seen: true }), false, "seen before");
+  assert.equal(hintStarts({ ...hint, barShown: true }), false, "the bar is still up");
+  assert.equal(hintStarts({ ...hint, paused: true }), false, "paused: the bar stays");
+  assert.equal(hintStarts({ ...hint, announcing: true }), false, "Sudden death's announcement");
+  assert.equal(hintStarts({ ...hint, overlayOpen: true }), false, "the ⚙ overlay is open");
+  for (const phase of ["lobby", "results", "paused"]) assert.equal(hintStarts({ ...hint, phase }), false, phase);
+});
+
+test("the hint shows for 6 s, and goes at the first mouse move after it began", () => {
+  assert.equal(hintVisible({ at: null, now: 5000, movedAt: 0 }), false);
+  assert.equal(hintVisible({ at: 1000, now: 1000, movedAt: 900 }), true);
+  assert.equal(hintVisible({ at: 1000, now: 6999, movedAt: 900 }), true);
+  assert.equal(hintVisible({ at: 1000, now: 7000, movedAt: 900 }), false, "6 s");
+  assert.equal(hintVisible({ at: 1000, now: 2000, movedAt: 1500 }), false, "the mouse moved");
 });

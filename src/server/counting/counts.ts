@@ -32,6 +32,12 @@ export type Counts = {
   games: Record<CountMode, Record<Setup, number[][]>>;
   refused: Record<string, [times: number, fits: number, rooms: number]>;
   unknown: Record<string, [times: number, rooms: number]>;
+  /**
+   * Games started per week on the whole site (the wordfire.no batch): the week's Monday (UTC, "2026-12-14")
+   * and a count. Never a day, a time, a room or a school. Stored counts from before it have no weeks: they
+   * read as none yet. It stays version 1, so an older deploy reads the counts, drops the weeks and keeps saving.
+   */
+  weeks: Record<string, number>;
 };
 
 export const SETUPS: Setup[] = ["gentle", "normal", "fast", "custom"];
@@ -49,6 +55,7 @@ export const MAX_WORD_LENGTH = 15;
 
 const ROW = 24;
 const WORD = /^[a-z]+$/;
+const WEEK = /^\d{4}-\d{2}-\d{2}$/;
 const GROUP = /^(contains|starts|ends):[a-z]+$/;
 
 /** How many bounds are at or below the value. Below the first bound is 0. */
@@ -74,7 +81,25 @@ export function emptyCounts(): Counts {
     games: { classic: bySetup(grid), random: bySetup(grid) },
     refused: dict(),
     unknown: dict(),
+    weeks: dict(),
   };
+}
+
+const DAY_MS = 86_400_000;
+
+/** The week a moment is in, as its Monday's date by the server's clock (UTC): "2026-12-14". */
+export function weekOf(ms: number): string {
+  const day = Math.floor(ms / DAY_MS);
+  // 1 January 1970 (day 0) was a Thursday: Monday is 3 days before it.
+  const monday = day - ((day + 3) % 7 + 7) % 7;
+  return new Date(monday * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** One game started now, as counts: this week's number goes up by one, and nothing else. */
+export function gameStartCounts(nowMs: number): Counts {
+  const c = emptyCounts();
+  c.weeks[weekOf(nowMs)] = 1;
+  return c;
 }
 
 const has = (o: object, k: string) => Object.hasOwn(o, k);
@@ -87,7 +112,7 @@ export function cleanCounts(raw: unknown): Counts | null {
   try {
     if (!isObj(raw) || raw.v !== COUNTS_VERSION) return null;
     const out = emptyCounts();
-    const { groups, totals, lengths, games, refused, unknown } = raw;
+    const { groups, totals, lengths, games, refused, unknown, weeks } = raw;
     if (!isObj(groups) || !isObj(totals) || !isObj(games) || !isObj(refused) || !isObj(unknown)) return null;
     if (!isRow(lengths, MAX_WORD_LENGTH + 1)) return null;
     out.lengths = [...lengths];
@@ -131,6 +156,14 @@ export function cleanCounts(raw: unknown): Counts | null {
       if (!WORD.test(w) || !isRow(r, 2)) return null;
       out.unknown[w] = [r[0], r[1]];
     }
+    // Counts saved before the weeks existed have none: that is "no weeks yet", never invalid.
+    if (weeks !== undefined) {
+      if (!isObj(weeks)) return null;
+      for (const k of Object.keys(weeks)) {
+        if (!WEEK.test(k) || !isCount(weeks[k])) return null;
+        out.weeks[k] = weeks[k] as number;
+      }
+    }
     return out;
   } catch {
     return null;
@@ -169,6 +202,7 @@ export function addCounts(into: Counts, add: Counts, limit = MAX_WORDS): void {
     for (const m of MODES) for (let i = 0; i < 5; i++) sumInto(into.games[m][s][i], add.games[m][s][i]);
   }
   sumInto(into.lengths, add.lengths);
+  for (const k of Object.keys(add.weeks)) into.weeks[k] = (has(into.weeks, k) ? into.weeks[k] : 0) + add.weeks[k];
   addWords(into.refused, add.refused, limit);
   addWords(into.unknown, add.unknown, limit);
 }

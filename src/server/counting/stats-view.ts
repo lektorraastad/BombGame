@@ -1,12 +1,14 @@
 // What the stats page is sent: the counts as plain lists, with the privacy rule applied.
 // A refused word or an unknown accepted word is only shown once typed in SHOW_AFTER_ROOMS rooms.
 import type { Level } from "../../engine/prompts.ts";
-import { SETUPS, type Counts, type GroupRow } from "./counts.ts";
+import { SETUPS, weekOf, type Counts, type GroupRow } from "./counts.ts";
 import type { CountingTarget } from "./keeper.ts";
 
 export const SHOW_AFTER_ROOMS = 3;
 export const MAX_GROUPS = 100;
 export const MAX_LISTED = 500;
+/** How many weeks the games-per-week list goes back, this week included. */
+export const WEEKS_SHOWN = 12;
 
 export type StatsView = {
   counting: CountingTarget;
@@ -15,6 +17,8 @@ export type StatsView = {
   groups: { key: string; level: Level; row: GroupRow }[];
   refused: { word: string; times: number; fits: number; rooms: number }[]; refusedWaiting: number;
   unknown: { word: string; times: number; rooms: number }[]; unknownWaiting: number;
+  /** Games started per week (the Monday, YYYY-MM-DD), newest first: the last WEEKS_SHOWN weeks, none before the first counted week. */
+  weeks: { week: string; games: number }[];
 };
 
 export type StatsWords = {
@@ -35,7 +39,23 @@ function listed<T extends { word: string; times: number; rooms: number }>(all: T
   return { shown, waiting: all.filter((w) => w.rooms < SHOW_AFTER_ROOMS).length };
 }
 
-export function statsView(c: Counts, target: CountingTarget, words: StatsWords): StatsView {
+const WEEK_MS = 7 * 86_400_000;
+
+/** The last WEEKS_SHOWN weeks up to now's week, newest first, with 0 for a quiet week, from the first counted week on. */
+function weeksOf(c: Counts, now: number): StatsView["weeks"] {
+  const first = Object.keys(c.weeks).sort()[0];
+  if (first === undefined) return [];
+  const thisWeek = Date.parse(weekOf(now));
+  const out: StatsView["weeks"] = [];
+  for (let i = 0; i < WEEKS_SHOWN; i++) {
+    const week = new Date(thisWeek - i * WEEK_MS).toISOString().slice(0, 10);
+    if (week < first) break;
+    out.push({ week, games: c.weeks[week] ?? 0 });
+  }
+  return out;
+}
+
+export function statsView(c: Counts, target: CountingTarget, words: StatsWords, now: number = Date.now()): StatsView {
   const blocked = (w: string) => words.isBlocked?.(w) === true;
 
   const summed = new Map<string, GroupRow>();
@@ -70,5 +90,6 @@ export function statsView(c: Counts, target: CountingTarget, words: StatsWords):
     refusedWaiting: refused.waiting,
     unknown: unknown.shown,
     unknownWaiting: unknown.waiting,
+    weeks: weeksOf(c, now),
   };
 }

@@ -39,7 +39,7 @@ function cards(html: string): { kind: string; html: string }[] {
 
 /** The wall's words in order, each with its glow label (or ""). */
 const wallOf = (html: string) =>
-  [...part(html, "r-wall").matchAll(/<span class="r-word(?: hl)?"(?: data-award="([^"]*)")?><span class="tiles">((?:<span class="tile">[^<]*<\/span>)*)<\/span>/g)]
+  [...part(html, "r-wall").matchAll(/<span class="r-word(?: hl)?"(?: data-award="([^"]*)")? data-word="[^"]*"><span class="tiles">((?:<span class="tile">[^<]*<\/span>)*)<\/span>/g)]
     .map((m) => ({ award: m[1] ?? "", word: text(m[2]) }));
 
 const PLAYERS = [
@@ -142,7 +142,7 @@ test("the wall overflow shows + N more", () => {
   const shown = wallOf(html).map((w) => w.word);
   assert.equal(shown.length, 10);
   assert.deepEqual(shown, [...words.slice(0, 8), "w13", "w14"], "the award words stay, the rest alphabetically");
-  assert.equal(text(part(html, "r-more")), "+ 5 more: Copy words in the control panel");
+  assert.equal(text(part(html, "r-more")), "+ 5 more: Copy words");
   assert.equal(text(part(html, "r-count")), "15 words", "the count is the whole wall");
   // A junk maxWords shows them all.
   for (const maxWords of [Number.NaN, -1, 1.5, "9"]) {
@@ -355,4 +355,15 @@ test("the sound upgrade: awardsShown counts the cards the results draw (the awar
   assert.equal(awardsShown({ awards: [{ kind: "longest" }, { kind: "nope" }, null, { kind: "comeback" }] }), 2);
   assert.equal(awardsShown({}), 0);
   assert.equal(awardsShown(null), 0);
+});
+
+test("every word shown on the wall can be clicked to show it big: it carries its word, the award words too (wordfire.no batch)", () => {
+  const words = ["apple", "candidate", "milk", "<b>"];
+  const awards = [{ kind: "rarest", word: "candidate", winners: [] }];
+  const html = renderResults(view({ awards, words, step: "words" }), {} as any);
+  const tagged = [...part(html, "r-wall").matchAll(/<span class="r-word[^"]*"[^>]* data-word="([^"]*)">/g)].map((m) => m[1]);
+  assert.deepEqual(tagged, ["apple", "candidate", "milk", "&lt;b&gt;"]);
+  // Words behind "+ N more" are not on the wall at all, so they can't be clicked.
+  const few = renderResults(view({ awards, words, step: "words" }), { maxWords: 2 } as any);
+  assert.equal([...part(few, "r-wall").matchAll(/data-word=/g)].length, 2);
 });

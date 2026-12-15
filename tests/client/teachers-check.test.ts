@@ -13,13 +13,13 @@ test("all three passing says 4 of 4", () => {
 test("http failing: the server can't be reached", () => {
   const v = checkVerdict(all(["http"]));
   assert.equal(v.ok, false);
-  assert.equal(v.text, "The page loads, but the game server can't be reached from this network. Ask your school's IT to allow wordfire.netlify.app.");
+  assert.equal(v.text, "The page loads, but the game server can't be reached from this network. Ask your school's IT to allow wordfire.no.");
 });
 
 test("ws-open failing: live connections are blocked", () => {
   const v = checkVerdict(all(["ws-open", "round-trip"]));
   assert.equal(v.ok, false);
-  assert.equal(v.text, "Live connections are blocked on this network. Ask your school's IT to allow WebSockets for wordfire.netlify.app.");
+  assert.equal(v.text, "Live connections are blocked on this network. Ask your school's IT to allow WebSockets for wordfire.no.");
 });
 
 test("round-trip failing: messages get lost", () => {

@@ -24,6 +24,27 @@ export function barShown(s) {
   return s.hovered || s.focused || s.paused || s.now - s.movedAt < HIDE_MS;
 }
 
+/** How long the one-time hint "Move the mouse for controls" shows, at most. */
+export const HINT_MS = 6000;
+
+/**
+ * Whether the one-time hint starts now: in a running game (not paused, no Sudden death announcement,
+ * the ⚙ overlay shut) on a computer that hasn't seen it, once the bar is hidden. It then sits where the
+ * bar was. The page marks it seen as it starts, so it shows on a computer's first game only.
+ * @param {{ seen: boolean, phase: string, paused: boolean, announcing: boolean, barShown: boolean, overlayOpen: boolean }} s
+ */
+export function hintStarts(s) {
+  return !s.seen && s.phase === "playing" && !s.paused && !s.announcing && !s.overlayOpen && !s.barShown;
+}
+
+/**
+ * Whether the hint is on screen: from when it began (`at`), for HINT_MS, until the mouse moves.
+ * @param {{ at: number | null, now: number, movedAt: number }} s
+ */
+export function hintVisible(s) {
+  return s.at !== null && s.now - s.at < HINT_MS && s.movedAt <= s.at;
+}
+
 /**
  * The one-line summary of the setup for the lobby corner.
  * @param {LobbySetup | undefined} setup
@@ -91,10 +112,15 @@ export function suddenDeathButton(view, armed) {
   return armed ? cmdButton("suddenDeath", hint ? `Sudden death now? ${hint}` : "Sudden death now?", "armed") : cmdButton("suddenDeath", "Sudden death", "sudden");
 }
 
+/** The wall's words on the results: only strings. The same list the control panel copies. @param {any} view @returns {string[]} */
+export const barWords = (view) =>
+  (Array.isArray(view?.results?.words) ? view.results.words : []).filter((/** @type {unknown} */ w) => typeof w === "string");
+
 /**
- * The bar, or "" in the lobby.
+ * The bar, or "" in the lobby. On the results, a box with the words follows the toolbar once the
+ * clipboard has refused (`copyFallback`), outside it, so it stays when the bar hides.
  * @param {any} view the projector or control view
- * @param {{ endArmed: boolean, sdArmed?: boolean, soundText: string }} ui
+ * @param {{ endArmed: boolean, sdArmed?: boolean, soundText: string, copied?: boolean, copyFallback?: boolean }} ui
  * @returns {string}
  */
 export function renderHostBar(view, ui) {
@@ -106,6 +132,7 @@ export function renderHostBar(view, ui) {
   if (results) {
     buttons.push(cmdButton("playAgain", "Play again"));
     if (view.results?.step !== "words") buttons.push(cmdButton("showWords", "Show words"));
+    if (barWords(view).length) buttons.push(`<button type="button" class="copy-words" data-copy-words>${ui.copied === true ? "Copied" : "Copy words"}</button>`);
   } else {
     buttons.push(view.paused ? cmdButton("resume", "▶ Resume") : cmdButton("pause", "❚❚ Pause"));
     buttons.push(cmdButton("skip", "Skip letters"));
@@ -115,5 +142,8 @@ export function renderHostBar(view, ui) {
   }
   buttons.push(`<button type="button" data-more>⚙ More settings</button>`);
   buttons.push(`<button type="button" data-sound>${esc(ui.soundText)}</button>`);
-  return `<div class="host-bar${results ? " top" : ""}" role="toolbar" aria-label="Game controls">${buttons.join("")}</div>`;
+  const box = results && ui.copyFallback === true && barWords(view).length
+    ? `<textarea class="bar-copybox" data-bar-copy-fallback readonly rows="6" aria-label="The words, to copy by hand">${esc(barWords(view).join("\n"))}</textarea>`
+    : "";
+  return `<div class="host-bar${results ? " top" : ""}" role="toolbar" aria-label="Game controls">${buttons.join("")}</div>${box}`;
 }

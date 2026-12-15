@@ -12,7 +12,8 @@
     "dev": "tsx scripts/dev-server.ts",
     "load-test": "tsx scripts/load-test.ts",
     "build:words": "tsx scripts/build-words.ts",
-    "screenshots": "tsx scripts/screenshots.ts"
+    "screenshots": "tsx scripts/screenshots.ts",
+    "icons": "tsx scripts/make-icons.ts"
   },
   "dependencies": {
     "@netlify/blobs": "11.1.12",

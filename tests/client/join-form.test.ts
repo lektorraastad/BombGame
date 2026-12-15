@@ -77,6 +77,6 @@ test("the cursor moves to the name only when the code has just become four lette
 });
 
 test("joinLink is the site and the room code", () => {
-  assert.equal(joinLink("https://wordfire.netlify.app", "ABCD"), "https://wordfire.netlify.app/?code=ABCD");
+  assert.equal(joinLink("https://wordfire.no", "ABCD"), "https://wordfire.no/?code=ABCD");
   assert.equal(joinLink("http://localhost:8080", "A B"), "http://localhost:8080/?code=A%20B");
 });

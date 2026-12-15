@@ -1098,6 +1098,50 @@ main.results { display: flex; flex-direction: column; align-items: center; text-
   background: none; color: var(--names); border: 0.2vh solid var(--muted); box-shadow: none;
 }
 .host-bar button:focus-visible { outline: 3px solid var(--spark); outline-offset: 2px; }
+/* A word from the wall, big (big-word.js): the game's tiles on the stage colour with its soft light,
+   over everything on the projector but the ⚙ overlay; the page sets the tiles' size to fit. */
+.step-words .r-word { cursor: pointer; }
+.bigword-layer { position: fixed; inset: 0; z-index: 8; cursor: pointer; }
+.bigword-layer[hidden] { display: none; }
+.big-word {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(ellipse at 50% 50%, var(--stage-light), var(--stage) 75%);
+}
+.big-tiles { white-space: nowrap; line-height: 1; }
+.big-tiles .tiles { flex-wrap: nowrap; max-width: none; }
+.big-back { position: absolute; left: 0; right: 0; bottom: 3.4vh; margin: 0; text-align: center; font-family: var(--font-read); font-size: max(2vh, 15px); color: var(--muted); }
+@media (prefers-reduced-motion: no-preference) {
+  .big-word .big-tiles { animation: big-pop 200ms ease-out both; }
+}
+@keyframes big-pop { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: none; } }
+
+/* The one-time hint (host-bar.js hintStarts): where the bar sits during a game, quiet, and only once
+   per computer. Muted text in a faint pill, the size of the bar's small buttons; never clickable. */
+.controls-hint {
+  position: fixed; z-index: 6; left: 50%; bottom: calc(1.6vh + 2.4vh); transform: translateX(-50%); margin: 0;
+  pointer-events: none; opacity: 0; visibility: hidden;
+  font-family: var(--font-read); font-size: max(2.2vh, 15px); color: var(--muted); white-space: nowrap;
+}
+.controls-hint span {
+  display: inline-block; padding: 0.9vh 2vh; border-radius: 999px;
+  background: color-mix(in srgb, var(--panel) 70%, transparent); border: 0.1vh solid color-mix(in srgb, var(--muted) 35%, transparent);
+}
+.controls-hint.on { opacity: 1; visibility: visible; }
+.overlay-open .controls-hint { left: calc((100vw - var(--overlay-w)) / 2); }
+@media (prefers-reduced-motion: no-preference) {
+  .controls-hint { transition: opacity 400ms ease, visibility 0s linear 400ms; }
+  .controls-hint.on { transition: opacity 400ms ease, visibility 0s; }
+}
+/* Copy words keeps one width when it says "Copied", so the bar doesn't jump. */
+.host-bar button.copy-words { min-width: 8em; } /* "Copy words" is 7.8em wide in Rubik 800 */
+/* The words to copy by hand, when the clipboard refused: under the bar, over the stage, so nothing
+   on the wall moves. It stays when the bar hides. */
+.bar-copybox {
+  position: fixed; z-index: 7; top: calc(1.6vh + 10vh); left: 50%; transform: translateX(-50%);
+  width: min(60vh, 90vw); box-sizing: border-box; font: inherit; font-family: var(--font-read); font-size: max(2vh, 15px);
+  background: var(--tile); color: var(--tile-ink); border: 0.3vh solid var(--tile-edge); border-radius: 1.2vh; padding: 1vh 1.4vh;
+}
+.overlay-open .bar-copybox { left: calc((100vw - var(--overlay-w)) / 2); }
 .host-bar.hidden { opacity: 0; transform: translate(-50%, 12px); pointer-events: none; }
 .host-bar.top.hidden { transform: translate(-50%, -12px); }
 @media (prefers-reduced-motion: no-preference) {

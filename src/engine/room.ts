@@ -1060,11 +1060,13 @@ export class Room {
   }
 
   /**
-   * Reports one counting event, only for modes that count. Nothing typed in sudden death is reported;
-   * only the game's end, so the normal part before it is saved. A bug in the counting never reaches the game.
+   * Reports one counting event, only for modes that count, except a game's start, which every mode
+   * reports (the games per week). So nothing typed in Everyone at once, or how it ends, is ever reported.
+   * Nothing typed in sudden death is reported; only the game's end, so the normal part before it is
+   * saved. A bug in the counting never reaches the game.
    */
   private emit(g: Game, e: CountEvent): void {
-    if (g.mode.counts !== true || !this.onCount) return;
+    if (!this.onCount || (g.mode.counts !== true && e.kind !== "game-start")) return;
     if (g.sudden === "on" && e.kind !== "game-end") return;
     try {
       this.onCount(e);

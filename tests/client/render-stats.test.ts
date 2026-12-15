@@ -100,3 +100,13 @@ test("a broken view does not throw", () => {
   assert.doesNotThrow(() => renderStats({} as any));
   assert.doesNotThrow(() => renderStats(null as any));
 });
+
+test("games per week: the heading, its line and one row per week (wordfire.no batch)", () => {
+  const t = text(renderStats(view({ weeks: [{ week: "2026-12-14", games: 7 }, { week: "2026-12-07", games: 0 }] })));
+  assert.match(t, /Games per week/);
+  assert.match(t, /Every game started with 4 or more players, in all three modes\. Practice and demo rooms aren&#39;t counted\. A game counts when it starts, so this won&#39;t match the Game lengths table, which only has finished Classic and Random games with a winner\./);
+  assert.match(t, /Week of 14 December 2026 7/);
+  assert.match(t, /Week of 7 December 2026 0/);
+  assert.match(text(renderStats(view({ weeks: [] }))), /Games per week .*Nothing counted yet/);
+  assert.doesNotMatch(renderStats(view({ weeks: [{ week: "<b>", games: 1 }] as any })), /<b>/);
+});

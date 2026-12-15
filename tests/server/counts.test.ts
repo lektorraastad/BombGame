@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  emptyCounts, bucket, cleanCounts, addCounts, GameTally, RoomWords,
+  emptyCounts, bucket, cleanCounts, addCounts, GameTally, RoomWords, weekOf, gameStartCounts,
   MAX_NEW_WORDS_PER_ROOM, MAX_WORDS, MIN_COUNTED_PLAYERS,
 } from "../../src/server/counting/counts.ts";
 import type { CountEvent } from "../../src/engine/counting.ts";
@@ -207,4 +207,84 @@ test("bad data is skipped at the door, the rest of the game still counts", () =>
   assert.equal(g[15], 1); assert.equal(g[12], 0); assert.equal(g[18], 0); assert.equal(g[21], 2);
   assert.equal(c.games.classic.normal[0][0], 1);
   assert.ok(cleanCounts(c));
+});
+
+// ---- games per week (the wordfire.no batch) ----
+
+/** What the live store held on 15 December 2026 (version 1, saved since 9 December): no weeks. */
+const STORED_BEFORE_WEEKS = (() => {
+  const zeros = (n: number) => Array(n).fill(0);
+  const totals = () => Object.fromEntries(["veryEasy", "easy", "medium", "hard"].map((l) => [l, { contains: zeros(4), starts: zeros(4), ends: zeros(4) }]));
+  const grid = () => Array.from({ length: 5 }, () => zeros(5));
+  const bySetup = (f: () => unknown) => ({ gentle: f(), normal: f(), fast: f(), custom: f() });
+  const raw: any = {
+    v: 1,
+    groups: { gentle: {}, normal: { "contains:st": [5, 3, 1, 2, 1, 1, 1, 0, 0, 1, 0, 0, 2, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0] }, fast: {}, custom: {} },
+    totals: bySetup(totals),
+    lengths: zeros(16),
+    games: { classic: bySetup(grid), random: bySetup(grid) },
+    refused: { zorp: [4, 1, 3] },
+    unknown: { flimp: [2, 2] },
+  };
+  raw.totals.normal.easy.contains = [5, 3, 1, 1];
+  raw.lengths[5] = 3;
+  raw.games.classic.normal[1][2] = 2;
+  return raw;
+})();
+
+test("weekOf: the Monday of the week, by UTC (a Sunday at 23:59 and the next Monday at 00:00 are different weeks)", () => {
+  assert.equal(weekOf(Date.UTC(2026, 11, 14, 0, 0)), "2026-12-14", "a Monday is its own week");
+  assert.equal(weekOf(Date.UTC(2026, 11, 15, 9, 30)), "2026-12-14");
+  assert.equal(weekOf(Date.UTC(2026, 11, 20, 23, 59, 59)), "2026-12-14", "Sunday 23:59");
+  assert.equal(weekOf(Date.UTC(2026, 11, 21, 0, 0)), "2026-12-21", "Monday 00:00");
+  assert.equal(weekOf(Date.UTC(2027, 0, 1, 12)), "2026-12-28", "across a new year");
+  assert.equal(weekOf(0), "1969-12-29");
+});
+
+test("gameStartCounts: one game in this week, and nothing else", () => {
+  const c = gameStartCounts(Date.UTC(2026, 11, 16, 10));
+  assert.deepEqual({ ...c.weeks }, { "2026-12-14": 1 });
+  const rest = { ...c, weeks: emptyCounts().weeks };
+  assert.deepEqual(rest, emptyCounts());
+});
+
+test("the counts stored before the weeks existed still load: no weeks yet, everything else as it was", () => {
+  const raw = JSON.parse(JSON.stringify(STORED_BEFORE_WEEKS));
+  const c = cleanCounts(raw);
+  assert.ok(c, "valid, never counts-invalid");
+  assert.deepEqual({ ...c!.weeks }, {});
+  assert.deepEqual(c!.groups.normal["contains:st"], raw.groups.normal["contains:st"]);
+  assert.deepEqual(c!.totals.normal.easy.contains, [5, 3, 1, 1]);
+  assert.equal(c!.lengths[5], 3);
+  assert.equal(c!.games.classic.normal[1][2], 2);
+  assert.deepEqual(c!.refused.zorp, [4, 1, 3]);
+  assert.deepEqual(c!.unknown.flimp, [2, 2]);
+  // A week added on top keeps every old number.
+  addCounts(c!, gameStartCounts(Date.UTC(2026, 11, 16)));
+  assert.equal(c!.weeks["2026-12-14"], 1);
+  assert.deepEqual(c!.refused.zorp, [4, 1, 3]);
+  assert.equal(c!.games.classic.normal[1][2], 2);
+  // And it reads back the same after a save (JSON).
+  assert.deepEqual(cleanCounts(JSON.parse(JSON.stringify(c))), c);
+});
+
+test("cleanCounts: weeks must be week dates with whole counts from 0 up; a broken weeks part is invalid like any other", () => {
+  const c = emptyCounts();
+  c.weeks["2026-12-14"] = 7;
+  const round = JSON.parse(JSON.stringify(c));
+  assert.deepEqual(cleanCounts(round), c);
+  for (const weeks of [[], "x", null, 5, { "2026-12-1": 1 }, { "2026-12-14x": 1 }, { "Monday": 1 }, { "2026-12-14": -1 }, { "2026-12-14": 1.5 }, { "2026-12-14": "1" }]) {
+    assert.equal(cleanCounts({ ...round, weeks }), null, JSON.stringify(weeks));
+  }
+});
+
+test("addCounts adds the weeks, and an empty week list stays empty", () => {
+  const a = emptyCounts();
+  addCounts(a, gameStartCounts(Date.UTC(2026, 11, 15)));
+  addCounts(a, gameStartCounts(Date.UTC(2026, 11, 16)));
+  addCounts(a, gameStartCounts(Date.UTC(2026, 11, 22)));
+  assert.deepEqual({ ...a.weeks }, { "2026-12-14": 2, "2026-12-21": 1 });
+  const b = emptyCounts();
+  addCounts(b, emptyCounts());
+  assert.deepEqual({ ...b.weeks }, {});
 });

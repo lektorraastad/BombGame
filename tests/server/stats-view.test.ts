@@ -95,3 +95,34 @@ test("totals, lengths and games are passed through", () => {
   assert.equal(v.games.classic.normal[1][2], 4);
   assert.equal(v.counting, "off");
 });
+
+// Games per week (wordfire.no batch): the last 12 weeks, newest first, from the first counted week.
+const DAY = 86_400_000;
+const MON_14_DEC_2026 = Date.UTC(2026, 11, 14);
+
+test("games per week: newest first, zeros inside the span, nothing before the first counted week", () => {
+  const c = emptyCounts();
+  c.weeks["2026-11-30"] = 3;
+  c.weeks["2026-12-14"] = 7;
+  const v = statsView(c, "live", words(), MON_14_DEC_2026 + 3 * DAY);
+  assert.deepEqual(v.weeks, [
+    { week: "2026-12-14", games: 7 },
+    { week: "2026-12-07", games: 0 },
+    { week: "2026-11-30", games: 3 },
+  ]);
+});
+
+test("games per week: at most the last 12 weeks, and a quiet week now still shows", () => {
+  const c = emptyCounts();
+  c.weeks["2026-01-05"] = 1;
+  c.weeks["2026-11-30"] = 2;
+  const v = statsView(c, "live", words(), MON_14_DEC_2026 + 14 * DAY);
+  assert.equal(v.weeks.length, 12);
+  assert.deepEqual(v.weeks[0], { week: "2026-12-28", games: 0 });
+  assert.deepEqual(v.weeks.find((w) => w.week === "2026-11-30"), { week: "2026-11-30", games: 2 });
+  assert.equal(v.weeks.some((w) => w.week === "2026-01-05"), false);
+});
+
+test("games per week: no weeks counted gives an empty list", () => {
+  assert.deepEqual(statsView(emptyCounts(), "live", words(), MON_14_DEC_2026).weeks, []);
+});
