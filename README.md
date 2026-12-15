@@ -10,6 +10,10 @@ The site has five pages:
 - **`/check/`**, the connection test for the school network.
 - **`/teachers`**, the "For teachers" page for colleagues: which mode to pick, what to say to the class, what to do if something goes wrong, a check of the school network, and a form to tell you about problems.
 
+**The address.** The game lives at **https://wordfire.no** (since 15 December 2026). The old address, wordfire.netlify.app, still works and does not forward to it: it's a spare in case a school's filter blocks wordfire.no.
+
+A computer remembers some things for each address separately: the key from the host link or **Remember me**, the last mode and setup, and **Back to room**. So on wordfire.no every computer starts fresh once: open the host link there (or type the passcode with **Remember me** ticked).
+
 Steps 1–4 are done once. After that, go straight to [Running a lesson](#running-a-lesson).
 
 ## Step 1: Put the files on GitHub
@@ -75,11 +79,11 @@ Other teachers can host a game without the passcode. They get one **host link**,
 4. Tick **Contains secret values**. Netlify then chooses the scopes itself (Builds, Functions and Runtime) and asks for a value per deploy context.
 5. Make up four words and a number with dashes between them, for example `maple-river-stone-42`. It must be **at least 16 characters**. A shorter one is ignored and the link stays off. Type the same value in **Production** and **Deploy Previews** (and **Branch deploys** if it is there). Leave **Local development** empty: that one is shown in plain text.
 6. Save the variable, then start a new deploy: **Deploys → Trigger deploy → Deploy project**. Wait for **Published**. (Do this after school: a deploy ends every game.)
-7. Check it: open `https://wordfire.netlify.app/api/health`. It should now say `"hostLink":"on"`. The secret itself is never shown there.
+7. Check it: open `https://wordfire.no/api/health`. It should now say `"hostLink":"on"`. The secret itself is never shown there.
 
-**The link** is your site address, then `/host#`, then the secret. For example `https://wordfire.netlify.app/host#maple-river-stone-42`. Send it to your colleagues by email or in a private message, not on a screen the class can see.
+**The link** is your site address, then `/host#`, then the secret. For example `https://wordfire.no/host#maple-river-stone-42`. Send it to your colleagues by email or in a private message, not on a screen the class can see.
 
-**What a teacher sees.** The page opens on a welcome ("You're in"). It says "Opening your host link…" for a moment. The secret disappears from the address bar at once, and the computer keeps a key instead, so next time the teacher can just open `wordfire.netlify.app/host`. The welcome has **Create a room**, **How a lesson works** (four steps) and **Try the demo** (a game with computer players, to practise alone). Every colleague must open the link once on each computer they teach from. A teacher's computer can create rooms and run the control panel. It cannot open the counts page (`/stats/`) or reset the counts: that stays with your passcode.
+**What a teacher sees.** The page opens on a welcome ("You're in"). It says "Opening your host link…" for a moment. The secret disappears from the address bar at once, and the computer keeps a key instead, so next time the teacher can just open `wordfire.no/host`. The welcome has **Create a room**, **How a lesson works** (four steps) and **Try the demo** (a game with computer players, to practise alone). Every colleague must open the link once on each computer they teach from. A teacher's computer can create rooms and run the control panel. It cannot open the counts page (`/stats/`) or reset the counts: that stays with your passcode.
 
 **If the link leaks, or a colleague leaves:** change the value of `HOST_LINK_SECRET` in the same place in Netlify and trigger a deploy. Every colleague's computer is signed out and needs the new link. **Your own computers that use the passcode are not signed out**, and changing `HOST_PASSCODE` does not sign out the teachers.
 
@@ -91,7 +95,7 @@ Other teachers can host a game without the passcode. They get one **host link**,
 
 ## Step 4: Check the deploy
 
-Open your site address with `/api/health` at the end, for example `https://your-site.netlify.app/api/health`. You should see a short line of text that starts with `{"ok":true` and lists the word counts, something like this:
+Open your site address with `/api/health` at the end, for example `https://wordfire.no/api/health`. You should see a short line of text that starts with `{"ok":true` and lists the word counts, something like this:
 
 ```
 {"ok":true,"words":{"dictionary":143007,"known":8510,"blockedWords":499,"blockedNames":312},"rooms":0,"startedAt":…}
@@ -103,7 +107,7 @@ Then try the game once yourself: open `/host` in one tab and `/` in two other ta
 
 ## Running a lesson
 
-1. **Open `/host`** on the laptop connected to the projector, for example `https://your-site.netlify.app/host`. On the front page (`/`) there is also a quiet **Host a game** button: in the top right corner on a laptop and at the very bottom on a phone. It shows only on a computer that can host.
+1. **Open `/host`** on the laptop connected to the projector, for example `https://wordfire.no/host`. On the front page (`/`) there is also a quiet **Host a game** button: in the top right corner on a laptop and at the very bottom on a phone. It shows only on a computer that can host.
    - **A colleague's first time:** open the host link once (see [Sharing Wordfire with colleagues](#sharing-wordfire-with-colleagues-the-host-link)). The page says "You're in" and the computer is remembered.
    - **A computer that isn't remembered** says "Open your host link on this computer". Click **I have the host passcode** if you are using the passcode, or **Join as a player** to leave.
 2. **Click Create a room.** On a computer that can host, the Create screen has **Mode** (Classic, Random, Everyone at once) and **Setup** (Gentle, Normal, Fast), each with one line saying what it means. They start on the last choice made on that computer, or on Classic and Normal. Nothing is made until you click **Create a room**. Under the button are four quiet links: **Try the demo**, **How a lesson works**, **Reconnect to a running room** and **Forget this computer**.
@@ -224,7 +228,7 @@ Messages a teacher sends with the Tell Roy form on `/teachers` are stored by Net
 - **Sudden death:** the turns before you clicked it count; nothing typed in sudden death counts, and neither does the game's length.
 
 **The counts page.**
-1. Open `https://wordfire.netlify.app/stats/` (this works once the counting is merged; until then, use the same path on the deploy preview).
+1. Open `https://wordfire.no/stats/`.
 2. Type the host passcode and click **Show the counts**. On a computer where you ticked **Remember me** with the passcode, the page says "Welcome back": just click **Show the counts**. A colleague's computer (one opened with the host link) can't open this page: it asks for the passcode, which only you have.
 3. You see plain tables: totals, accepted words by length, game lengths, the letter groups with the most results, the refused words and the accepted words that aren't on the word list. A word is only listed once it has been typed in at least 3 different rooms, and the page says how many more are waiting.
 
@@ -245,7 +249,7 @@ Speeds: **Slow** waits 3 to 6 seconds on a turn, **Normal** 1.5 to 4, and **Fast
 
 ## The connection test
 
-The connection test page now lives at **`/check/`**, for example `https://your-site.netlify.app/check/`. It checks whether the school network lets the game through.
+The connection test page now lives at **`/check/`**, for example `https://wordfire.no/check/`. It checks whether the school network lets the game through.
 
 1. Use a **school laptop** on the **school network**, not a phone hotspot. A student account is even better, because students may have stricter filters than teachers.
 2. Open the site address with `/check/` at the end. The four quick checks run by themselves in a few seconds.
@@ -256,7 +260,7 @@ The connection test page now lives at **`/check/`**, for example `https://your-s
 
 **Students can't connect, or their screen keeps saying "Can't reach the game. Retrying…"**
 - Check that they typed the address without `/host` at the end, and the right code.
-- Open `/check/` on a school laptop (a student account if you can). If a check is red, the school network or filter is blocking the game. Copy the results and paste them into the chat with Claude, or ask IT to allow your `netlify.app` address.
+- Open `/check/` on a school laptop (a student account if you can). If a check is red, the school network or filter is blocking the game. Copy the results and paste them into the chat with Claude, or ask IT to allow `wordfire.no`.
 - If only one or two laptops have trouble, try refreshing the page on those laptops.
 
 **The host page says "No host passcode is set."**

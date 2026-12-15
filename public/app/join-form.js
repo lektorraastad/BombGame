@@ -103,7 +103,7 @@ export function firstScreen(note) {
 
 /**
  * The address a student opens to join this room: the site and the room code, nothing else.
- * @param {string} origin e.g. "https://wordfire.netlify.app"
+ * @param {string} origin e.g. "https://wordfire.no"
  * @param {string} code
  * @returns {string}
  */

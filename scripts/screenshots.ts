@@ -3,7 +3,7 @@
 // browser pages through Playwright, at deviceScaleFactor 2. Projector shots are 1920×1080, student
 // shots 1366×768 (a school laptop). Files are docs/screenshots/<theme>-<nn>-<screen>.png.
 //
-// The browser pages are served at https://wordfire.netlify.app (the requests are answered by the
+// The browser pages are served at https://wordfire.no (the requests are answered by the
 // local server), so the projector shows the real address. Nothing is sent to Netlify.
 // The names are made up; no real student data.
 import { execFileSync } from "node:child_process";
@@ -23,7 +23,7 @@ if (!PLAYWRIGHT) {
 delete process.env.HOST_PASSCODE; // the dev server then uses "test"
 delete process.env.HOST_LINK_SECRET; // and its own host link secret (DEV_LINK_SECRET)
 const PASSCODE = "test";
-const SITE = "https://wordfire.netlify.app";
+const SITE = "https://wordfire.no";
 const OUT = new URL("../docs/screenshots/", import.meta.url);
 /** Every theme the game has (a new theme in THEME_IDS gets its pictures too). */
 const THEMES: readonly string[] = THEME_IDS;

@@ -6,8 +6,8 @@ import { esc } from "./escape.js";
 
 /** What to tell the teacher when a step fails, in the order the steps are looked at. */
 const FAILED = /** @type {const} */ ([
-  ["http", "The page loads, but the game server can't be reached from this network. Ask your school's IT to allow wordfire.netlify.app."],
-  ["ws-open", "Live connections are blocked on this network. Ask your school's IT to allow WebSockets for wordfire.netlify.app."],
+  ["http", "The page loads, but the game server can't be reached from this network. Ask your school's IT to allow wordfire.no."],
+  ["ws-open", "Live connections are blocked on this network. Ask your school's IT to allow WebSockets for wordfire.no."],
   ["round-trip", "Messages don't get through reliably on this network. Tell Roy with the form at the bottom of this page."],
 ]);
 

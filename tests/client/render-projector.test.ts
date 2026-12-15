@@ -579,7 +579,7 @@ test("lobby: Copy link sits in the bottom-right row, between the count and More 
 
 test("lobby: a long address (a deploy preview's) may wrap; the live one stays on one line", () => {
   const { room } = game({});
-  assert.match(draw(room, { site: "wordfire.netlify.app" }), /<p class="p-goto">Go to <strong>wordfire\.netlify\.app<\/strong>/);
+  assert.match(draw(room, { site: "wordfire.no" }), /<p class="p-goto">Go to <strong>wordfire\.no<\/strong>/);
   assert.match(draw(room, { site: "deploy-preview-24--wordfire.netlify.app" }), /<p class="p-goto long">Go to <strong>deploy-preview-24--wordfire\.netlify\.app<\/strong>/);
 });
 
