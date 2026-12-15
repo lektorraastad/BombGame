@@ -75,11 +75,43 @@ test("control form is generated from settingDecls", () => {
   }
 });
 
+test("the results offer Lock room and Unlock room, after Copy words, in overlay mode too", () => {
+  for (const overlay of [false, true]) {
+    const open = renderControl(resultsView("words"), ui({ overlay }));
+    assert.ok(/data-copy-words[^>]*>Copy words<\/button><button[^>]*data-cmd="lock"[^>]*>Lock room</.test(open), "Lock room after Copy words");
+    const v = resultsView("words");
+    v.locked = true;
+    assert.match(renderControl(v, ui({ overlay })), /<button[^>]*data-cmd="unlock"[^>]*>Unlock room</);
+  }
+});
+
+test("before a game the list shows only names: no Lives, Score or Ghost points, in overlay mode too", () => {
+  for (const overlay of [false, true]) {
+    const html = renderControl(view(), ui({ overlay }));
+    const list = html.slice(html.indexOf("ctl-players"));
+    assert.ok(!/<th>Lives<\/th>|<th>Score<\/th>|<th>Ghost points<\/th>/.test(list), "no number columns");
+    assert.ok(!html.includes("4242") && !html.includes("7373"), "no numbers");
+    assert.ok(list.includes("Mia") && list.includes("Rename") && list.includes("Kick"), "names with Rename and Kick");
+    assert.equal((list.match(/<tr>/g) ?? []).length, 3, "a head row and one row per player");
+    assert.equal((list.match(/<td/g) ?? []).length, 3 * 2, "name, state and Kick for each player");
+  }
+  const v = view();
+  v.players[0].connected = false;
+  v.players[1].spectator = true;
+  const html = renderControl(v, ui());
+  assert.ok(html.includes(">offline<") && html.includes(">next game<"), "offline and next game still show");
+  for (const phase of ["playing", "paused", "results"]) {
+    const g = renderControl(phase === "results" ? resultsView("words") : view({}, phase), ui());
+    assert.ok(g.includes("<th>Lives</th>") && g.includes("<th>Score</th>") && g.includes("<th>Ghost points</th>"), phase);
+  }
+});
+
 test("overlay hides private columns", () => {
-  const full = renderControl(view(), ui());
+  const full = renderControl(view({}, "playing"), ui());
   assert.ok(/score/i.test(full) && full.includes("4242"));
   assert.ok(/ghost points/i.test(full) && full.includes("7373"));
-  const overlay = renderControl(view(), ui({ overlay: true }));
+  const overlay = renderControl(view({}, "playing"), ui({ overlay: true }));
+  assert.ok(overlay.includes("<th>Lives</th>"), "the overlay keeps Lives");
   assert.ok(!/score/i.test(overlay), "no score column");
   assert.ok(!/ghost points/i.test(overlay), "no ghost points column");
   assert.ok(!overlay.includes("4242") && !overlay.includes("7373"));
@@ -169,10 +201,10 @@ test("only the buttons for now, never disabled", () => {
     assert.deepEqual(cmds(paused), ["resume", "skip", "end", "lock"]);
     assert.ok(btn(paused, "resume")![1].endsWith("Resume"));
     const results = renderControl(resultsView("awards"), ui({ overlay }));
-    assert.deepEqual(cmds(results), ["playAgain", "showWords"]);
+    assert.deepEqual(cmds(results), ["playAgain", "showWords", "lock"]);
     assert.equal(btn(results, "playAgain")![1], "Play again");
     assert.ok(/<button[^>]*data-copy-words[^>]*>Copy words</.test(results));
-    assert.deepEqual(cmds(renderControl(resultsView("words"), ui({ overlay }))), ["playAgain"], "no Show words on the wall");
+    assert.deepEqual(cmds(renderControl(resultsView("words"), ui({ overlay }))), ["playAgain", "lock"], "no Show words on the wall");
     for (const html of [lobby, playing, paused, results, renderControl(resultsView("words"), ui({ overlay }))]) {
       assert.equal((outsideSettings(html).match(/disabled/g) ?? []).length, 0, "nothing greyed out");
     }
@@ -180,7 +212,7 @@ test("only the buttons for now, never disabled", () => {
 });
 
 test("Lock room becomes Unlock room when locked", () => {
-  for (const phase of ["lobby", "playing"]) {
+  for (const phase of ["lobby", "playing", "results"]) {
     const v = view({}, phase);
     v.locked = true;
     const html = renderControl(v, ui());

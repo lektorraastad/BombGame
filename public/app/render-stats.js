@@ -148,6 +148,28 @@ function unknown(v) {
     table(["Word", "Times", "Rooms"], rows) + waiting(v.unknownWaiting));
 }
 
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** "14 December 2026" from "2026-12-14", or null for anything else. @param {unknown} week */
+function weekName(week) {
+  const m = typeof week === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(week) : null;
+  if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) return null;
+  return `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}`;
+}
+
+/** @param {any} v */
+function weeks(v) {
+  /** @type {unknown[][]} */
+  const rows = [];
+  for (const w of list(v.weeks)) {
+    const name = weekName(obj(w).week);
+    if (name) rows.push([`Week of ${name}`, num(obj(w).games)]);
+  }
+  return section("Games per week",
+    "Every game started with 4 or more players, in all three modes. Practice and demo rooms aren't counted. A game counts when it starts, so this won't match the Game lengths table, which only has finished Classic and Random games with a winner.",
+    table(["Week", "Games"], rows));
+}
+
 /**
  * The whole counts page below the sign-in: where the counts go, then the tables.
  * @param {any} view a StatsView from the server
@@ -158,6 +180,6 @@ export function renderStats(view) {
   const counting = label(COUNTING_LABEL, v.counting) ?? "off";
   return `<div class="stats">
 <p class="stats-counting">Counting: <strong>${esc(counting)}</strong></p>
-${totals(v)}${lengths(v)}${games(v)}${groups(v)}${refused(v)}${unknown(v)}
+${weeks(v)}${totals(v)}${lengths(v)}${games(v)}${groups(v)}${refused(v)}${unknown(v)}
 </div>`;
 }

@@ -161,8 +161,9 @@ test("style.css: the typing caret is steady; outside the bomb only the pops, the
   const moments = CSS.indexOf("/* ---- The moments");
   // The emoji page's own emoji pops when it changes (spec 4.8), and a new arrival's seat pops in. The
   // first screens' flame flickers, the room code's caret blinks and the o and r rise once (polish batch 1).
-  // The lobby's Start bomb grows and rings while the teacher points at it (animation item 2).
-  assert.deepEqual([...CSS.slice(0, moments).matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]).sort(), ["code-blink", "logo-flicker", "seat-pop", "start-grow", "start-ring", "tile-rise", "you-pop"]);
+  // The lobby's Start bomb grows and rings while the teacher points at it (animation item 2). A clicked
+  // word on the results wall pops in big (wordfire.no batch, 200 ms, in a motion block only).
+  assert.deepEqual([...CSS.slice(0, moments).matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]).sort(), ["big-pop", "code-blink", "logo-flicker", "seat-pop", "start-grow", "start-ring", "tile-rise", "you-pop"]);
 });
 
 test("style.css: the ⚙ panel slides in over 250 ms on the named panel curve, in a motion block only", () => {

@@ -117,3 +117,24 @@ export function forgetPractice(store) {
     /* nothing to forget */
   }
 }
+
+/** "Move the mouse for controls" shows on a computer's first game only. */
+export const HINT_STORE = "wordfire.controlsHint";
+
+/** Whether this computer has seen the controls hint. @param {Store} store @returns {boolean} */
+export function readHintSeen(store) {
+  try {
+    return store.getItem(HINT_STORE) === "seen";
+  } catch {
+    return false;
+  }
+}
+
+/** This computer has seen the controls hint: it never shows again. @param {Store} store */
+export function markHintSeen(store) {
+  try {
+    store.setItem(HINT_STORE, "seen");
+  } catch {
+    /* storage blocked: it may show once more */
+  }
+}

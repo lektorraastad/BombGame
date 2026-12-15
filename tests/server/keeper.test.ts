@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CountKeeper, SAVE_TRIES, type CountStore, type CountKey } from "../../src/server/counting/keeper.ts";
 import { memoryStore } from "../../src/server/counting/memory-store.ts";
-import { emptyCounts, cleanCounts, type Counts } from "../../src/server/counting/counts.ts";
+import { emptyCounts, cleanCounts, gameStartCounts, type Counts } from "../../src/server/counting/counts.ts";
 
 /** A game's counts: `n` lengths at 5 letters, and one refused word. */
 const game = (n = 1, word = "zzz"): Counts => {
@@ -195,4 +195,32 @@ test("target off: memory only, save does nothing", async () => {
   assert.equal((await keeper.current()).lengths[5], 5);
   await keeper.reset();
   assert.equal((await keeper.current()).lengths[5], 0);
+});
+
+// ---- games per week (the wordfire.no batch) ----
+
+test("a game's week saved on top of counts stored before the weeks existed keeps every old number", async () => {
+  const s = memoryStore();
+  const old: any = JSON.parse(JSON.stringify(game(4, "zorp")));
+  delete old.weeks; // what the live store held before this batch
+  await s.write("counts", old);
+  const { keeper, log } = make(s);
+  keeper.addGame(gameStartCounts(Date.UTC(2026, 11, 16)));
+  await keeper.save();
+  assert.deepEqual(log, ["counts-saved"], "never counts-invalid");
+  const c = stored(s);
+  assert.equal(c.lengths[5], 4);
+  assert.deepEqual(c.refused.zorp, [4, 0, 1]);
+  assert.deepEqual({ ...c.weeks }, { "2026-12-14": 1 });
+});
+
+test("reset empties the weeks too, and the backup keeps them", async () => {
+  const s = memoryStore();
+  const { keeper } = make(s);
+  keeper.addGame(gameStartCounts(Date.UTC(2026, 11, 16)));
+  await keeper.save();
+  await keeper.reset();
+  assert.deepEqual({ ...stored(s, "counts-previous").weeks }, { "2026-12-14": 1 });
+  assert.deepEqual({ ...stored(s).weeks }, {});
+  assert.deepEqual({ ...(await keeper.current()).weeks }, {});
 });

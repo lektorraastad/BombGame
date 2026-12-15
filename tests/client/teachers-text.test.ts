@@ -23,3 +23,17 @@ test("the opening line fits one line, the mode table is the page's size, a check
   assert.match(box, /border-radius: 10px/);
   assert.match(rule(".check-cross"), /color: var\(--refusal\)/);
 });
+
+test("Everyone at once: how long a game takes, and the line under the table (Roy, 15 December 2026)", () => {
+  assert.ok(page.includes(`<td data-label="A game takes">Usually much quicker than Classic. It depends on the class.</td>`));
+  assert.ok(page.includes("<p>A full class in Classic takes 20 to 25 minutes. Short on time? Start with Everyone at once, or click Sudden death in Classic or Random to end the game in a few minutes. For a new or weaker class, pick Gentle: easier letters, 3 lives and more time.</p>"));
+  assert.ok(!page.includes("It varies depending on student skill."));
+});
+
+test("Words we played: where Copy words is", () => {
+  assert.ok(page.includes("Copy words copies them, one per line. The button is on the bar at the top of the big screen and in the control panel."));
+});
+
+test("Words we played: a click on a word shows it big", () => {
+  assert.ok(page.includes("The button is on the bar at the top of the big screen and in the control panel. Click a word to show it big, for a quick class talk.</p>"));
+});

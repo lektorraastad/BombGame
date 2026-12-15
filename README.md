@@ -122,7 +122,7 @@ Then try the game once yourself: open `/host` in one tab and `/` in two other ta
 5. **Choose the game in the bottom-left corner of the projector screen:** under **Mode**, click **Classic**, **Random** or **Everyone at once**; under **Setup**, click **Gentle**, **Normal** or **Fast**. The line under Setup says what it means, for example "Mostly easy letters · 3 lives · 15–40 s". The computer remembers your mode, setup and theme, and the next room you create on it starts with them.
 6. **Click the bomb to start.** The bomb in the middle says "CLICK TO START" once two students have joined (before that it says "NEEDS 2 PLAYERS", or "NEEDS 1 MORE" with one student, and does nothing). You can also press Tab until the bomb is highlighted and press Enter.
    - **A tip to tell the students:** if a word is refused on their turn (a typo, say), it comes back in the box so they can fix it. **Esc** empties the box in one go (the screen says "Esc to clear"). The box also empties by itself when new letters come.
-7. **During the game, move the mouse to show the game bar** at the bottom of the screen: **Pause** (then **Resume**), **Skip letters**, **Sudden death** (Classic and Random), **End game**, **⚙ More settings** and **Sound**. The bar hides 2 seconds after the mouse stops, so the class only sees the game (it stays while the game is paused). **End game** asks "Really end?": click it a second time to end the game. After the game the bar is at the top of the screen, with **Play again** and **Show words**.
+7. **During the game, move the mouse to show the game bar** at the bottom of the screen: **Pause** (then **Resume**), **Skip letters**, **Sudden death** (Classic and Random), **End game**, **⚙ More settings** and **Sound**. The bar hides 2 seconds after the mouse stops, so the class only sees the game (it stays while the game is paused). On a computer's first game, a quiet line "Move the mouse for controls" shows once where the bar was, until the mouse moves or for 6 seconds, and never again on that computer. **End game** asks "Really end?": click it a second time to end the game. After the game the bar is at the top of the screen, with **Play again**, **Show words** and **Copy words**.
 8. **Running out of time? Click Sudden death.** It asks "Sudden death now?" with a rough time, for example "Sudden death now? About 3 min", so you can see whether it fits what is left of the lesson. Click it a second time to start. Everyone still in drops to one heart, the fuses get short (4 to 8 seconds, hidden), the letters get very easy, and nobody can win a heart back (no bonus hearts, no comebacks). "SUDDEN DEATH" shows under the bomb for 3 seconds, then stays as a tag in the corner. The game is still played to the last student standing, with the winner's finale. It can't be undone, and it lasts until the game ends; **Play again** starts a normal game with your usual settings.
    - **The time in the button** comes from how many students are still in: 2 to 6 about 1 min, 7 to 12 about 2 min, 13 to 16 about 3 min, 17 to 21 4–6 min, 22 to 27 6–8 min and 28 to 32 8–10 min. Only the games with 15 and 25 players were measured, so the others are rough.
    - **When to click it:** with about 4 minutes of the lesson left in a split lesson (15 students), and about 7 minutes with the whole class (25 to 30). Measured with computer players, three games each: sudden death lasted 2 min 47 s to 3 min 36 s with 15 players, and 5 min 53 s to 7 min 50 s with 25. Computer players give up on about one turn in five; a real class may be quicker or slower, so adjust after a lesson or two.
@@ -185,7 +185,9 @@ In the control panel you can:
 In the game bar at the top of the projector, or in the control panel (overlay, control window or phone):
 
 - **Show words** moves the projector to "Words we played" straight away, even in the middle of the fuse.
-- **Copy words** (control panel only) copies all the words on the wall, one per line. Paste them into a worksheet or Quizlet for a later lesson. The button says "Copied" for a moment. If your browser won't copy, the words appear in a small box: click in it, press Ctrl+A and then Ctrl+C. The words are copied in your browser only, and nothing is saved: once the room closes, they are gone.
+- **Copy words** (on the bar at the top of the big screen and in the control panel) copies all the words on the wall, one per line. Paste them into a worksheet or Quizlet for a later lesson. The button says "Copied" for a moment. If your browser won't copy, the words appear in a small box: click in it, press Ctrl+A and then Ctrl+C. The words are copied in your browser only, and nothing is saved: once the room closes, they are gone.
+- **Click a word to show it big, for a quick class talk** ("What does it mean? Use it in a sentence"). Click anywhere or press Esc to go back. This works on the projector only.
+- **Unlock room:** if you locked the room during the game, the control panel's results have **Unlock room**, so late students can join before **Play again**.
 
 Each laptop shows the same fuse and top three in the student's own circle, and beside it the student's private **Your game** card: how many words they played (on their turns, silently and as a ghost), their longest and rarest word, and any award they won. Only that student sees their own card. The laptops no longer show "Your score" at the end of a game.
 
@@ -219,20 +221,22 @@ The game was tested with 32 computer players answering at the same time on one t
 
 ## What Wordfire counts
 
-Wordfire keeps anonymous counts of answers and refused words to improve the letters. Never who typed what. It doesn't store nicknames, room codes or times, and a typed word only shows up on the stats page once it has been typed in at least 3 different rooms.
+Wordfire keeps anonymous counts of answers and refused words to improve the letters. Never who typed what. It doesn't store nicknames or room codes, or the day or time of anything. It also counts how many games are played each week on the whole site. A typed word only shows up on the stats page once it has been typed in at least 3 different rooms.
 
 Messages a teacher sends with the Tell Roy form on `/teachers` are stored by Netlify Forms (with the sender's IP address) and emailed to Roy. The form asks teachers not to write student names, and nothing from it is ever shown on the site.
 
-- **Not counted:** games with fewer than 4 players, **Everyone at once**, practice rooms (see the **Practice room** box under "Running a lesson") and demo rooms (**Try the demo**). Test copies (deploy previews) and your own computer never write to the real counts.
+- **Not counted:** games with fewer than 4 players, anything typed in **Everyone at once** (the game itself still counts in the games per week), practice rooms (see the **Practice room** box under "Running a lesson") and demo rooms (**Try the demo**). Test copies (deploy previews) and your own computer never write to the real counts.
 - A game ended early with **End game** still counts its turns, but not its length.
 - **Sudden death:** the turns before you clicked it count; nothing typed in sudden death counts, and neither does the game's length.
 
 **The counts page.**
 1. Open `https://wordfire.no/stats/`.
 2. Type the host passcode and click **Show the counts**. On a computer where you ticked **Remember me** with the passcode, the page says "Welcome back": just click **Show the counts**. A colleague's computer (one opened with the host link) can't open this page: it asks for the passcode, which only you have.
-3. You see plain tables: totals, accepted words by length, game lengths, the letter groups with the most results, the refused words and the accepted words that aren't on the word list. A word is only listed once it has been typed in at least 3 different rooms, and the page says how many more are waiting.
+3. You see plain tables: games per week (the last 12 weeks), totals, accepted words by length, game lengths, the letter groups with the most results, the refused words and the accepted words that aren't on the word list. A word is only listed once it has been typed in at least 3 different rooms, and the page says how many more are waiting.
 
 **Reset counts.** At the bottom of the counts page, click **Reset counts…**, type the host passcode (even on a remembered computer), then click **Reset all counts**. The counts start again from zero. One copy of the old counts is kept; the copy before that is replaced.
+
+If you ever publish an older deploy again, it keeps every count but loses the week numbers.
 
 ## Testing with bots (test copies only)
 

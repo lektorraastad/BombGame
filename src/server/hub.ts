@@ -15,7 +15,7 @@ import { validate } from "./protocol.ts";
 import type { ClientMsg, Role, ServerMsg } from "./protocol.ts";
 import { AttemptLimiter, passcodeMatches, makeHostKey, hostKeyValid, linkSecretUsable, makeTeacherKey, teacherKeyValid } from "./passcode.ts";
 import type { CountEvent } from "../engine/counting.ts";
-import { GameTally, RoomWords, type Counts } from "./counting/counts.ts";
+import { GameTally, RoomWords, MIN_COUNTED_PLAYERS, gameStartCounts, type Counts } from "./counting/counts.ts";
 import type { CountKeeper } from "./counting/keeper.ts";
 import { statsView, type StatsView } from "./counting/stats-view.ts";
 
@@ -506,7 +506,20 @@ export class Hub {
    * One counting event from a room. A game is tallied from its start; when it ends, an eligible game's
    * counts go to the keeper and are saved. A word on either block list is never counted. Nothing here
    * may break a game, and the log never names a word.
+   * A game's start also counts one game in this week (the games per week), in every mode, outside
+   * practice and demo rooms and with 4 or more players, saved at once: a game whose room closes before
+   * it ends is still in its week, though its turns are dropped.
    */
+  /** One game in this week, saved at once. On its own, so a failing save never stops the game's tally. */
+  private countWeek(keeper: CountKeeper): void {
+    try {
+      keeper.addGame(gameStartCounts(this.deps.now()));
+      keeper.save().catch(() => this.log("counts-error"));
+    } catch {
+      this.log("counts-error");
+    }
+  }
+
   private count(hr: HubRoom, e: CountEvent): void {
     const keeper = this.counting;
     if (!keeper) return;
@@ -516,7 +529,10 @@ export class Hub {
         hr.tally = null;
         return;
       }
-      if (e.kind === "game-start") hr.tally = new GameTally(hr.practice);
+      if (e.kind === "game-start") {
+        hr.tally = new GameTally(hr.practice);
+        if (!hr.practice && e.players >= MIN_COUNTED_PLAYERS) this.countWeek(keeper);
+      }
       const tally = hr.tally;
       if (!tally) return;
       if (e.kind === "refused") {
@@ -577,7 +593,7 @@ export class Hub {
       isKnown: (w) => checker.isKnown(w),
       isBlocked: (w) => checker.isBlocked(w) || this.blockedNames.has(w),
       levelOf: (key) => bank.levelOfKey(key),
-    });
+    }, this.deps.now());
   }
 
   /** A send from a promise: the connection may have closed meanwhile, so a failure is only logged. */

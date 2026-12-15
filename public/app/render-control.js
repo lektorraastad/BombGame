@@ -110,6 +110,8 @@ function top(view, ui) {
     btns.push(cmdButton("playAgain", "Play again"));
     if (view.results?.step !== "words") btns.push(cmdButton("showWords", "Show words"));
     if (wallWords(view).length) btns.push(`<button type="button" data-copy-words>${ui.copied ? "Copied" : "Copy words"}</button>`);
+    // A room locked during a game stays locked until someone unlocks it, so the results offer it too.
+    btns.push(lock);
   }
   const tag = `<span class="ctl-phase">${PHASE_LABEL[view.phase] ?? ""}</span>`;
   // The overlay sits on the projector, which shows its own logo, under its own "Control" header.
@@ -156,10 +158,15 @@ function status(view) {
   return `<p class="ctl-status">Prompt: <strong>${esc(view.prompt.text.toUpperCase())}</strong> (${TYPE_LABEL[view.prompt.type] ?? ""})${turn}</p>`;
 }
 
-/** @param {any} view @param {ControlUi} ui */
+/**
+ * The players. Before a game (the lobby) only the names: everyone's lives, score and ghost points
+ * are 0 there, and "Lives 0" reads as if everyone is out. The columns come back when the game starts.
+ * @param {any} view @param {ControlUi} ui
+ */
 function players(view, ui) {
+  const numbers = view.phase !== "lobby";
   const priv = !ui.overlay;
-  const head = `<tr><th>Name</th><th>Lives</th>${priv ? "<th>Score</th><th>Ghost points</th>" : ""}<th></th><th></th></tr>`;
+  const head = `<tr><th>Name</th>${numbers ? `<th>Lives</th>${priv ? "<th>Score</th><th>Ghost points</th>" : ""}` : ""}<th></th><th></th></tr>`;
   const rows = view.players
     .map((/** @type {any} */ p) => {
       const id = esc(p.id);
@@ -169,8 +176,8 @@ function players(view, ui) {
       const state = !p.connected ? "offline" : p.spectator ? "next game" : !p.alive && view.phase !== "lobby" ? "out" : "";
       const armed = ui.confirmKick === p.id;
       const kick = `<button type="button" class="small row-action kick${armed ? " armed" : ""}" data-action="kick" data-pid="${id}">${armed ? "Really kick?" : "Kick"}</button>`;
-      const cols = priv ? `<td>${esc(p.score)}</td><td>${esc(p.ghostPoints)}</td>` : "";
-      return `<tr><td class="name">${avatarImg(p.avatar)} ${name}</td><td>${esc(p.lives)}</td>${cols}<td class="state">${state}</td><td>${kick}</td></tr>`;
+      const cols = !numbers ? "" : `<td>${esc(p.lives)}</td>${priv ? `<td>${esc(p.score)}</td><td>${esc(p.ghostPoints)}</td>` : ""}`;
+      return `<tr><td class="name">${avatarImg(p.avatar)} ${name}</td>${cols}<td class="state">${state}</td><td>${kick}</td></tr>`;
     })
     .join("");
   const list = view.players.length ? `<table>${head}${rows}</table>` : `<p>No players yet.</p>`;

@@ -224,13 +224,22 @@ test("a prompt the mode asked not to count reports no prompt", async () => {
   assert.equal(prompts(events).length, 1);
 });
 
-test("Everyone at once reports nothing", async () => {
+test("Everyone at once reports only its start (for the games per week), never what is typed or how it ends", async () => {
   const { room, clock, events } = setup("everyone");
   room.submit(room.players()[0].id, answers(room)[0]);
   room.submit(room.players()[1].id, "zzzzq");
   await clock.advance(120_000);
   room.endGame();
-  assert.deepEqual(events, []);
+  assert.deepEqual(events, [{ kind: "game-start", mode: "everyone", setup: "custom", players: 4 }]);
+});
+
+test("a counting bug at the start of Everyone at once never breaks the game", async () => {
+  const { room, clock } = setup("everyone", {}, () => { throw new Error("boom"); });
+  assert.equal(room.phase, "playing");
+  assert.equal(room.submit(room.players()[0].id, answers(room)[0]).ok, true, "answers still go in");
+  await clock.advance(30_000);
+  room.endGame();
+  assert.equal(room.phase, "results");
 });
 
 test("game-end comes after the last prompt, without the pauses", async () => {

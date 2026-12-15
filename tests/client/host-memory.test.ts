@@ -89,3 +89,17 @@ test("forgetPractice removes the old wordfire.practice value, and never throws",
   const throwing = { getItem: () => null, setItem: () => {}, removeItem: () => { throw new Error("blocked"); } };
   assert.doesNotThrow(() => forgetPractice(throwing));
 });
+
+test("the controls hint: not seen on a new computer, seen once marked, and a broken store never throws", async () => {
+  const { readHintSeen, markHintSeen, HINT_STORE } = await import("../../public/app/host-memory.js");
+  assert.equal(HINT_STORE, "wordfire.controlsHint");
+  const s = fakeStore();
+  assert.equal(readHintSeen(s), false);
+  markHintSeen(s);
+  assert.equal(s.getItem(HINT_STORE), "seen");
+  assert.equal(readHintSeen(s), true);
+  assert.equal(readHintSeen(fakeStore({ [HINT_STORE]: "junk" })), false);
+  const broken = { getItem: () => { throw new Error("no"); }, setItem: () => { throw new Error("no"); }, removeItem: () => {} };
+  assert.equal(readHintSeen(broken), false);
+  assert.doesNotThrow(() => markHintSeen(broken));
+});

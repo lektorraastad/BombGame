@@ -138,6 +138,8 @@ const contexts: any[] = [];
 async function newPage(path: string, viewport: { width: number; height: number }): Promise<any> {
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2 });
   contexts.push(ctx);
+  // The one-time "Move the mouse for controls" hint (wordfire.no batch) would sit on every projector shot.
+  await ctx.addInitScript({ content: `try { localStorage.setItem("wordfire.controlsHint", "seen"); } catch {}` });
   await ctx.route(`${SITE}/**`, async (route: any) => {
     const u = new URL(route.request().url());
     const response = await route.fetch({ url: server.url + u.pathname + u.search });

@@ -8,7 +8,7 @@ import { createPromptBank } from "../../src/engine/prompts.ts";
 import { createWordChecker, type WordChecker } from "../../src/engine/words.ts";
 import { CountKeeper, type CountStore } from "../../src/server/counting/keeper.ts";
 import { memoryStore } from "../../src/server/counting/memory-store.ts";
-import { cleanCounts, emptyCounts, type Counts } from "../../src/server/counting/counts.ts";
+import { cleanCounts, emptyCounts, weekOf, type Counts } from "../../src/server/counting/counts.ts";
 import { health } from "../../src/server/health.ts";
 import { NO_BELLS } from "../../src/engine/bells.ts";
 import { makeDeps, makeTestChecker, fixturePrompts, fixtureBlocked, fixtureWords } from "../engine/helpers.ts";
@@ -113,7 +113,8 @@ test("a 4-player Classic game played to a winner is saved once, with the right g
   }
   await tick();
   assert.equal(view(r.host).phase, "results");
-  assert.equal(events.filter((e) => e === "counts-saved").length, 1);
+  // Two saves: the week at its start, the game at its end.
+  assert.equal(events.filter((e) => e === "counts-saved").length, 2);
   const c = saved(store)!;
   assert.ok(c, "saved");
   const groups = sumGroups(c);
@@ -126,7 +127,7 @@ test("a 4-player Classic game played to a winner is saved once, with the right g
   const games = Object.values(c.games.classic).flat().flat().reduce((a, b) => a + b, 0);
   assert.equal(games, 1);
   await tick();
-  assert.equal(events.filter((e) => e === "counts-saved").length, 1, "saved once");
+  assert.equal(events.filter((e) => e === "counts-saved").length, 2, "the game saved once");
 });
 
 test("a Random game counts too", async () => {
@@ -137,18 +138,83 @@ test("a Random game counts too", async () => {
   assert.equal(Object.values(c.games.random).flat().flat().reduce((a, b) => a + b, 0), 1);
 });
 
-test("a 3-player game, a practice room's game and an Everyone at once game save nothing", async () => {
+test("a 3-player game and a practice room's game save nothing, not even a week", async () => {
   const { hub, clock, store, events } = makeHub();
   await play(await room(hub, 3), clock);
   await play(await room(hub, 4, QUICK, true), clock);
+  assert.equal(store.raw.has("counts"), false);
+  assert.ok(!events.includes("counts-saved"));
+});
+
+// ---- games per week (the wordfire.no batch) ----
+
+/** The saved counts without their weeks: what every other part of the stats holds. */
+const withoutWeeks = (c: Counts) => ({ ...c, weeks: emptyCounts().weeks });
+
+test("an Everyone at once game adds one game to this week, and nothing else", async () => {
+  const { hub, clock, store, events } = makeHub();
   const every = await room(hub, 4, { mode: "everyone", startLives: 1, maxLives: 1 });
   every.host.send({ t: "cmd", cmd: "start" });
   await tick();
+  const week = weekOf(clock.now());
   every.host.send({ t: "cmd", cmd: "end" });
   for (let i = 0; i < 60 && view(every.host).phase !== "results"; i++) await clock.advance(1000);
   await tick();
-  assert.equal(store.raw.has("counts"), false);
-  assert.ok(!events.includes("counts-saved"));
+  const c = saved(store)!;
+  assert.deepEqual({ ...c.weeks }, { [week]: 1 });
+  assert.deepEqual(withoutWeeks(c), emptyCounts(), "nothing typed in it is counted");
+  assert.equal(events.filter((e) => e === "counts-saved").length, 1);
+});
+
+test("a Classic game counts in this week when it starts, before it ends, and once", async () => {
+  const { hub, clock, store } = makeHub();
+  const r = await room(hub, 4);
+  r.host.send({ t: "cmd", cmd: "start" });
+  await tick();
+  const week = weekOf(clock.now());
+  assert.equal(view(r.host).phase, "playing");
+  assert.deepEqual({ ...saved(store)!.weeks }, { [week]: 1 }, "counted at the start");
+  for (let i = 0; i < 400 && view(r.host).phase !== "results"; i++) await clock.advance(1000);
+  await tick();
+  const c = saved(store)!;
+  assert.deepEqual({ ...c.weeks }, { [week]: 1 }, "still once at the end");
+  assert.equal(Object.values(c.games.classic).flat().flat().reduce((a, b) => a + b, 0), 1, "the other counts as before");
+});
+
+test("End game and Sudden death: each game counts once in its week", async () => {
+  const { hub, clock, store } = makeHub();
+  const r = await room(hub, 4, { ...QUICK, startLives: 3, maxLives: 3 });
+  r.host.send({ t: "cmd", cmd: "start" });
+  await tick();
+  r.host.send({ t: "cmd", cmd: "end" });
+  await tick();
+  assert.equal(view(r.host).phase, "results");
+  r.host.send({ t: "cmd", cmd: "playAgain" });
+  await tick();
+  r.host.send({ t: "cmd", cmd: "start" });
+  await tick();
+  r.host.send({ t: "cmd", cmd: "suddenDeath" });
+  await tick();
+  for (let i = 0; i < 400 && view(r.host).phase !== "results"; i++) await clock.advance(1000);
+  await tick();
+  assert.deepEqual(Object.values(saved(store)!.weeks), [2]);
+});
+
+test("a week ends on Sunday by the server's clock: a game on Monday counts in the next week", async () => {
+  const { hub, clock, store } = makeHub();
+  // The fake clock starts on Thursday 1 January 1970: move it to Sunday 23:58 UTC.
+  await clock.advance(Date.UTC(1970, 0, 4, 23, 58) - clock.now());
+  const r = await room(hub, 4, { ...QUICK, startLives: 3, maxLives: 3 });
+  r.host.send({ t: "cmd", cmd: "start" });
+  await tick();
+  r.host.send({ t: "cmd", cmd: "end" });
+  await clock.advance(3 * 60_000);
+  await tick();
+  r.host.send({ t: "cmd", cmd: "playAgain" });
+  await tick();
+  r.host.send({ t: "cmd", cmd: "start" });
+  await tick();
+  assert.deepEqual({ ...saved(store)!.weeks }, { "1969-12-29": 1, "1970-01-05": 1 });
 });
 
 test("a demo room's games are never counted", async () => {
@@ -241,12 +307,13 @@ test("a keeper whose save throws doesn't stop the game or the next game", async 
   r.host.send({ t: "cmd", cmd: "settings", settings: QUICK });
   await tick();
   await play(r, clock);
-  assert.equal(events.filter((e) => e === "counts-error").length, 2);
+  // Each game's start (its week) and its end fail to save.
+  assert.equal(events.filter((e) => e === "counts-error").length, 4);
   const c = await keeper.current();
   assert.equal(Object.values(c.games.classic).flat().flat().reduce((a, b) => a + b, 0), 2, "both games were added");
 });
 
-test("a room closed mid-game counts nothing", async () => {
+test("a room closed mid-game is in its week (counted at the start) and in nothing else", async () => {
   const { hub, clock, store } = makeHub();
   const r = await room(hub, 4);
   r.host.send({ t: "cmd", cmd: "start" });
@@ -257,7 +324,9 @@ test("a room closed mid-game counts nothing", async () => {
   await clock.advance(31 * 60_000); // the paused room goes idle and closes, ending the game
   await tick();
   assert.equal(hub.roomCount(), 0);
-  assert.equal(store.raw.has("counts"), false);
+  const c = saved(store)!;
+  assert.deepEqual(Object.values(c.weeks), [1]);
+  assert.deepEqual(withoutWeeks(c), emptyCounts(), "its turns are dropped, as before");
 });
 
 // ---- the stats page ----

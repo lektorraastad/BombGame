@@ -1233,6 +1233,48 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     }
   });
 
+  test("the one-time hint: on a computer's first game it shows where the bar was for about 6 s, and never again (wordfire.no batch)", async () => {
+    const { host, code } = await hostRoom();
+    for (const name of ["Ann", "Ben", "Cat"]) await wsPlayer(code, name);
+    await host.locator(".seat").nth(2).waitFor({ timeout: WAIT });
+    assert.equal(await host.locator("#controls-hint.on").count(), 0, "not in the lobby");
+    await command(host, code, "start");
+    await host.locator(".p-classic").waitFor({ timeout: WAIT });
+    const hint = host.locator("#controls-hint.on");
+    await hint.waitFor({ timeout: WAIT });
+    const shownAt = Date.now();
+    assert.equal(await hint.textContent(), "Move the mouse for controls");
+    assert.equal(await host.evaluate(() => localStorage.getItem("wordfire.controlsHint")), "seen");
+    assert.equal(await host.locator("#hostbar .host-bar:not(.hidden)").count(), 0, "it shows where the bar was, while the bar is hidden");
+    await host.locator("#controls-hint:not(.on)").waitFor({ state: "attached", timeout: 9000 });
+    const after = Date.now() - shownAt;
+    assert.ok(after >= 5000 && after <= 7500, `gone after ${after} ms`);
+    // The next game, and a reload: never again on this computer.
+    await command(host, code, "end");
+    await command(host, code, "playAgain");
+    await command(host, code, "start");
+    await host.locator(".p-classic").waitFor({ timeout: WAIT });
+    await host.waitForTimeout(3500);
+    assert.equal(await host.locator("#controls-hint.on").count(), 0, "not in the second game");
+    await host.reload();
+    await host.locator(".p-classic").waitFor({ timeout: WAIT });
+    await host.waitForTimeout(3500);
+    assert.equal(await host.locator("#controls-hint.on").count(), 0, "not after a reload");
+    await closeContexts();
+  });
+
+  test("the hint goes at the first mouse move (wordfire.no batch)", async () => {
+    const { host, code } = await hostRoom();
+    for (const name of ["Ann", "Ben", "Cat"]) await wsPlayer(code, name);
+    await host.locator(".seat").nth(2).waitFor({ timeout: WAIT });
+    await command(host, code, "start");
+    await host.locator("#controls-hint.on").waitFor({ timeout: WAIT });
+    await host.mouse.move(300, 300);
+    await host.locator("#controls-hint:not(.on)").waitFor({ state: "attached", timeout: 2000 });
+    await host.locator("#hostbar .host-bar:not(.hidden)").waitFor({ timeout: 2000 });
+    await closeContexts();
+  });
+
   test("control on a second page (phone size) can pause and resume", async () => {
     const { host, code } = await hostRoom();
     const players = [await joinPlayer(code, "Ann"), await joinPlayer(code, "Ben")];
@@ -2065,6 +2107,87 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     assert.equal(text, alphabetical(seen).join("\n"));
     assert.equal(text, wall.join("\n"), "the same words as the wall");
     assert.equal(await ctl.locator("[data-copy-fallback]").isHidden(), true, "no fallback box when the copy works");
+  });
+
+  test("the projector's bar copies the same words as the control panel, keeps its width, and shows a box when the clipboard refuses (wordfire.no batch)", async () => {
+    const { host, code } = await everyoneGame(["Ann", "Ben", "Cat"]);
+    await host.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: server.url });
+    const ctl = await controlWindow(code, undefined, ["clipboard-read", "clipboard-write"]);
+    await command(host, code, "showWords");
+    await host.locator("#projector .step-words .r-word").first().waitFor({ timeout: WAIT });
+    const bar = await showBar(host);
+    const before = (await bar.locator("[data-copy-words]").boundingBox()).width;
+    await bar.locator("[data-copy-words]").click();
+    const copied = host.locator("#hostbar [data-copy-words]", { hasText: "Copied" });
+    await copied.waitFor({ timeout: WAIT });
+    assert.ok(Math.abs((await copied.boundingBox()).width - before) < 0.5, "Copied has Copy words' width");
+    const fromBar = await host.evaluate(() => navigator.clipboard.readText());
+    await ctl.click("[data-copy-words]");
+    await ctl.locator("[data-copy-words]", { hasText: "Copied" }).waitFor({ timeout: WAIT });
+    assert.equal(fromBar, await ctl.evaluate(() => navigator.clipboard.readText()), "the bar copies what the control panel copies");
+    await host.locator("#hostbar [data-copy-words]", { hasText: "Copy words" }).waitFor({ state: "attached", timeout: 4000 });
+    // The clipboard refuses: the words in a box under the bar, and nothing on the wall moves.
+    await host.evaluate('Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.reject(new Error("no")) }, configurable: true })');
+    const wall = await host.locator("#projector .r-wall").boundingBox();
+    await (await showBar(host)).locator("[data-copy-words]").click();
+    const box = host.locator("#hostbar [data-bar-copy-fallback]");
+    await box.waitFor({ timeout: WAIT });
+    assert.equal(await box.inputValue(), fromBar);
+    assert.deepEqual(await host.locator("#projector .r-wall").boundingBox(), wall, "the wall stays put");
+    await host.mouse.click(4, 1076);
+    await box.waitFor({ state: "detached", timeout: 3000 });
+  });
+
+  test("a click on a wall word shows it big: it fits, survives a redraw, keeps the bar away, and Esc closes it before the overlay (wordfire.no batch)", async () => {
+    const { host, code } = await everyoneGame(["Ann", "Ben", "Cat"]);
+    await command(host, code, "showWords");
+    const first = host.locator("#projector .step-words .r-word").first();
+    await first.waitFor({ timeout: WAIT });
+    const word = await first.getAttribute("data-word");
+    assert.equal(await first.evaluate((e: Element) => getComputedStyle(e).cursor), "pointer", "a hand over a word");
+    await first.click();
+    const big = host.locator("#bigword [data-big-word]");
+    await big.waitFor({ timeout: 3000 });
+    assert.equal((await big.locator(".big-tiles .tiles").textContent()).trim(), word);
+    assert.equal((await big.locator(".big-back").textContent()).trim(), "Click or press Esc to go back");
+    const row = await big.locator(".big-tiles").boundingBox();
+    assert.ok(row.width <= 1920 * 0.86 + 1 && row.height <= 1080 * 0.34 + 1, `fits: ${row.width} × ${row.height}`);
+    assert.ok(row.height >= 100, `big: ${row.height} px tall`);
+    // A new view redraws the projector: the big word stays.
+    await command(host, code, "lock");
+    await host.waitForTimeout(400);
+    assert.equal(await big.count(), 1, "a redraw keeps it");
+    // The mouse moves: the bar stays hidden, so it never sits on the word.
+    await host.mouse.move(600, 500);
+    await host.mouse.move(640, 520);
+    await host.waitForTimeout(400);
+    assert.equal(await host.locator("#hostbar .host-bar:not(.hidden)").count(), 0, "no bar over the big word");
+    // A click anywhere closes it, and the bar comes back with the mouse.
+    await host.mouse.click(100, 100);
+    await big.waitFor({ state: "detached", timeout: 3000 });
+    await showBar(host);
+    // With the ⚙ overlay open, Esc closes the big word first, then the overlay.
+    const overlay = await openOverlay(host);
+    await host.locator("#projector .step-words .r-word").first().click();
+    await big.waitFor({ timeout: 3000 });
+    await host.keyboard.press("Escape");
+    await big.waitFor({ state: "detached", timeout: 3000 });
+    assert.equal(await overlay.isHidden(), false, "the overlay stays open");
+    await host.keyboard.press("Escape");
+    await overlay.waitFor({ state: "hidden", timeout: 3000 });
+    // Play again (from any window) closes it.
+    await host.locator("#projector .step-words .r-word").first().click();
+    await big.waitFor({ timeout: 3000 });
+    await command(host, code, "playAgain");
+    await big.waitFor({ state: "detached", timeout: WAIT });
+    assert.equal(await host.locator("#bigword").isHidden(), true);
+  });
+
+  test("a room locked during a game can be unlocked from the control panel's results (wordfire.no batch)", async () => {
+    const { code } = await everyoneGame(["Ann", "Ben", "Cat"], { duringGame: (host, code) => command(host, code, "lock") });
+    const ctl = await controlWindow(code);
+    await ctl.locator('#panel button[data-cmd="unlock"]', { hasText: "Unlock room" }).click();
+    await ctl.locator('#panel button[data-cmd="lock"]', { hasText: "Lock room" }).waitFor({ timeout: WAIT });
   });
 
   test("a refreshed projector keeps the words step", async () => {

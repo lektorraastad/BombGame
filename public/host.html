@@ -7,6 +7,23 @@
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#182238">
   <title>Wordfire: host</title>
+  <!-- The tab icon and the link preview (the wordfire.no batch): the same on every page, from npm run icons. -->
+  <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta name="description" content="Type a word with the bomb&#39;s letters in it, before it explodes.">
+  <link rel="canonical" href="https://wordfire.no/host">
+  <meta name="robots" content="noindex">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Wordfire">
+  <meta property="og:title" content="Wordfire: a word game for English lessons">
+  <meta property="og:description" content="Type a word with the bomb&#39;s letters in it, before it explodes.">
+  <meta property="og:url" content="https://wordfire.no/host">
+  <meta property="og:image" content="https://wordfire.no/wordfire-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The Wordfire bomb with the letters OR on it, beside the words: Type a word with the bomb&#39;s letters in it, before it explodes.">
+  <meta name="twitter:card" content="summary_large_image">
   <script>
     // The host link's secret leaves the address bar before the page's modules load; they read it from here.
     if (location.hash) { window.__wordfireHash = location.hash; history.replaceState(null, "", location.pathname + location.search); }
@@ -126,6 +143,8 @@
   </div>
   <div id="projector" class="projector" hidden></div>
   <div id="hostbar"></div>
+  <div id="bigword" class="bigword-layer" hidden></div>
+  <p id="controls-hint" class="controls-hint" aria-hidden="true"><span>Move the mouse for controls</span></p>
   <div id="netstatus" class="netstatus" hidden></div>
   <div id="overlay" class="overlay" hidden>
     <div class="overlay-bar"><span>Control</span><a id="overlay-window" href="#">Open in its own window</a><button id="overlayclose" type="button">Close</button></div>

@@ -12,12 +12,13 @@ import { createMotion } from "./motion.js";
 import { finaleCues } from "./finale.js";
 import { awardsShown } from "./render-results.js";
 import { cleanCode, codeSlots, firstScreen, joinLink } from "./join-form.js";
-import { safeStore, readHostKey, saveHostKey, forgetHostKey, readChoices, rememberChoices, createChoices, forgetPractice } from "./host-memory.js";
+import { safeStore, readHostKey, saveHostKey, forgetHostKey, readChoices, rememberChoices, createChoices, forgetPractice, readHintSeen, markHintSeen } from "./host-memory.js";
 import { claimLink, linkSecretFrom } from "./host-link.js";
 import { chooseCard, modeLine, createSetupLine, linkMessage } from "./host-cards.js";
 import { createPlayers, loadBotWords } from "./demo-players.js";
 import { rememberRoom, readLastRoom, forgetLastRoom, checkRoom, backLineHtml } from "./host-return.js";
-import { renderHostBar, barShown, barFocusAfter, END_CONFIRM_MS } from "./host-bar.js";
+import { renderBigWord, bigWordStays } from "./big-word.js";
+import { renderHostBar, barShown, barFocusAfter, barWords, hintStarts, hintVisible, END_CONFIRM_MS } from "./host-bar.js";
 
 const HOST_TOKEN = "bomb.hostToken";
 const HOST_CODE = "bomb.hostCode";
@@ -226,6 +227,8 @@ function showStart(text) {
   linkTimer = null;
   linkCopied = false;
   linkFallbackOpen = false;
+  clearCopyWords();
+  closeBigWord();
   hosting = false;
   demoBusy = false;
   view = null;
@@ -659,6 +662,7 @@ function draw(again = true) {
   // The Start button may be gone or greyed now (a student left): then the focus is not on it any more.
   focusOnBomb = keep === "[data-start]" && onBomb(document.activeElement);
   lobbyHover = pointerOnBomb || focusOnBomb;
+  if (bigWord !== null && !bigWordStays(shown, bigWord)) closeBigWord();
   drawBar(shown);
   // A new screen or window size can change the oval's shape: then draw once more with the real one.
   const box = document.querySelector("#projector .circle")?.getBoundingClientRect();
@@ -686,6 +690,9 @@ function draw(again = true) {
 const send = (msg) => conn?.send(msg) ?? false;
 
 $("projector").addEventListener("click", (ev) => {
+  // A word on "Words we played" shows big (big-word.js), in this browser only.
+  const word = /** @type {HTMLElement} */ (ev.target).closest("[data-word]");
+  if (word instanceof HTMLElement && view && word.dataset.word) return openBigWord(word.dataset.word);
   const el = /** @type {HTMLElement} */ (ev.target).closest("button");
   if (!el || !view) return;
   if (ev.detail > 0 && el.matches("[data-name-save], [data-name-remove], [data-name-close]")) return; // done on the press
@@ -875,6 +882,54 @@ function disarmSudden() {
 /** The bar's HTML as last rendered (not read back from the page, which spells it differently). */
 let barHtml = "";
 
+// Copy words on the results bar: "Copied" for a moment, or the words in a box under the bar when the
+// clipboard refuses. Both belong to one results screen: drawBar clears them when the results end.
+let wordsCopied = false;
+let barCopyFallback = false;
+/** @type {any} */ let wordsTimer = null;
+
+function clearCopyWords() {
+  if (wordsTimer !== null) clearTimeout(wordsTimer);
+  wordsTimer = null;
+  wordsCopied = false;
+  barCopyFallback = false;
+}
+
+/** Copy the wall's words, one per line, exactly what the control panel copies. Nothing is stored. */
+function copyWords() {
+  const words = barWords(view);
+  if (!words.length) return;
+  const refused = () => {
+    barCopyFallback = true;
+    draw();
+    const box = /** @type {HTMLTextAreaElement | null} */ ($("hostbar").querySelector("[data-bar-copy-fallback]"));
+    box?.focus();
+    box?.select();
+  };
+  const clip = navigator.clipboard;
+  if (!clip || typeof clip.writeText !== "function") return refused();
+  clip.writeText(words.join("\n")).then(() => {
+    wordsCopied = true;
+    barCopyFallback = false;
+    if (wordsTimer !== null) clearTimeout(wordsTimer);
+    wordsTimer = setTimeout(() => {
+      wordsTimer = null;
+      wordsCopied = false;
+      draw();
+    }, COPIED_MS);
+    draw();
+  }, refused);
+}
+
+// The box closes with the next click outside it (and outside Copy words, which opened it).
+document.addEventListener("pointerdown", (ev) => {
+  if (!barCopyFallback) return;
+  const t = ev.target instanceof Element ? ev.target : null;
+  if (t?.closest("[data-bar-copy-fallback], [data-copy-words]")) return;
+  barCopyFallback = false;
+  draw();
+});
+
 /**
  * Fills the bar for this screen. Only a change replaces it, so a button is never swapped under the
  * mouse or loses the focus; showing and hiding is only its class. @param {any} shown
@@ -882,7 +937,8 @@ let barHtml = "";
 function drawBar(shown) {
   // An armed Sudden death disarms once the button isn't offered any more (paused into "waiting", started, ended).
   if (sdArmed && shown?.suddenDeathButton !== "ready") disarmSudden();
-  const html = renderHostBar(shown, { endArmed, sdArmed, soundText: SOUND_TEXT[soundLevel] });
+  if (shown?.phase !== "results" && (wordsCopied || barCopyFallback || wordsTimer !== null)) clearCopyWords();
+  const html = renderHostBar(shown, { endArmed, sdArmed, soundText: SOUND_TEXT[soundLevel], copied: wordsCopied, copyFallback: barCopyFallback });
   if (html !== barHtml) {
     // A changed bar (Pause becomes Resume, End game asks "Really end?") keeps the focus in its place.
     const buttons = () => Array.from($("hostbar").querySelectorAll("button"));
@@ -897,20 +953,39 @@ function drawBar(shown) {
   showBar();
 }
 
-/** Shows or hides the bar from the mouse, the focus and the pause. */
+// The one-time hint "Move the mouse for controls": on a computer's first game, where the bar was once
+// it hides. Marked seen as it starts, so a reload never brings it back.
+let hintSeen = readHintSeen(store);
+/** @type {number | null} */ let hintAt = null;
+
+/** Shows or hides the bar from the mouse, the focus and the pause, and the one-time hint. */
 function showBar() {
   const bar = $("hostbar").querySelector(".host-bar");
+  const now = Date.now();
+  const paused = view?.phase === "paused" || view?.paused === true;
+  const announcing = motion.suddenAnnounce() !== null;
   const shown = bar !== null && barShown({
-    now: Date.now(),
+    now,
     movedAt,
     hovered: bar.matches(":hover"),
     // Only a keyboard focus keeps it: a clicked button keeps the focus too, and the bar would never hide.
     focused: bar.querySelector(":focus-visible") !== null,
-    paused: view?.phase === "paused" || view?.paused === true,
-    announcing: motion.suddenAnnounce() !== null,
+    paused,
+    // The bar steps aside for Sudden death's announcement, and never sits on a big word.
+    announcing: announcing || bigWord !== null,
   });
   bar?.classList.toggle("hidden", !shown);
   document.body.classList.toggle("bar-shown", shown);
+  const held = hosting && view ? motion.heldView(view) : null;
+  const phase = held ? String(held.phase) : "";
+  if (hintStarts({ seen: hintSeen, phase, paused, announcing, barShown: bar === null || shown, overlayOpen: overlayConn !== null })) {
+    hintSeen = true;
+    hintAt = now;
+    markHintSeen(store);
+  }
+  // It steps aside for the example words after an explosion, which with two rings sit on the same line.
+  const hintOn = phase === "playing" && !paused && !announcing && !motion.examplesShown(held) && hintVisible({ at: hintAt, now, movedAt });
+  $("controls-hint").classList.toggle("on", hintOn);
 }
 
 for (const type of ["pointermove", "pointerdown", "keydown"]) {
@@ -954,9 +1029,68 @@ $("hostbar").addEventListener("click", (ev) => {
     return draw();
   }
   if (cmd) return void send({ t: "cmd", cmd });
+  if (el.hasAttribute("data-copy-words")) return copyWords();
   if (el.hasAttribute("data-more")) return openOverlay();
   if (el.hasAttribute("data-sound")) return cycleSound();
 });
+
+// ---- a word from the wall, big (the wordfire.no batch): the projector only, nothing is sent ----
+
+/** The word shown big, or null. It lives in its own layer (#bigword), outside the redrawn screen. */
+/** @type {string | null} */ let bigWord = null;
+/** At most this share of the screen's width and height for the big word's tiles. */
+const BIG_W = 0.86;
+const BIG_H = 0.34;
+
+/** @param {string} word */
+function openBigWord(word) {
+  if (!bigWordStays(view ? motion.heldView(view) : null, word)) return;
+  bigWord = word;
+  const layer = $("bigword");
+  layer.innerHTML = renderBigWord(word);
+  layer.hidden = false;
+  fitBigWord();
+  showBar();
+}
+
+function closeBigWord() {
+  if (bigWord === null) return;
+  bigWord = null;
+  const layer = $("bigword");
+  layer.hidden = true;
+  layer.innerHTML = "";
+}
+
+/** The tiles as big as fit: at most BIG_W of the width and BIG_H of the height, on one line. */
+function fitBigWord() {
+  const row = /** @type {HTMLElement | null} */ ($("bigword").querySelector(".big-tiles"));
+  if (!row) return;
+  const fits = (/** @type {number} */ px) => {
+    row.style.fontSize = `${px}px`;
+    const r = row.getBoundingClientRect();
+    return r.width <= innerWidth * BIG_W && r.height <= innerHeight * BIG_H;
+  };
+  let lo = 8;
+  let hi = Math.max(lo, Math.floor(innerHeight * BIG_H));
+  if (fits(hi)) return;
+  while (hi - lo > 1) {
+    const m = Math.floor((lo + hi) / 2);
+    if (fits(m)) lo = m; else hi = m;
+  }
+  fits(lo);
+}
+
+// Any click on the big word closes it.
+$("bigword").addEventListener("click", () => closeBigWord());
+// Esc closes the big word before anything else Esc does on this page (the ⚙ overlay, the name box):
+// this listener runs first (on the window, in the capture phase) and stops the key there.
+window.addEventListener("keydown", (ev) => {
+  if (ev.key !== "Escape" || bigWord === null) return;
+  ev.preventDefault();
+  ev.stopImmediatePropagation();
+  closeBigWord();
+}, true);
+window.addEventListener("resize", () => { if (bigWord !== null) fitBigWord(); });
 
 // ---- the word wall: its tiles shrink to fit the screen, and never below MIN_TILE_PX tall ----
 
