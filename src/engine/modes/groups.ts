@@ -7,7 +7,7 @@ import type { SettingDecl } from "../types.ts";
 import { HEADS_UP, TURN_SETTINGS, makeTurnMode } from "./classic.ts";
 import { groupsPlan, type GroupsChoice } from "./groups-plan.ts";
 
-/** The game-wide state (`ctx.shared`). Only `phase`, `finalAt`, `circles` and `through` are public. */
+/** The game-wide state (`ctx.shared`). Only `phase`, `finalAt`, `circles`, `through` and `finalists` are public. */
 export type GroupsShared = {
   phase: "circles" | "final";
   finalAt: number;
@@ -19,7 +19,12 @@ export type GroupsShared = {
   seated: Record<number, PlayerId[]>;
   /** The open circle each closed circle's students watch (private). */
   watching: Record<number, number>;
+  /** The final's students, in its seat order (set when the final starts). */
+  finalists?: PlayerId[];
 };
+
+/** The changeover: "THE FINAL" and the finalists' names before the final's first turn. */
+export const FINAL_HOLD_MS = 4000;
 
 const DESCRIPTION = "The class in 2 to 4 circles, each with its own bomb, then one final circle.";
 
@@ -113,14 +118,37 @@ function repoint(ctx: ModeContext): void {
   }
 }
 
-/** After every explosion, offline skip or kick: the final may start (Task 5 fills this in). */
+/** After every explosion, offline skip or kick during the circles: watchers move on, and the final may start. */
 function afterChange(ctx: ModeContext): void {
+  if (sh(ctx).phase !== "circles") return;
   repoint(ctx);
-  checkFinal(ctx);
+  if (stillIn(ctx) <= sh(ctx).finalAt) startFinal(ctx);
 }
 
-/** The final starts when the total still in is at most `finalAt`. Not built yet. */
-function checkFinal(_ctx: ModeContext): void {}
+/**
+ * The final: every circle closes (its bomb, held turn and offline wait stop, so nobody loses anything),
+ * and everyone still in, the through students included, sits at one new table in a new random order,
+ * without comebacks. Hearts follow "Final hearts". The first turn waits FINAL_HOLD_MS for the changeover,
+ * then the final plays with the plain turn logic, so its "one player left" ends the game.
+ */
+function startFinal(ctx: ModeContext): void {
+  const s = sh(ctx);
+  if (s.phase !== "circles") return;
+  s.phase = "final";
+  const ids = new Set(ctx.allAlive().map((p) => p.id));
+  for (const pid of Object.values(s.through)) if (pid && isAlive(ctx, pid)) ids.add(pid);
+  const finalists = shuffle(ctx, [...ids]);
+  s.finalists = finalists;
+  if (finalists.length <= 1) {
+    ctx.endGame(finalists);
+    return;
+  }
+  const [fin] = ctx.seat([finalists], { comebacks: false });
+  if (!fin) return;
+  if (ctx.settings.finalHearts !== "keep") for (const pid of finalists) fin.revive(pid, 1);
+  fin.holdTurn(FINAL_HOLD_MS);
+  inner(fin).start(fin);
+}
 
 export const groupsMode: GameMode = {
   id: "groups",
@@ -170,6 +198,8 @@ export const groupsMode: GameMode = {
   },
   onSkip: (ctx) => inner(ctx).onSkip(wrap(ctx)),
   onSuddenDeath: (ctx) => inner(ctx).onSuddenDeath?.(wrap(ctx)),
+  finalOffered: (ctx) => sh(ctx).phase === "circles",
+  onStartFinal: (ctx) => startFinal(ctx),
   isOn: (ctx, pid) => inner(ctx).isOn(ctx, pid),
   nextUp: (ctx) => inner(ctx).nextUp?.(ctx),
   view(ctx) {
@@ -183,6 +213,7 @@ export const groupsMode: GameMode = {
     v.finalAt = s.finalAt;
     const through = s.through[ctx.table];
     if (through) v.through = through;
+    if (s.phase === "final" && s.finalists) v.finalists = s.finalists.filter((pid) => ctx.player(pid)); // a kicked finalist leaves the list
     return v;
   },
   overview(ctx) {

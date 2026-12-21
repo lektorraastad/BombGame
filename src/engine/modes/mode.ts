@@ -109,6 +109,10 @@ export interface GameMode {
   view(ctx: ModeContext): Record<string, unknown>;
   /** Optional: the fewest players a game needs (2 without it). */
   minPlayers?: number;
+  /** Optional: whether the host may start the mode's final now (Groups during the circles). Sudden death waits while it is offered. */
+  finalOffered?(ctx: ModeContext): boolean;
+  /** Optional: the host starts the final now (called with the main table's context, playing or paused). */
+  onStartFinal?(ctx: ModeContext): void;
   /** Optional: public data over every table (the projector's top line in Groups); called with the main table's context. */
   overview?(ctx: ModeContext): Record<string, unknown>;
 }

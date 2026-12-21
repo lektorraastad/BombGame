@@ -401,7 +401,23 @@ export class Room {
    */
   suddenDeathAllowed(): boolean {
     const g = this.game;
-    return !!g && this.running() && !!g.mode.onSuddenDeath && this.openTables(g).length === 1 && g.sudden === "off";
+    return !!g && this.running() && !!g.mode.onSuddenDeath && this.openTables(g).length === 1 && !this.finalOffered() && g.sudden === "off";
+  }
+
+  /** Whether the host may start the mode's final now (Groups during the circles); false with no running game. */
+  finalOffered(): boolean {
+    const g = this.game;
+    return !!g && this.running() && !!g.mode.finalOffered?.(this.mainTableOf(g).ctx);
+  }
+
+  /** The host starts the final now: at once while playing; while paused, its changeover waits for Resume. */
+  startFinal(): { ok: true } | { ok: false; reason: "not-running" | "not-allowed" } {
+    const g = this.game;
+    if (!g || !this.running()) return { ok: false, reason: "not-running" };
+    if (!g.mode.onStartFinal || !this.finalOffered()) return { ok: false, reason: "not-allowed" };
+    g.mode.onStartFinal(this.mainTableOf(g).ctx);
+    this.changed();
+    return { ok: true };
   }
 
   /**
@@ -411,7 +427,7 @@ export class Room {
   startSuddenDeath(): { ok: true } | { ok: false; reason: "not-running" | "not-allowed" | "already-on" } {
     const g = this.game;
     if (!g || !this.running()) return { ok: false, reason: "not-running" };
-    if (!g.mode.onSuddenDeath || this.openTables(g).length !== 1) return { ok: false, reason: "not-allowed" };
+    if (!g.mode.onSuddenDeath || this.openTables(g).length !== 1 || this.finalOffered()) return { ok: false, reason: "not-allowed" };
     if (g.sudden !== "off") return { ok: false, reason: "already-on" };
     if (this.phase === "paused") {
       g.sudden = "waiting";
@@ -790,7 +806,11 @@ export class Room {
       settings: this.settings,
       random: () => this.deps.random(),
       now: () => this.deps.now(),
-      alive: () => this.list.filter((p) => p.role === "player" && p.alive && t.members.includes(p.id)),
+      // In seat order: the order the table's members were seated in (the room's join order at table 0).
+      alive: () => t.members.flatMap((id) => {
+        const p = this.find(id);
+        return p && p.role === "player" && p.alive ? [p] : [];
+      }),
       prompt: () => t.prompt,
       newPrompt: () => this.newPrompt(g, t),
       armBomb: (ms, visible) => { if (this.live(g) && !t.closed) this.armBomb(g, t, ms, visible); },

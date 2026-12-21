@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { Room } from "../../src/engine/room.ts";
 import type { PlayerId } from "../../src/engine/room.ts";
 import { MODES, ACTIVITIES, settingsFor } from "../../src/engine/registry.ts";
-import { groupsMode } from "../../src/engine/modes/groups.ts";
+import { groupsMode, FINAL_HOLD_MS } from "../../src/engine/modes/groups.ts";
+import { AWAY_MS } from "../../src/engine/room.ts";
+import { placesOf } from "../../src/engine/endgame.ts";
 import { createPromptBank } from "../../src/engine/prompts.ts";
 import type { PromptBank } from "../../src/engine/prompts.ts";
 import { createWordChecker } from "../../src/engine/words.ts";
@@ -27,15 +29,18 @@ function checker() {
 }
 
 /** The real bank, counting the prompts dealt. */
-function countingBank(prompts: Prompt[]): PromptBank & { dealt: () => number } {
+function countingBank(prompts: Prompt[]): PromptBank & { dealt: () => number; stages: (number | undefined)[] } {
   const real = createPromptBank(prompts);
   let n = 0;
+  const stages: (number | undefined)[] = [];
   return {
     dealt: () => n,
+    stages,
     size: (b, t) => real.size(b, t),
     levelOfKey: (k) => real.levelOfKey(k),
     next(opts) {
       n++;
+      stages.push(opts.stage);
       return real.next(opts);
     },
   };
@@ -323,4 +328,349 @@ test("counts as its own mode", () => {
   const starts = events.filter((e) => e.kind === "game-start");
   assert.equal(starts.length, 1);
   assert.equal(starts[0].kind === "game-start" && starts[0].mode, "groups");
+});
+
+// ---- the final ----
+
+type Clock = { advance(ms: number): Promise<void> };
+const alive = (room: Room_) => room.players().filter((p) => p.role === "player" && p.alive).map((p) => p.id);
+const onTurn = (room: Room_) => room.players().filter((p) => room.isOn(p.id)).map((p) => p.id);
+const finalTable = (room: Room_) => {
+  const open = openTables(room);
+  assert.equal(open.length, 1);
+  return open[0];
+};
+
+/** 12 students, one heart each, 2 circles of 6, final at 4: circle a closes (7 still in), then b loses `fromB`. */
+async function twelve(clock: Clock, room: Room_, fromB: number) {
+  const [a, b] = openTables(room);
+  for (let i = 0; i < 5; i++) await explodeOnly(room, clock, a.id);
+  for (let i = 0; i < fromB; i++) await explodeOnly(room, clock, b.id);
+  return { a, b };
+}
+
+test("the final's hold is 4 seconds", () => {
+  assert.equal(FINAL_HOLD_MS, 4000);
+});
+
+test("the final starts at the final's size", async () => {
+  const { room, clock } = setup({ n: 12, settings: { startLives: 1 } });
+  const { a, b } = await twelve(clock, room, 2);
+  assert.equal(view(room, b.id).stillIn, 5);
+  assert.equal(view(room, b.id).phase, "circles");
+  await explodeOnly(room, clock, b.id);
+  const f = finalTable(room);
+  assert.ok(f.id > b.id);
+  assert.deepEqual([...f.members].sort(), alive(room).sort());
+  assert.equal(f.members.length, 4);
+  // The finalists come from both circles.
+  assert.ok(f.members.some((id) => a.members.includes(id)));
+  const v = view(room, f.id);
+  assert.equal(v.phase, "final");
+  assert.equal(v.group, undefined);
+  assert.deepEqual(v.finalists, v.seats);
+  assert.deepEqual([...(v.finalists as PlayerId[])].sort(), [...f.members].sort());
+  assert.equal(room.startsInMs(), 4000);
+  assert.equal(room.prompt(), null);
+  assert.deepEqual(room.overview(), { phase: "final", groups: 2, stillIn: 4, finalAt: 4 });
+  await clock.advance(3999);
+  assert.equal(room.prompt(), null);
+  await clock.advance(1);
+  assert.notEqual(room.prompt(), null);
+  assert.equal(onTurn(room).length, 1);
+  assert.ok(f.members.includes(onTurn(room)[0]));
+  // Every old circle's people see the final.
+  for (const p of room.players()) assert.equal(room.tableOf(p.id), f.id);
+});
+
+test("the final's seats are a new random order", async () => {
+  // Over a few seeds the final's seat order is not the room's join order every time.
+  let shuffled = false;
+  for (const seed of [1, 2, 3, 4, 5]) {
+    const { room, ids } = setup({ n: 12, seed });
+    assert.deepEqual(room.startFinal(), { ok: true });
+    const seats = view(room, finalTable(room).id).seats;
+    if (seats.join() !== ids.join()) shuffled = true;
+  }
+  assert.ok(shuffled);
+});
+
+test("9 to 7 starts one final", async () => {
+  // 21 students: 3 circles of 7, final at 7.
+  const { room, clock } = setup({ n: 21, settings: { startLives: 1 } });
+  const [a, b, c] = openTables(room);
+  assert.equal(view(room, a.id).finalAt, 7);
+  for (const t of [a, b, c]) for (let i = 0; i < 4; i++) await explodeOnly(room, clock, t.id);
+  assert.equal(view(room, a.id).stillIn, 9);
+  // a's and b's bombs go off in the same instant; c's later.
+  play(room, a.id);
+  play(room, b.id);
+  await clock.advance(1000);
+  play(room, c.id);
+  const cHolder = cur(room, c.id);
+  const before = room.tables().length;
+  await clock.advance(room.bombRemaining(a.id));
+  assert.equal(room.tables().length, before + 1);
+  const f = finalTable(room);
+  assert.equal(f.members.length, 7);
+  assert.equal(view(room, f.id).phase, "final");
+  assert.equal(player(room, cHolder).lives, 1);
+});
+
+test("9 to 8 with two bombs at once: the final starts with 8, and the second bomb never goes off", async () => {
+  // 24 students: 3 circles of 8, final at 8.
+  const { room, clock } = setup({ n: 24, settings: { startLives: 1 } });
+  const [a, b, c] = openTables(room);
+  for (const t of [a, b, c]) for (let i = 0; i < 5; i++) await explodeOnly(room, clock, t.id);
+  assert.equal(view(room, a.id).stillIn, 9);
+  play(room, a.id);
+  play(room, b.id);
+  const bHolder = cur(room, b.id);
+  await clock.advance(1000);
+  play(room, c.id);
+  await clock.advance(room.bombRemaining(a.id));
+  const f = finalTable(room);
+  assert.equal(f.members.length, 8);
+  assert.ok(f.members.includes(bHolder));
+  assert.equal(player(room, bHolder).lives, 1);
+  assert.equal(player(room, bHolder).alive, true);
+});
+
+test("a kick can start the final", async () => {
+  const { room, clock } = setup({ n: 12, settings: { startLives: 1 } });
+  const { b } = await twelve(clock, room, 2);
+  assert.equal(view(room, b.id).phase, "circles");
+  const waiting = b.members.find((id) => player(room, id).alive && id !== cur(room, b.id))!;
+  room.kick(waiting);
+  const f = finalTable(room);
+  assert.equal(f.members.length, 4);
+  assert.equal(view(room, f.id).phase, "final");
+});
+
+test("an offline skip can start the final", async () => {
+  const { room, clock } = setup({ n: 12, settings: { startLives: 1 } });
+  const { b } = await twelve(clock, room, 2);
+  const holder = cur(room, b.id);
+  room.disconnect(holder);
+  await clock.advance(AWAY_MS);
+  assert.equal(player(room, holder).alive, false);
+  const f = finalTable(room);
+  assert.equal(f.members.length, 4);
+  assert.equal(view(room, f.id).phase, "final");
+});
+
+test("an offline skip can bring a circle down to 1", async () => {
+  const { room, clock } = setup({ n: 12, settings: { startLives: 1 } });
+  const [a, b] = openTables(room);
+  for (let i = 0; i < 4; i++) await explodeOnly(room, clock, a.id);
+  const holder = cur(room, a.id);
+  room.disconnect(holder);
+  play(room, b.id); // b's fuse: 60 s again
+  await clock.advance(AWAY_MS);
+  assert.equal(player(room, holder).alive, false);
+  const survivor = a.members.find((id) => player(room, id).alive)!;
+  assert.equal(view(room, a.id).through, survivor);
+  assert.equal(room.tables().find((t) => t.id === a.id)!.closed, true);
+  assert.equal(view(room, b.id).phase, "circles");
+  assert.equal(view(room, b.id).stillIn, 7);
+});
+
+test("no student loses anything at the changeover", async () => {
+  const { room, clock } = setup({ n: 12, settings: { finalHearts: "keep" } });
+  await clock.advance(30_000);
+  const lives = room.players().map((p) => p.lives);
+  assert.deepEqual(room.startFinal(), { ok: true });
+  assert.deepEqual(room.players().map((p) => p.lives), lives);
+  // The old fuses would have gone off at 60 s; the final's first fuse goes off at 4 + 60 s.
+  await clock.advance(63_000);
+  assert.deepEqual(room.players().map((p) => p.lives), lives);
+});
+
+test("final hearts: one each, or keep their hearts", async () => {
+  for (const finalHearts of ["one", "keep"]) {
+    const { room, clock } = setup({ n: 12, settings: { startLives: 3, finalHearts } });
+    await clock.advance(60_000);
+    const lives = new Map(room.players().map((p) => [p.id, p.lives]));
+    assert.ok([...lives.values()].includes(2));
+    assert.deepEqual(room.startFinal(), { ok: true });
+    for (const p of room.players()) assert.equal(p.lives, finalHearts === "one" ? 1 : lives.get(p.id), `${finalHearts} ${p.nickname}`);
+  }
+});
+
+test("no comebacks in the final, for the circles' ghosts and the final's own", async () => {
+  const { room, clock } = setup({ n: 12, settings: { startLives: 1 } });
+  const [a] = openTables(room);
+  const circleGhost = cur(room, a.id);
+  await explodeOnly(room, clock, a.id);
+  assert.equal(player(room, circleGhost).alive, false);
+  assert.deepEqual(room.startFinal(), { ok: true });
+  const f = finalTable(room);
+  await clock.advance(FINAL_HOLD_MS);
+  const finalGhost = cur(room, f.id);
+  await clock.advance(room.bombRemaining(f.id));
+  assert.equal(player(room, finalGhost).alive, false);
+  for (let i = 0; i < 6; i++) {
+    assert.deepEqual(room.submit(circleGhost, freshWord(room, f.id)), { ok: true, kind: "ghost" });
+    assert.deepEqual(room.submit(finalGhost, freshWord(room, f.id)), { ok: true, kind: "ghost" });
+    play(room, f.id);
+  }
+  assert.equal(player(room, circleGhost).alive, false);
+  assert.equal(player(room, finalGhost).alive, false);
+});
+
+test("Start the final now", () => {
+  const before = setup({ n: 20, start: false }).room;
+  assert.equal(before.finalOffered(), false);
+  assert.deepEqual(before.startFinal(), { ok: false, reason: "not-running" });
+
+  const { room } = setup({ n: 19 });
+  assert.equal(openTables(room).length, 2);
+  assert.equal(room.finalOffered(), true);
+  assert.equal(room.suddenDeathAllowed(), false);
+  assert.deepEqual(room.startSuddenDeath(), { ok: false, reason: "not-allowed" });
+  assert.deepEqual(room.startFinal(), { ok: true });
+  const f = finalTable(room);
+  assert.equal(f.members.length, 19);
+  assert.equal(view(room, f.id).phase, "final");
+  assert.equal(room.finalOffered(), false);
+  assert.equal(room.suddenDeathAllowed(), true);
+  assert.deepEqual(room.startFinal(), { ok: false, reason: "not-allowed" });
+
+  const classic = setup({ n: 4, settings: { mode: "classic" } }).room;
+  assert.equal(classic.finalOffered(), false);
+  assert.deepEqual(classic.startFinal(), { ok: false, reason: "not-allowed" });
+  assert.equal(classic.suddenDeathAllowed(), true);
+});
+
+test("no Sudden death while one circle is left before the final", async () => {
+  const { room, clock } = setup({ n: 12, settings: { startLives: 1 } });
+  await twelve(clock, room, 0);
+  assert.equal(openTables(room).length, 1);
+  assert.equal(room.overview()!.stillIn, 7);
+  assert.equal(room.finalOffered(), true);
+  assert.equal(room.suddenDeathAllowed(), false);
+  assert.deepEqual(room.startSuddenDeath(), { ok: false, reason: "not-allowed" });
+});
+
+test("Sudden death in the final plays as in Classic", async () => {
+  const { room, clock } = setup({ n: 12, settings: { startLives: 3 } });
+  room.startFinal();
+  await clock.advance(FINAL_HOLD_MS);
+  assert.deepEqual(room.startSuddenDeath(), { ok: true });
+  assert.equal(room.suddenDeath(), "on");
+  for (const id of alive(room)) assert.equal(player(room, id).lives, 1);
+  assert.equal(room.bombVisible(), false);
+});
+
+test("pause during the changeover", async () => {
+  const { room, clock } = setup({ n: 12, settings: { finalHearts: "keep" } });
+  room.startFinal();
+  await clock.advance(1000);
+  room.pause();
+  await clock.advance(60_000);
+  assert.equal(room.startsInMs(), 3000);
+  room.resume();
+  assert.equal(room.startsInMs(), 3000);
+  await clock.advance(2999);
+  assert.equal(room.prompt(), null);
+  assert.equal(room.bombRemaining(), 60_000);
+  await clock.advance(1);
+  assert.notEqual(room.prompt(), null);
+  assert.equal(room.bombRemaining(), 60_000);
+  const lives = room.players().map((p) => p.lives);
+  await clock.advance(59_999);
+  assert.deepEqual(room.players().map((p) => p.lives), lives);
+  await clock.advance(1);
+  assert.equal(room.players().filter((p) => p.lives === 1).length, 1);
+});
+
+test("Start the final now while paused: the changeover waits for Resume", async () => {
+  const { room, clock } = setup({ n: 12, settings: { finalHearts: "keep" } });
+  await clock.advance(5000);
+  room.pause();
+  assert.deepEqual(room.startFinal(), { ok: true });
+  assert.equal(room.phase, "paused");
+  assert.equal(room.startsInMs(), 4000);
+  await clock.advance(120_000);
+  assert.equal(room.startsInMs(), 4000);
+  assert.equal(room.prompt(), null);
+  for (const p of room.players()) assert.equal(p.lives, 2);
+  room.resume();
+  await clock.advance(3999);
+  assert.equal(room.prompt(), null);
+  await clock.advance(1);
+  assert.notEqual(room.prompt(), null);
+  assert.equal(room.bombRemaining(), 60_000);
+});
+
+test("a turn held for its bell when the final starts never costs a heart", async () => {
+  const { room, clock } = setup({ n: 12, settings: { finalHearts: "keep" }, bells: { startMs: 1320, suddenMs: 1830 } });
+  for (const t of openTables(room)) assert.equal(room.startsInMs(t.id), 1320);
+  assert.deepEqual(room.startFinal(), { ok: true });
+  // The circles' bells would have rung at 1.32 s and their fuses gone off at 61.32 s; the final's goes off at 64 s.
+  await clock.advance(63_000);
+  for (const p of room.players()) assert.equal(p.lives, 2, p.nickname);
+});
+
+test("an offline wait running when the final starts never costs a heart", async () => {
+  const { room, clock } = setup({ n: 12, settings: { finalHearts: "keep" } });
+  const [a] = openTables(room);
+  const holder = cur(room, a.id);
+  room.disconnect(holder);
+  await clock.advance(3000);
+  assert.deepEqual(room.startFinal(), { ok: true });
+  // The circle's wait would have run out at 5 s.
+  await clock.advance(2500);
+  assert.equal(player(room, holder).lives, 2);
+  assert.equal(player(room, holder).alive, true);
+});
+
+test("the final ends like Classic", async () => {
+  const { room, clock } = setup({ n: 12, settings: { startLives: 1 } });
+  const out: PlayerId[] = [];
+  const [a, b] = openTables(room);
+  for (const t of [a, b, a]) {
+    out.push(cur(room, t.id));
+    await explodeOnly(room, clock, t.id);
+  }
+  assert.deepEqual(room.startFinal(), { ok: true });
+  const f = finalTable(room);
+  await clock.advance(FINAL_HOLD_MS);
+  while (room.phase === "playing") {
+    out.push(cur(room, f.id));
+    await clock.advance(room.bombRemaining(f.id));
+  }
+  assert.equal(room.phase, "results");
+  assert.equal(out.length, 11);
+  const winner = room.players().find((p) => !out.includes(p.id))!;
+  assert.deepEqual(room.winners, [winner.id]);
+  assert.deepEqual(placesOf(room).map((p) => [p.id, p.place]), [[winner.id, 1], [out[10], 2], [out[9], 3]]);
+  // Everyone's going-out moment follows the order across the circles and the final.
+  const byMoment = room.players().filter((p) => p.knockedAt !== null).sort((x, y) => x.knockedAt! - y.knockedAt!).map((p) => p.id);
+  assert.deepEqual(byMoment, out);
+});
+
+test("Rising in the final continues from the furthest circle", async () => {
+  const { room, bank } = setup({ n: 12, settings: { band: "rising" } });
+  const [a] = openTables(room);
+  // Circle a (6 students) deals its 7th prompt: lap 2. Circle b stays on lap 1.
+  for (let i = 0; i < 6; i++) play(room, a.id);
+  assert.equal(bank.stages.at(-1), 2);
+  room.startFinal();
+  assert.equal(bank.stages.at(-1), 2);
+});
+
+test("a kicked ghost of a closed circle leaves another circle's Random order alone", async () => {
+  const { room, clock } = setup({ n: 12, settings: { startLives: 1, order: "random" } });
+  const [a, b] = openTables(room);
+  for (let i = 0; i < 5; i++) await explodeOnly(room, clock, a.id);
+  assert.equal(room.tables().find((t) => t.id === a.id)!.closed, true);
+  const ghost = a.members.find((id) => !player(room, id).alive)!;
+  for (let i = 0; i < 3; i++) play(room, b.id);
+  const queue = [...(room.state(b.id).queue as PlayerId[])];
+  const current = cur(room, b.id);
+  room.kick(ghost);
+  assert.deepEqual(room.state(b.id).queue, queue);
+  assert.equal(cur(room, b.id), current);
+  assert.equal(view(room, b.id).phase, "circles");
 });
