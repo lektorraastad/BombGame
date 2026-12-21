@@ -95,7 +95,7 @@ Roy is a teacher, not a developer. Explain things in plain language, keep messag
 - **How we've built things so far:** test-first (watch each test fail before writing the code), a written design approved by Roy before any building, then a plan, then implementation with review. Keep that up.
 
 ## Where the game stands
-- **Groups: built, not merged.** On the branch `claude/quirky-allen-rbtoyx`, draft pull request lektorraastad/BombGame#__ (fill in the number). Roy tries it on its deploy preview before it goes to `main`.
+- **Groups: built, not merged.** On the branch `claude/quirky-allen-rbtoyx`, draft pull request lektorraastad/BombGame#31 (fill in the number). Roy tries it on its deploy preview before it goes to `main`.
 - **The wordfire.no batch: live** (merged into `main` on 15 December 2026, PR lektorraastad/BombGame#30, built as one draft pull request in parts A to E).
 - **The sound upgrade: live** (merged into `main` on 14 December 2026, PR lektorraastad/BombGame#29, after Roy tried it on its deploy preview). Every sound is 15% quieter than at first (`LEVEL_GAIN` Normal 0.85, Quiet 0.28), Roy's choice on 14 December. Small known points are listed in the pull request.
 - **Polish batch 1: live** (merged into `main` on 13 December 2026, PR lektorraastad/BombGame#28, built as eight pull requests into the `polish` branch, lektorraastad/BombGame#20 to #27, each tried on its deploy preview). Each of those pull requests lists the small things it left out. The `polish` branch itself got no Netlify build, so try a whole batch on the last pull request's deploy preview.
