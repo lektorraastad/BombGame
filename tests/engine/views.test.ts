@@ -568,7 +568,7 @@ test("projector view: setup in the lobby with mode, preset and the setup's value
 
 test("setup carries no score, token or player data", () => {
   const s = projectorView(lobbyRoom()).setup!;
-  assert.deepEqual(Object.keys(s).sort(), ["band", "fuseMax", "fuseMin", "mode", "preset", "roundTime", "startLives", "timerStyle", "turnTime"]);
+  assert.deepEqual(Object.keys(s).sort(), ["band", "fuseMax", "fuseMin", "groups", "minPlayers", "mode", "preset", "roundTime", "startLives", "timerStyle", "turnTime"]);
 });
 
 test("views: examplesPrompt is the exploded prompt, sent with the examples and never without them", async () => {
