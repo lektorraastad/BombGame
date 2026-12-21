@@ -8,6 +8,7 @@ import { ONE_RING_MAX, seatedPlayers } from "./circle-geometry.js";
 import { renderLogo } from "./logo.js";
 import { renderResults } from "./render-results.js";
 import { setupLine } from "./host-bar.js";
+import { renderGroups } from "./render-groups.js";
 
 /**
  * @typedef {{
@@ -75,6 +76,8 @@ export function demoStrip(view) {
 function screen(view, ui) {
   if (view.phase === "lobby") return lobby(view, ui);
   if (view.phase === "results") return results(view, ui);
+  // Groups' circles: one circle per table, side by side (render-groups.js).
+  if (Array.isArray(view.tables)) return renderGroups(view, ui);
   const mode = view.mode ?? {};
   if (Array.isArray(mode.seats)) return classic(view, ui);
   return everyone(view, ui);

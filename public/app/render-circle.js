@@ -8,6 +8,9 @@ import { avatarImg } from "./avatars.js";
 import { seatPosition, seatedPlayers, screenAngle, ONE_RING_MAX } from "./circle-geometry.js";
 import { tiles, matchedTiles, matchedText, promptLabel, shortestFirst } from "./tiles.js";
 
+/** Groups: the tag on the seat of a closed circle's student through to the final (approved words). */
+export const THROUGH_TAG = "Through to the final";
+
 /** Sudden death's announcement (approved words). */
 export const SUDDEN_TITLE = "SUDDEN DEATH";
 export const SUDDEN_SUB = "One heart each. Short fuses.";
@@ -39,6 +42,8 @@ export const suddenLine = (tag, cls) => `<${tag} class="${cls}" role="status"><s
  *   suddenAnnounce?: number | null,                // motion.suddenAnnounce(): ms since sudden death started, while its announcement shows
  *   seatButtons?: boolean,                         // the host's lobby: every seat is a button (data-seat = the public player id)
  *   nameBox?: { pid: string, armed: boolean, error: string } | null,  // the host's lobby: the box open at that seat
+ *   noBomb?: boolean,                              // Groups: a closed circle has no bomb (the centre stays empty)
+ *   through?: string | null,                       // Groups: this player's seat has the "Through to the final" tag
  * }} CircleOptions
  */
 /** @typedef {ReturnType<import("./motion.js").createMotion>} Motion */
@@ -230,8 +235,10 @@ export function renderCircle(view, opts) {
       const landing = land !== null && land.flight && pop === null;
       const refused = p.id === refusedPid && !spotShakes && refusedMs !== null;
       const typingShown = p.id === current && spot === null && typeof view.typing === "string";
+      const isThrough = typeof opts.through === "string" && p.id === opts.through;
       const cls = [
         "seat",
+        isThrough ? "through" : "",
         p.id === current ? "on" : "",
         p.alive ? "" : "out",
         pos.ring === 1 ? "ring-1" : "",
@@ -251,7 +258,9 @@ export function renderCircle(view, opts) {
       const name = nameShakes && refusedMs !== null
         ? `<span class="${nameClass(p.nickname)} shake" style="${late(refusedMs)}">${esc(p.nickname)}</span>`
         : `<span class="${nameClass(p.nickname)}">${esc(p.nickname)}</span>`;
-      const under = word(view, p, spot, refused && typingShown ? refusedMs : null, land, opts.pastWords === "text");
+      const under = isThrough
+        ? `<span class="through-tag">${THROUGH_TAG}</span>`
+        : word(view, p, spot, refused && typingShown ? refusedMs : null, land, opts.pastWords === "text");
       const sparked = opts.sparks instanceof Map ? spark(opts.sparks.get(p.id)) : "";
       const button = opts.seatButtons === true ? ` data-seat="${esc(p.id)}" role="button" tabindex="0" aria-label="Change ${esc(p.nickname)}"` : "";
       return `<div class="${cls}" style="${style}"${button}>${avatarImg(p.avatar)}${sparked}${name}${lives}${away}${answered}${under}</div>`;
@@ -273,7 +282,7 @@ export function renderCircle(view, opts) {
     const len = Array.from(w.word).length;
     fly = `<div class="fly-word" style="${late(wordMs)};--x:${to.left.toFixed(1)}%;--y:${to.top.toFixed(1)}%;--n:${Math.max(12, len)}" aria-hidden="true">${matchedTiles(w.word, w.prompt)}</div>`;
   }
-  const bomb = renderBomb(onScreen(opts, seated, current), opts.centre);
+  const bomb = opts.noBomb === true ? "" : renderBomb(onScreen(opts, seated, current), opts.centre);
   // In the projector's lobby the bomb is the Start button, so it takes keyboard focus and Enter.
   // A ready Start the teacher points at is hot: it grows from the time already gone (0 to 180 ms), so
   // a redraw (a student joining) carries on instead of dropping it back.
