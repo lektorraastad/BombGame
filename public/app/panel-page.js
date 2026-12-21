@@ -3,7 +3,7 @@
 import { renderControl, kickClick } from "./render-control.js";
 import { reasonText } from "./render-player.js";
 import { themeOf, stageColour } from "./theme.js";
-import { END_CONFIRM_MS } from "./host-bar.js";
+import { END_CONFIRM_MS, stillArmed } from "./host-bar.js";
 import { joinLink } from "./join-form.js";
 
 const KICK_CONFIRM_MS = 3000;
@@ -25,6 +25,8 @@ export function mountPanel(root, opts) {
   let endArmed = false;
   // Sudden death: the same two clicks ("Sudden death now?"), because it can't be undone.
   let sdArmed = false;
+  /** @type {string | null} */
+  let sdKind = null;
   /** @type {any} */ let sdTimer = null;
   /** @type {any} */ let endTimer = null;
   /** @type {string | null} */ let renaming = null;
@@ -187,6 +189,7 @@ export function mountPanel(root, opts) {
       send({ t: "cmd", cmd });
     } else {
       sdArmed = true;
+      sdKind = cmd === "startFinal" ? "final" : "ready";
       sdTimer = setTimeout(() => {
         sdTimer = null;
         sdArmed = false;
@@ -296,7 +299,7 @@ export function mountPanel(root, opts) {
         endTimer = null;
       }
       // Sudden death is only armed while the button is offered (not once paused into "waiting", started or ended).
-      if (sdArmed && v.suddenDeathButton !== "ready" && v.suddenDeathButton !== "final") {
+      if (sdArmed && !stillArmed(sdKind, v.suddenDeathButton)) {
         sdArmed = false;
         if (sdTimer !== null) clearTimeout(sdTimer);
         sdTimer = null;

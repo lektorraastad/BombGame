@@ -11,6 +11,8 @@ export interface GroupsPlan {
   finalAt: number;
   /** A hand-picked number gave circles under MIN_PER_CIRCLE, so it was lowered. */
   lowered: boolean;
+  /** The number of circles asked for (Auto: the automatic number). */
+  wanted: number;
   /** Circle sizes, largest first, differing by at most 1. */
   sizes: number[];
 }
@@ -34,6 +36,7 @@ export function groupsPlan(n: number, choice: GroupsChoice): GroupsPlan | null {
     circles,
     finalAt: Math.min(8, Math.round(n / 3)),
     lowered: circles < wanted,
+    wanted,
     sizes,
   };
 }

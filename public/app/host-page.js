@@ -18,7 +18,7 @@ import { chooseCard, modeLine, createSetupLine, linkMessage } from "./host-cards
 import { createPlayers, loadBotWords } from "./demo-players.js";
 import { rememberRoom, readLastRoom, forgetLastRoom, checkRoom, backLineHtml } from "./host-return.js";
 import { renderBigWord, bigWordStays } from "./big-word.js";
-import { renderHostBar, barShown, barFocusAfter, barWords, hintStarts, hintVisible, END_CONFIRM_MS } from "./host-bar.js";
+import { renderHostBar, barShown, barFocusAfter, barWords, hintStarts, hintVisible, END_CONFIRM_MS, stillArmed } from "./host-bar.js";
 
 const HOST_TOKEN = "bomb.hostToken";
 const HOST_CODE = "bomb.hostCode";
@@ -871,6 +871,8 @@ function disarmEnd() {
 
 /** Sudden death was clicked once: the next click starts it (it can't be undone). */
 let sdArmed = false;
+/** Which button was armed: "ready" (Sudden death) or "final" (Start the final now). @type {string | null} */
+let sdKind = null;
 /** @type {any} */ let sdTimer = null;
 
 function disarmSudden() {
@@ -936,7 +938,7 @@ document.addEventListener("pointerdown", (ev) => {
  */
 function drawBar(shown) {
   // An armed Sudden death disarms once the button isn't offered any more (paused into "waiting", started, ended).
-  if (sdArmed && shown?.suddenDeathButton !== "ready" && shown?.suddenDeathButton !== "final") disarmSudden();
+  if (sdArmed && !stillArmed(sdKind, shown?.suddenDeathButton)) disarmSudden();
   if (shown?.phase !== "results" && (wordsCopied || barCopyFallback || wordsTimer !== null)) clearCopyWords();
   const html = renderHostBar(shown, { endArmed, sdArmed, soundText: SOUND_TEXT[soundLevel], copied: wordsCopied, copyFallback: barCopyFallback });
   if (html !== barHtml) {
@@ -1021,6 +1023,7 @@ $("hostbar").addEventListener("click", (ev) => {
       send({ t: "cmd", cmd });
     } else {
       sdArmed = true;
+      sdKind = cmd === "startFinal" ? "final" : "ready";
       sdTimer = setTimeout(() => {
         disarmSudden();
         draw();

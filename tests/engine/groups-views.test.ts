@@ -171,12 +171,12 @@ test("the lobby's setup: minPlayers and the Groups plan", () => {
   const { room } = setup({ start: false });
   const s = projectorView(room).setup!;
   assert.equal(s.minPlayers, 12);
-  assert.deepEqual(s.groups, { circles: 3, finalAt: 8, lowered: false });
+  assert.deepEqual(s.groups, { circles: 3, finalAt: 8, lowered: false, wanted: 3 });
   const few = setup({ n: 11, start: false }).room;
   assert.equal(projectorView(few).setup!.groups, null);
   assert.equal(projectorView(few).setup!.minPlayers, 12);
   const lowered = setup({ n: 16, start: false, settings: { groups: "4" } }).room;
-  assert.deepEqual(projectorView(lowered).setup!.groups, { circles: 3, finalAt: 5, lowered: true });
+  assert.deepEqual(projectorView(lowered).setup!.groups, { circles: 3, finalAt: 5, lowered: true, wanted: 4 });
   room.updateSettings({ mode: "classic" });
   assert.equal(projectorView(room).setup!.minPlayers, 2);
   assert.equal(projectorView(room).setup!.groups, null);

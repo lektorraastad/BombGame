@@ -40,6 +40,7 @@ test("a hand-picked number that would give circles under 5 is lowered", () => {
   const a = groupsPlan(13, "4")!;
   assert.equal(a.circles, 2);
   assert.equal(a.lowered, true);
+  assert.equal(a.wanted, 4);
   const b = groupsPlan(15, "3")!;
   assert.equal(b.circles, 3);
   assert.equal(b.lowered, false);

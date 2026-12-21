@@ -58,7 +58,7 @@ export type LobbySetup = {
   /** The fewest players the chosen mode starts with (Groups 12, the others 2). */
   minPlayers: number;
   /** Groups only: the circles and the final's size for the players in the room now; null under 12 or in another mode. */
-  groups: { circles: number; finalAt: number; lowered: boolean } | null;
+  groups: { circles: number; finalAt: number; lowered: boolean; wanted: number } | null;
 };
 
 /** One circle on the projector during Groups' circles. A closed circle has no turn, letters or fuse. */
@@ -253,7 +253,7 @@ function tableScreen(room: Room, t?: number, overview?: Record<string, unknown> 
       timerStyle: String(st.timerStyle), fuseMin: num("fuseMin"), fuseMax: num("fuseMax"),
       turnTime: num("turnTime"), roundTime: num("roundTime"),
       minPlayers: MODES.find((m) => m.id === st.mode)?.minPlayers ?? 2,
-      groups: plan ? { circles: plan.circles, finalAt: plan.finalAt, lowered: plan.lowered } : null,
+      groups: plan ? { circles: plan.circles, finalAt: plan.finalAt, lowered: plan.lowered, wanted: plan.wanted } : null,
     };
   }
 
