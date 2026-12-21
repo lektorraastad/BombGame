@@ -845,7 +845,7 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
    Each oval is a little narrower and shorter than its box, so a side seat stays clear of the next
    circle's and a bottom seat clear of the host bar. Names are sized for the back of the room: at
    1920x1080 with up to 10 seats a circle about 30px with 2 circles and 27px with 3 or 4, smaller
-   steps above 10 and 16 seats (a hand-picked number of circles); checked with 19, 25 and 32. These
+   steps above 10 and 16 seats (a hand-picked number of circles; with 3, from 10 seats, below); checked with 19, 25, 31 and 32. These
    rules carry main and :has() so they win over the one-circle sizes above. */
 .p-groups .g-top {
   flex: none; margin: 0 0 1vh; font-family: var(--font-display); font-weight: 800; font-size: 3.6vh; line-height: 1.1; color: var(--names);
@@ -864,7 +864,15 @@ main.p-groups.groups-2 .g-table .p-ring .circle:not(:has(> .seat:nth-child(11)))
 main.p-groups.groups-3 .g-table .p-ring .circle:not(:has(> .seat:nth-child(11))) { --seat-size: min(3.7cqh, 5.45cqw); --bomb-size: min(31cqh, 45cqw); }
 main.p-groups.groups-4 .g-table .p-ring .circle:not(:has(> .seat:nth-child(11))) { --seat-size: min(6.5cqh, 3.75cqw); --bomb-size: min(44cqh, 26cqw); }
 main.p-groups.groups-2 .g-table .p-ring .circle:has(> .seat:nth-child(11)) { --seat-size: min(3.2cqh, 3.2cqw); --bomb-size: min(34cqh, 33cqw); }
-main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(11)) { --seat-size: min(3.2cqh, 4.7cqw); --bomb-size: min(28cqh, 40cqw); }
+/* Three circles of 10 or more (only a hand-picked 3, with 28 or more students): the narrow ovals crowd
+   their top and bottom seats, so the oval takes the box's whole height and a little more width, the
+   emoji and last word are a little smaller, and the names stay at about 25.5px. */
+main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(10)) { width: 88cqw; height: 100cqh; --seat-size: min(2.73cqh, 4.95cqw); --bomb-size: min(25cqh, 40cqw); }
+main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(10)) .seat .avatar { width: 1.5em; height: 1.5em; }
+main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(10)) .seat .last-word { font-size: 0.72em; }
+/* With 11 the two bottom seats sit side by side, closer than a seat is wide: each moves out a little. */
+main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(11)):not(:has(> .seat:nth-child(12))) > .seat:nth-child(6) { margin-left: 0.8em; }
+main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(11)):not(:has(> .seat:nth-child(12))) > .seat:nth-child(7) { margin-left: -0.8em; }
 main.p-groups.groups-4 .g-table .p-ring .circle:has(> .seat:nth-child(11)) { --seat-size: min(5.5cqh, 3.2cqw); --bomb-size: min(40cqh, 23cqw); }
 main.p-groups.groups-2 .g-table .p-ring .circle:has(> .seat:nth-child(17)) { --seat-size: min(2.75cqh, 2.7cqw); }
 main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(17)) { --seat-size: min(2.7cqh, 4cqw); }
