@@ -7,7 +7,7 @@ import { esc } from "./escape.js";
 const SETUPS = ["gentle", "normal", "fast", "custom"];
 const LEVELS = ["veryEasy", "easy", "medium", "hard"];
 const TYPES = ["contains", "starts", "ends"];
-const MODES = ["classic", "random"];
+const MODES = ["classic", "random", "groups"];
 
 /** @type {Record<string, string>} */
 const SETUP_LABEL = { gentle: "Gentle", normal: "Normal", fast: "Fast", custom: "Custom" };
@@ -16,7 +16,7 @@ const LEVEL_LABEL = { veryEasy: "very easy", easy: "easy", medium: "medium", har
 /** @type {Record<string, string>} */
 const TYPE_LABEL = { contains: "contains", starts: "starts with", ends: "ends with" };
 /** @type {Record<string, string>} */
-const MODE_LABEL = { classic: "Classic", random: "Random" };
+const MODE_LABEL = { classic: "Classic", random: "Random", groups: "Groups" };
 /** @type {Record<string, string>} */
 const COUNTING_LABEL = { live: "live", test: "test (not the real counts)", off: "off" };
 
@@ -166,7 +166,7 @@ function weeks(v) {
     if (name) rows.push([`Week of ${name}`, num(obj(w).games)]);
   }
   return section("Games per week",
-    "Every game started with 4 or more players, in all three modes. Practice and demo rooms aren't counted. A game counts when it starts, so this won't match the Game lengths table, which only has finished Classic and Random games with a winner.",
+    "Every game started with 4 or more players, in all four modes. Practice and demo rooms aren't counted. A game counts when it starts, so this won't match the Game lengths table, which only has finished Classic, Random and Groups games with a winner.",
     table(["Week", "Games"], rows));
 }
 

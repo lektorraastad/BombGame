@@ -288,3 +288,29 @@ test("addCounts adds the weeks, and an empty week list stays empty", () => {
   addCounts(b, emptyCounts());
   assert.deepEqual({ ...b.weeks }, {});
 });
+
+// ---- Groups as its own mode ----
+
+test("a finished counted Groups game adds to games.groups, not classic", () => {
+  const t = new GameTally(false);
+  t.take(start(25, "groups", "normal"));
+  t.take(prompt(P("st"), "accepted", 4000));
+  t.take(end(true, 12 * 60_000));
+  assert.equal(t.eligible(), true);
+  const c = t.toCounts(new RoomWords());
+  assert.equal(c.games.groups.normal[4][3], 1);
+  assert.equal(c.games.classic.normal.flat().reduce((a, b) => a + b, 0), 0);
+  assert.equal(c.games.random.normal.flat().reduce((a, b) => a + b, 0), 0);
+});
+
+test("counts saved before Groups (no groups key in games) still load, with groups all zeros", () => {
+  const raw = JSON.parse(JSON.stringify(STORED_BEFORE_WEEKS));
+  assert.equal(raw.games.groups, undefined);
+  const c = cleanCounts(raw);
+  assert.ok(c);
+  assert.equal(c!.games.classic.normal[1][2], 2);
+  assert.equal(c!.games.groups.normal.flat().reduce((a, b) => a + b, 0), 0);
+  assert.equal(c!.games.groups.fast.length, 5);
+  c!.games.groups.normal[1][1] = 3;
+  assert.equal(cleanCounts(JSON.parse(JSON.stringify(c)))!.games.groups.normal[1][1], 3);
+});
