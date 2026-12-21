@@ -5,7 +5,7 @@ import type { StatsView } from "./counting/stats-view.ts";
 
 export const MAX_MESSAGE_BYTES = 2000;
 
-export const COMMANDS = ["start", "pause", "resume", "skip", "end", "playAgain", "showWords", "lock", "unlock", "suddenDeath", "closeDemo"] as const;
+export const COMMANDS = ["start", "pause", "resume", "skip", "end", "playAgain", "showWords", "lock", "unlock", "suddenDeath", "closeDemo", "startFinal"] as const;
 export type SimpleCommand = (typeof COMMANDS)[number];
 
 /** The choices a new room is made with: only these three keys, each a short string. */
@@ -48,7 +48,7 @@ export type Role = "player" | "host" | "control";
 export type ServerMsg =
   | { t: "welcome"; role: Role; code: string; pid?: string; hostToken?: string; hostKey?: string }
   | { t: "view"; view: unknown }
-  | { t: "result"; ok: boolean; reason?: string; kind?: string }
+  | { t: "result"; ok: boolean; reason?: string; kind?: string; need?: number }
   | { t: "error"; reason: string }
   | { t: "kicked" }
   | { t: "stats"; view: StatsView }

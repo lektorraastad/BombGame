@@ -57,6 +57,9 @@ export type StartResult =
   | { ok: false; reason: "need-players"; need: number };
 export type { SubmitResult };
 
+/** What a change touched, when it is less than the whole room: a keystroke at one table. */
+export type ChangeScope = { typingAt: number };
+
 /** A player's latest accepted real-turn word and the prompt it answered. */
 export type LastWord = { word: string; prompt: { text: string; type: PromptType } };
 
@@ -136,7 +139,7 @@ export class Room {
   resultsStep: "awards" | "words" = "awards";
 
   private readonly blockedNames: string[];
-  private readonly onChange?: () => void;
+  private readonly onChange?: (scope?: ChangeScope) => void;
   private readonly onCount?: (e: CountEvent) => void;
   private readonly list: Player[] = [];
   private readonly bannedTokens = new Set<string>();
@@ -153,7 +156,8 @@ export class Room {
     checker: WordChecker;
     bank: PromptBank;
     blockedNames: Iterable<string>;
-    onChange?: () => void;
+    /** Told after every change; a keystroke with more than one table open passes its table as the scope. */
+    onChange?: (scope?: ChangeScope) => void;
     modes?: GameMode[];
     activities?: KnockoutActivity[];
     /** How rare a word is, for the Rarest awards; without word data every word is equally rare. */
@@ -562,7 +566,8 @@ export class Room {
     const seat = this.memberTable(g, pid);
     if (!seat || !this.isOn(pid) || g.mode.view(seat.ctx)?.current !== pid) return;
     seat.typing.set(pid, text.slice(0, MAX_TYPING));
-    this.changed();
+    // With several tables open, a keystroke changes only the screens of its own table.
+    this.changed(this.openTables(g).length > 1 ? { typingAt: seat.id } : undefined);
   }
 
   typingOf(pid: PlayerId): string | undefined {
@@ -1293,8 +1298,8 @@ export class Room {
     });
   }
 
-  private changed(): void {
+  private changed(scope?: ChangeScope): void {
     this.checkAway();
-    this.onChange?.();
+    this.onChange?.(scope);
   }
 }

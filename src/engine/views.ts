@@ -160,7 +160,7 @@ const containsOnly = (types: unknown) => Array.isArray(types) && types.length > 
 const running = (room: Room) => room.phase === "playing" || room.phase === "paused";
 
 /** Groups' circles (table ids, in order) while they play; null otherwise and in every other mode. */
-function circlesOf(room: Room): number[] | null {
+export function circlesOf(room: Room): number[] | null {
   if (!running(room) || room.overview()?.phase !== "circles") return null;
   const circles = room.context().shared.circles;
   return Array.isArray(circles) ? (circles as number[]) : null;
