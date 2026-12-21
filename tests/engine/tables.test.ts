@@ -333,3 +333,29 @@ test("watch() ignores a closed table", () => {
   assert.deepEqual(room.tables()[2].watchers, []);
   assert.equal(room.tableOf(evens[0]), 3);
 });
+
+test("offline skip per table, staggered: each student is skipped 5 s after their own disconnect", async () => {
+  const { room, clock } = setupTwo();
+  const on1 = curAt(room, 1);
+  const on2 = curAt(room, 2);
+  const lives = (id: string) => room.players().find((p) => p.id === id)!.lives;
+  const start = lives(on1);
+  assert.equal(lives(on2), start);
+  room.disconnect(on1);
+  await clock.advance(2_000);
+  room.disconnect(on2);
+  await clock.advance(AWAY_MS - 2_000 - 1);
+  assert.equal(lives(on1), start, "table 1: not yet");
+  assert.equal(curAt(room, 1), on1);
+  await clock.advance(1);
+  assert.equal(lives(on1), start - 1, "table 1: skipped 5 s after its own disconnect");
+  assert.notEqual(curAt(room, 1), on1);
+  assert.equal(lives(on2), start, "table 2 waits for its own 5 s");
+  assert.equal(curAt(room, 2), on2);
+  await clock.advance(2_000 - 1);
+  assert.equal(lives(on2), start, "table 2: not yet");
+  assert.equal(curAt(room, 2), on2);
+  await clock.advance(1);
+  assert.equal(lives(on2), start - 1, "table 2: skipped 5 s after its own disconnect");
+  assert.notEqual(curAt(room, 2), on2);
+});

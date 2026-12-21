@@ -234,7 +234,9 @@ export class Room {
     const g = this.game;
     if (g) {
       g.lastWords.delete(gone.id);
-      // The mode hears about it at the student's open table, else at the main one (never at a closed table).
+      // The order: the student's seat is looked up first; then they leave every table's members and
+      // watchers; only then does the mode hear about it (onPlayerGone), at that open table, else at the
+      // main one (never at a closed table). The mode's own seats still hold them at that point.
       const member = this.memberTable(g, gone.id);
       const seat = member && !member.closed ? member : this.tableAt(g);
       for (const t of g.tables) {
@@ -1279,20 +1281,20 @@ export class Room {
     if (!t.promptOpen) return;
     t.promptOpen = false;
     if (outcome === null || !t.promptCounted || !t.prompt) return;
-    const alive = t.ctx.alive();
     const silentOn = this.settings.silentAnswers === true;
     const ghostsOn = g.activity.id !== "none";
-    // The ghosts who could answer here: knocked out, connected, and seated at or watching this table.
-    const atTable = (pid: PlayerId) => t.members.includes(pid) || t.watchers.includes(pid);
+    // Who could answer here: connected players who see this table (tableOf, as submit() decides), the
+    // alive ones not on turn silently and the knocked-out ones as ghosts.
+    const sees = this.list.filter((p) => p.role === "player" && p.connected && this.tableOf(p.id) === t.id);
     this.emit(g, {
       kind: "prompt",
       prompt: t.prompt,
       outcome,
       upMs: this.playedMs(g, t.promptAt, t.promptPausedMs),
       refusedTries: t.promptRefused,
-      silent: { able: silentOn ? alive.filter((p) => p.connected && !g.mode.isOn(t.ctx, p.id)).length : 0, did: t.promptSilent.size },
+      silent: { able: silentOn ? sees.filter((p) => p.alive && !g.mode.isOn(t.ctx, p.id)).length : 0, did: t.promptSilent.size },
       ghost: {
-        able: ghostsOn ? this.list.filter((p) => p.role === "player" && !p.alive && p.connected && atTable(p.id)).length : 0,
+        able: ghostsOn ? sees.filter((p) => !p.alive).length : 0,
         did: t.promptGhost.size,
       },
     });

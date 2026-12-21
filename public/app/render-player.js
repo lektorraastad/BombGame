@@ -250,15 +250,17 @@ function suddenStatus(view, ui) {
 }
 
 /**
- * Groups' notes for the student's own circle: through to the final (their circle has closed), and, if
- * they are a ghost or out, which other circle they are watching. Empty in every other mode.
+ * Groups' notes for the student's own circle: through to the final (their circle has closed), and which
+ * other circle they are watching. The watching note promises silent answers only when the student can
+ * give one (never a ghost, the out screen, or with Silent answers off). Empty in every other mode.
  * @param {any} view
  */
 function circleNotes(view) {
   const me = view.me;
   const through = me.through === true ? `<p class="hint through-note">You're through to the final!</p>` : "";
+  const silent = me.canAnswerSilently === true ? " You can answer silently for points." : "";
   const watching = typeof me.watching === "number" || typeof me.watching === "string"
-    ? `<p class="hint watching-note">Watching group ${esc(me.watching)}. You can answer silently for points.</p>` : "";
+    ? `<p class="hint watching-note">Watching group ${esc(me.watching)}.${silent}</p>` : "";
   return through + watching;
 }
 
@@ -408,7 +410,8 @@ function waitingScreen(view, ui, paused, letters) {
   // The sound upgrade: the turn waits for the game start's (or Sudden death's) bell. The box opens with it.
   const ready = typeof view.startsInMs === "number" ? (view.mode?.current === me.id && typeof me.id === "string" ? "Get ready: you start!" : "Get ready…") : null;
   const hint = ready ?? (me.canAnswerSilently ? "You can answer silently for points" : "Wait for your turn");
-  // Groups: watching another circle, the watching note says it (once); the bell's "Get ready…" still shows.
+  // Groups: watching another circle, the watching note says it (once, and only if they can answer
+  // silently; there is no turn to wait for in that circle); the bell's "Get ready…" still shows.
   const watchingNote = typeof me.watching === "number" || typeof me.watching === "string";
   const hintLine = watchingNote && ready === null ? "" : `<p class="hint">${hint}</p>`;
   // Random with "You're next!" on: only this student's own view says so (never the projector).

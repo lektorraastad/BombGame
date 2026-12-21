@@ -1183,3 +1183,17 @@ test("the final: at once when less than the bell's time is left; a pause holds i
   now = 9000 + 1680; e.step(null);
   assert.deepEqual(p.order.filter((o) => o === "gameStart"), ["gameStart"]);
 });
+
+test("the final: Sudden death during the changeover cancels the game start's sound", () => {
+  const { order, sound } = recordingSound();
+  let now = 0;
+  const d = createSoundDriver(sound, () => now);
+  d.view(circles([table(1), table(2)]));
+  d.view(finalView([{ kind: "final" }]));
+  now = 1000;
+  d.view(finalView([{ kind: "sudden-death" }], { suddenDeath: true, startsInMs: 1830 }));
+  assert.equal(order.filter((o) => o === "suddenDeath").length, 1);
+  for (; now < 9000; now += 50) d.step(null);
+  d.view(finalView([], { suddenDeath: true, startsInMs: null }));
+  assert.ok(!order.includes("gameStart"), "Sudden death's sound plays alone");
+});

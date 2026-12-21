@@ -711,6 +711,8 @@ export function createSoundDriver(sound, now) {
       if (all) sound.chime();
       if (sudden) sound.suddenDeath();
       if (final) finalPending = true;
+      // Sudden death during the final's changeover: its own sound and bell, never the game start's over it.
+      if (sudden) { finalPending = false; finalStartAt = null; }
       // The final's start sound, timed from this view's wait; after a pause, from the resumed view's.
       if (finalPending && view.paused !== true && (final || finalStartAt === null)) {
         const wait = typeof view.startsInMs === "number" ? view.startsInMs - START_BELL_MS : 0;

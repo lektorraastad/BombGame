@@ -187,3 +187,17 @@ test("suddenDeathButton is \"final\" during the circles, on the host and control
   assert.equal(hostView(room).suddenDeathButton, "final");
   assert.equal(controlView(room).suddenDeathButton, "final");
 });
+
+test("a student who reloads mid-circles comes back to the same circle", () => {
+  const { room, ids } = setup({ n: 20 });
+  const pid = ids[7];
+  const before = (playerView(room, pid)!.mode as { seats: PlayerId[] }).seats;
+  assert.ok(before.includes(pid));
+  const table = room.tableOf(pid);
+  room.disconnect(pid);
+  const j = room.join("tok7", "Someone else");
+  assert.ok(j.ok && j.playerId === pid, "the same token is the same student");
+  assert.equal(room.tableOf(pid), table);
+  assert.deepEqual((playerView(room, pid)!.mode as { seats: PlayerId[] }).seats, before);
+  assert.equal(room.players().find((p) => p.id === pid)!.connected, true);
+});

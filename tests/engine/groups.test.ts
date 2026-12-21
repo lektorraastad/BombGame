@@ -674,3 +674,40 @@ test("a kicked ghost of a closed circle leaves another circle's Random order alo
   assert.equal(cur(room, b.id), current);
   assert.equal(view(room, b.id).phase, "circles");
 });
+
+// ---- the counts: who could answer, by the table each student sees ----
+
+const promptEvents = (events: CountEvent[], from: number) =>
+  events.slice(from).filter((e): e is Extract<CountEvent, { kind: "prompt" }> => e.kind === "prompt");
+
+test("counts: a through student watching another circle counts as able to answer silently", async () => {
+  const { room, clock, events } = setup({ n: 12, settings: { startLives: 1, knockout: "ghost", silentAnswers: true }, prompts: [ST, AN] });
+  const [a, b] = openTables(room);
+  for (let i = 0; i < 5; i++) await explodeOnly(room, clock, a.id);
+  const through = a.members.find((id) => player(room, id).alive)!;
+  assert.equal(room.tableOf(through), b.id);
+  const from = events.length;
+  assert.deepEqual(room.submit(through, freshWord(room, b.id)), { ok: true, kind: "silent" });
+  play(room, b.id);
+  const [e] = promptEvents(events, from);
+  // Circle b's 5 not on turn, and the through student watching it.
+  assert.deepEqual(e.silent, { able: 6, did: 1 });
+  assert.deepEqual(e.ghost, { able: 5, did: 0 });
+});
+
+test("counts: the circles' ghosts count as able to answer in the final", async () => {
+  const { room, clock, events } = setup({ n: 12, settings: { startLives: 1, knockout: "ghost", silentAnswers: true }, prompts: [ST, AN] });
+  const [a] = openTables(room);
+  for (let i = 0; i < 5; i++) await explodeOnly(room, clock, a.id);
+  assert.deepEqual(room.startFinal(), { ok: true });
+  await clock.advance(FINAL_HOLD_MS);
+  const f = finalTable(room);
+  const ghost = a.members.find((id) => !player(room, id).alive)!;
+  assert.equal(room.tableOf(ghost), f.id);
+  const from = events.length;
+  assert.deepEqual(room.submit(ghost, freshWord(room, f.id)), { ok: true, kind: "ghost" });
+  play(room, f.id);
+  const [e] = promptEvents(events, from);
+  assert.deepEqual(e.silent, { able: 6, did: 0 });
+  assert.deepEqual(e.ghost, { able: 5, did: 1 });
+});
