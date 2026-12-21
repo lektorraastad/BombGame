@@ -15,6 +15,8 @@ import type { CountEvent, PromptOutcome } from "./counting.ts";
 import type { SuddenDeath } from "./sudden-death.ts";
 import type { TurnBells } from "./bells.ts";
 import { NO_BELLS } from "./bells.ts";
+import type { Away, Bomb, Hold, Table } from "./table.ts";
+import { newTable } from "./table.ts";
 
 export type PlayerId = string;
 
@@ -53,14 +55,6 @@ export type StartResult =
   | { ok: false; reason: "need-2-players" | "no-prompts" | "already-running" | "unknown-mode" };
 export type { SubmitResult };
 
-type Bomb = { handle: unknown; endsAt: number; visible: boolean };
-/**
- * A turn waiting for its bell (game start, Sudden death): it starts at `endsAt` (or, while paused,
- * `remaining` after Resume) with the fuse the mode armed meanwhile. No letters, no box, no fuse till then.
- */
-type Hold = { handle: unknown; endsAt: number; remaining: number; fuse: { ms: number; visible: boolean } | null };
-/** The wait before an offline student on turn is skipped. */
-type Away = { g: Game; pid: PlayerId; handle: unknown; endsAt: number };
 /** A player's latest accepted real-turn word and the prompt it answered. */
 export type LastWord = { word: string; prompt: { text: string; type: PromptType } };
 
@@ -70,51 +64,25 @@ type Game = {
   knockMoment: number;
   mode: GameMode;
   activity: KnockoutActivity;
-  ctx: ModeContext;
-  prompt: Prompt | null;
-  recent: string[];
-  usedRoom: Set<string>;
+  /** The game's tables (one per bomb); every one-table mode has table 0 holding everyone. */
+  tables: Table[];
+  /** The mode's state shared by every table (`ctx.shared`). */
+  shared: Record<string, unknown>;
   usedByPlayer: Map<PlayerId, Set<string>>;
   /** Each player's private silent words, so a silent answer can't be repeated for points. */
   silentUsed: Map<PlayerId, Set<string>>;
   /** The prompt each accepted word answered, keyed by player and word (turn, silent and ghost words). */
   wordPrompts: Map<string, Prompt>;
-  typing: Map<PlayerId, string>;
   /** Shown words, one per player. */
   lastWords: Map<PlayerId, LastWord>;
-  /** Accepted words not yet shown; they move to lastWords when the next prompt is dealt or the game ends. */
-  pendingWords: Map<PlayerId, LastWord>;
-  bomb: Bomb | null;
-  pausedRemaining: number | null;
-  /** Prompts dealt this game, skips included. */
-  dealt: number;
-  /** The lap Rising difficulty follows (private: no view shows it). */
-  lap: number;
-  /** `dealt` when this lap began, and how many prompts it lasts. */
-  lapStart: number;
-  lapSize: number;
   // Counting (see counting.ts). Times are the room's clock; pauses are left out of every length.
   startedAt: number;
   /** When the current pause began; null while playing. */
   pausedAt: number | null;
   /** Total time paused so far, not counting a pause still going. */
   pausedMs: number;
-  /** When the current prompt was dealt, and `pausedMs` at that moment. */
-  promptAt: number;
-  promptPausedMs: number;
-  /** The prompt is dealt and not yet closed. */
-  promptOpen: boolean;
-  /** The prompt will be reported (the mode counts and did not call dontCount). */
-  promptCounted: boolean;
-  /** Refused words from the student on turn during this prompt. */
-  promptRefused: number;
-  /** Students who answered this prompt silently, and ghosts who answered it. */
-  promptSilent: Set<PlayerId>;
-  promptGhost: Set<PlayerId>;
   /** Sudden death: off, waiting for Resume, or on until the game ends. */
   sudden: SuddenDeath;
-  /** The turn waiting for its bell; null when none is. */
-  hold: Hold | null;
 };
 
 export const ROOM_CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ";
@@ -162,10 +130,6 @@ export class Room {
   winners: PlayerId[] = [];
   /** Real-turn words accepted this game, in order. */
   acceptedWords: { pid: PlayerId; word: string }[] = [];
-  /** Example answers for the last exploded prompt (empty if switched off). */
-  examples: string[] = [];
-  /** The prompt those examples answer (the one that just exploded); null when there are no examples. */
-  examplesPrompt: { text: string; type: string } | null = null;
   /** Which step of the results the screens show. */
   resultsStep: "awards" | "words" = "awards";
 
@@ -180,10 +144,6 @@ export class Room {
   private readonly bells: TurnBells;
   private game: Game | null = null;
   private stepTimer: unknown = null;
-  /** The running offline wait, if any. */
-  private away: Away | null = null;
-  /** While paused: the student whose wait was running and how much of it was left. */
-  private awayPaused: { pid: PlayerId; remaining: number } | null = null;
 
   constructor(opts: {
     code: string;
@@ -265,10 +225,16 @@ export class Room {
     if (i < 0) return;
     const [gone] = this.list.splice(i, 1);
     this.bannedTokens.add(gone.token);
-    this.game?.lastWords.delete(gone.id);
-    this.game?.pendingWords.delete(gone.id);
-    if (this.game && this.running() && gone.role === "player") {
-      this.game.mode.onPlayerGone(this.game.ctx, gone.id);
+    const g = this.game;
+    if (g) {
+      g.lastWords.delete(gone.id);
+      const seat = this.memberTable(g, gone.id) ?? this.tableAt(g);
+      for (const t of g.tables) {
+        t.pendingWords.delete(gone.id);
+        t.members = t.members.filter((id) => id !== gone.id);
+        t.watchers = t.watchers.filter((id) => id !== gone.id);
+      }
+      if (this.running() && gone.role === "player") g.mode.onPlayerGone(seat.ctx, gone.id);
     }
     this.changed();
   }
@@ -344,54 +310,34 @@ export class Room {
       p.knockedAt = null;
       p.ghostStreak = 0;
     }
-    this.clearBomb();
+    this.clearBombs();
     this.clearStep();
     this.clearAway();
     this.resultsStep = "awards";
     this.winners = [];
     this.acceptedWords = [];
-    this.examples = [];
-    this.examplesPrompt = null;
     const g: Game = {
       knockMoment: 0,
       mode,
       activity,
-      ctx: undefined as unknown as ModeContext,
-      prompt: null,
-      recent: [],
-      usedRoom: new Set(),
+      tables: [],
+      shared: {},
       usedByPlayer: new Map(),
       silentUsed: new Map(),
       wordPrompts: new Map(),
-      typing: new Map(),
       lastWords: new Map(),
-      pendingWords: new Map(),
-      bomb: null,
-      pausedRemaining: null,
-      dealt: 0,
-      lap: 1,
-      lapStart: 0,
-      lapSize: this.list.filter((p) => p.role === "player" && p.alive).length,
       startedAt: this.deps.now(),
       pausedAt: null,
       pausedMs: 0,
-      promptAt: this.deps.now(),
-      promptPausedMs: 0,
-      promptOpen: false,
-      promptCounted: false,
-      promptRefused: 0,
-      promptSilent: new Set(),
-      promptGhost: new Set(),
       sudden: "off",
-      hold: null,
     };
-    g.ctx = this.makeContext(g);
+    const table = this.openTable(g, this.list.filter((p) => p.role === "player" && p.alive).map((p) => p.id));
     this.game = g;
     this.phase = "playing";
     this.emit(g, { kind: "game-start", mode: mode.id, setup: String(this.settings.preset), players: this.list.filter((p) => p.role === "player" && p.connected).length });
     // The first turn waits for the game start's bell; the mode picks who starts now (the arrow swings in).
-    this.holdTurn(g, this.bells.startMs);
-    mode.start(g.ctx);
+    this.holdTurn(g, table, this.bells.startMs);
+    mode.start(table.ctx);
     this.changed();
     return { ok: true };
   }
@@ -399,13 +345,15 @@ export class Room {
   pause(): void {
     const g = this.game;
     if (!g || this.phase !== "playing") return;
-    g.pausedRemaining = this.bombRemaining();
     g.pausedAt = this.deps.now();
-    if (g.bomb) this.deps.clearTimeout(g.bomb.handle);
-    if (g.hold) {
-      this.deps.clearTimeout(g.hold.handle);
-      g.hold.handle = undefined;
-      g.hold.remaining = Math.max(0, g.hold.endsAt - this.deps.now());
+    for (const t of this.openTables(g)) {
+      t.pausedRemaining = this.remainingAt(t);
+      if (t.bomb) this.deps.clearTimeout(t.bomb.handle);
+      if (t.hold) {
+        this.deps.clearTimeout(t.hold.handle);
+        t.hold.handle = undefined;
+        t.hold.remaining = Math.max(0, t.hold.endsAt - this.deps.now());
+      }
     }
     this.phase = "paused";
     this.changed();
@@ -414,16 +362,18 @@ export class Room {
   resume(): void {
     const g = this.game;
     if (!g || this.phase !== "paused") return;
-    const remaining = g.pausedRemaining;
-    const visible = g.bomb?.visible ?? false;
-    const hadBomb = g.bomb !== null;
-    g.pausedRemaining = null;
     if (g.pausedAt !== null) g.pausedMs += this.deps.now() - g.pausedAt;
     g.pausedAt = null;
-    g.bomb = null;
     this.phase = "playing";
-    if (hadBomb && remaining !== null) this.armBomb(g, remaining, visible);
-    if (g.hold) this.startHold(g, g.hold, g.hold.remaining);
+    for (const t of this.openTables(g)) {
+      const remaining = t.pausedRemaining;
+      const visible = t.bomb?.visible ?? false;
+      const hadBomb = t.bomb !== null;
+      t.pausedRemaining = null;
+      t.bomb = null;
+      if (hadBomb && remaining !== null) this.armBomb(g, t, remaining, visible);
+      if (t.hold) this.startHold(g, t, t.hold, t.hold.remaining);
+    }
     // Pressed while paused: sudden death starts now (the mode re-deals and re-arms).
     if (g.sudden === "waiting") {
       this.beginSuddenDeath(g);
@@ -437,10 +387,13 @@ export class Room {
     return this.game?.sudden ?? "off";
   }
 
-  /** Whether the host may start sudden death now: a running game whose mode has it, and it is still off. */
+  /**
+   * Whether the host may start sudden death now: a running game whose mode has it, with exactly one
+   * table open, and it is still off.
+   */
   suddenDeathAllowed(): boolean {
     const g = this.game;
-    return !!g && this.running() && !!g.mode.onSuddenDeath && g.sudden === "off";
+    return !!g && this.running() && !!g.mode.onSuddenDeath && this.openTables(g).length === 1 && g.sudden === "off";
   }
 
   /**
@@ -450,7 +403,7 @@ export class Room {
   startSuddenDeath(): { ok: true } | { ok: false; reason: "not-running" | "not-allowed" | "already-on" } {
     const g = this.game;
     if (!g || !this.running()) return { ok: false, reason: "not-running" };
-    if (!g.mode.onSuddenDeath) return { ok: false, reason: "not-allowed" };
+    if (!g.mode.onSuddenDeath || this.openTables(g).length !== 1) return { ok: false, reason: "not-allowed" };
     if (g.sudden !== "off") return { ok: false, reason: "already-on" };
     if (this.phase === "paused") {
       g.sudden = "waiting";
@@ -462,22 +415,27 @@ export class Room {
   }
 
   skipPrompt(): void {
-    if (!this.game || this.phase !== "playing") return;
-    this.closePrompt(this.game, "skipped");
-    this.game.mode.onSkip(this.game.ctx);
+    const g = this.game;
+    if (!g || this.phase !== "playing") return;
+    for (const t of this.openTables(g)) {
+      if (!this.live(g)) break;
+      this.closePrompt(g, t, "skipped");
+      g.mode.onSkip(t.ctx);
+    }
     this.changed();
   }
 
-  /** Sudden death turns on: everyone still in drops to one heart, then the mode deals and arms. */
+  /** Sudden death turns on (at the one open table): everyone still in drops to one heart, then the mode deals and arms. */
   private beginSuddenDeath(g: Game): void {
+    const t = this.tableAt(g);
     g.sudden = "on";
-    this.closePrompt(g, null);
-    this.examples = [];
-    this.examplesPrompt = null;
-    for (const p of g.ctx.alive()) p.lives = Math.min(p.lives, 1);
+    this.closePrompt(g, t, null);
+    t.examples = [];
+    t.examplesPrompt = null;
+    for (const p of t.ctx.alive()) p.lives = Math.min(p.lives, 1);
     // The next turn waits for the Sudden death bell; the hearts drop at once.
-    this.holdTurn(g, this.bells.suddenMs);
-    g.mode.onSuddenDeath?.(g.ctx);
+    this.holdTurn(g, t, this.bells.suddenMs);
+    g.mode.onSuddenDeath?.(t.ctx);
     this.changed();
   }
 
@@ -490,7 +448,7 @@ export class Room {
   /** Back to the lobby from the results, keeping players and settings. */
   playAgain(): void {
     if (this.phase !== "results") return;
-    this.clearBomb();
+    this.clearBombs();
     this.clearStep();
     this.clearAway();
     this.resultsStep = "awards";
@@ -521,28 +479,33 @@ export class Room {
     const g = this.game;
     if (!g || this.phase === "lobby" || this.phase === "results") return { ok: false, reason: "not-playing" };
     if (this.phase === "paused") return { ok: false, reason: "paused" };
+    // The table this student sees (their own, or the one they watch).
+    const at = this.tableAt(g, this.tableOf(pid) ?? undefined);
     // The turn waits for its bell: nobody answers yet (no letters are shown).
-    if (g.hold) return { ok: false, reason: "not-your-turn" };
+    if (at.hold) return { ok: false, reason: "not-your-turn" };
 
     const p = this.find(pid);
     if (!p || p.role !== "player") return { ok: false, reason: "not-playing" };
+    const seat = this.memberTable(g, pid);
     let kind: "turn" | "silent" | "ghost";
     if (!p.alive) kind = "ghost";
-    else if (g.mode.isOn(g.ctx, pid)) kind = "turn";
+    else if (seat && !seat.closed && !seat.hold && g.mode.isOn(seat.ctx, pid)) kind = "turn";
     else if (this.settings.silentAnswers === true) kind = "silent";
     else return { ok: false, reason: "not-your-turn" };
+    // A turn word answers the student's own table; silent and ghost words the table they see.
+    const t = kind === "turn" && seat ? seat : at;
 
-    if (this.checker.isBlocked(word)) return this.refuse(g, kind, "blocked", word);
-    if (!this.checker.isWord(word)) return this.refuse(g, kind, "not-a-word", word);
-    if (!g.prompt || !this.checker.matches(g.prompt, word)) return this.refuse(g, kind, "doesnt-match", word);
+    if (this.checker.isBlocked(word)) return this.refuse(g, t, kind, "blocked", word);
+    if (!this.checker.isWord(word)) return this.refuse(g, t, kind, "not-a-word", word);
+    if (!t.prompt || !this.checker.matches(t.prompt, word)) return this.refuse(g, t, kind, "doesnt-match", word);
     // The prompt this word answers: a turn word deals the next prompt before it is recorded below.
-    const answered = g.prompt;
+    const answered = t.prompt;
 
     let result: SubmitResult;
     if (kind === "turn") {
-      if (this.usedSet(g, pid).has(word)) return this.refuse(g, kind, "used", word);
-      this.closePrompt(g, "accepted");
-      g.mode.onWord(g.ctx, pid, word);
+      if (this.usedSet(g, t, pid).has(word)) return this.refuse(g, t, kind, "used", word);
+      this.closePrompt(g, t, "accepted");
+      g.mode.onWord(t.ctx, pid, word);
       result = { ok: true, kind };
     } else if (kind === "silent") {
       const silent = setFor(g.silentUsed, pid);
@@ -551,11 +514,11 @@ export class Room {
       p.score += 1;
       result = { ok: true, kind };
     } else {
-      result = g.activity.onWord(g.ctx, pid, word);
+      result = g.activity.onWord(t.ctx, pid, word);
     }
     if (result.ok) {
-      if (kind === "silent") g.promptSilent.add(pid);
-      if (kind === "ghost") g.promptGhost.add(pid);
+      if (kind === "silent") t.promptSilent.add(pid);
+      if (kind === "ghost") t.promptGhost.add(pid);
       this.emit(g, { kind: "word", word, turn: kind === "turn", known: this.checker.isKnown(word) });
       const key = `${pid}\n${word}`;
       if (!g.wordPrompts.has(key)) g.wordPrompts.set(key, answered);
@@ -566,57 +529,107 @@ export class Room {
 
   /**
    * Live text from a player's box; stored only when liveTyping is on and only for the
-   * player a view can show (the mode's `current`). Everyone at once has no `current`,
+   * player a view can show (the mode's `current` at their table). Everyone at once has no `current`,
    * so its keystrokes store nothing and broadcast nothing.
    */
   typing(pid: PlayerId, text: string): void {
-    if (typeof text !== "string" || !this.game || this.settings.liveTyping !== true) return;
-    if (!this.isOn(pid) || this.modeView()?.current !== pid) return;
-    this.game.typing.set(pid, text.slice(0, MAX_TYPING));
+    const g = this.game;
+    if (typeof text !== "string" || !g || this.settings.liveTyping !== true) return;
+    const seat = this.memberTable(g, pid);
+    if (!seat || !this.isOn(pid) || g.mode.view(seat.ctx)?.current !== pid) return;
+    seat.typing.set(pid, text.slice(0, MAX_TYPING));
     this.changed();
   }
 
   typingOf(pid: PlayerId): string | undefined {
-    return this.game?.typing.get(pid);
+    const g = this.game;
+    if (!g) return undefined;
+    return this.memberTable(g, pid)?.typing.get(pid);
+  }
+
+  // ---- tables ----
+
+  /** The game's tables, in id order; none before any game. */
+  tables(): { id: number; members: PlayerId[]; watchers: PlayerId[]; closed: boolean }[] {
+    return (this.game?.tables ?? []).map((t) => ({ id: t.id, members: [...t.members], watchers: [...t.watchers], closed: t.closed }));
+  }
+
+  /** The table screens show by default: the lowest-id open table, or the highest id when all are closed. */
+  mainTable(): number {
+    const g = this.game;
+    if (!g || g.tables.length === 0) return 0;
+    return this.mainTableOf(g).id;
+  }
+
+  /**
+   * The table this player sees: the one they watch, else their own while it is open, else the main
+   * table. Null for a player not in the room.
+   */
+  tableOf(pid: PlayerId): number | null {
+    if (!this.find(pid)) return null;
+    const g = this.game;
+    if (!g) return this.mainTable();
+    const watched = g.tables.find((t) => t.watchers.includes(pid));
+    if (watched) return watched.id;
+    const seat = this.memberTable(g, pid);
+    if (seat && !seat.closed) return seat.id;
+    return this.mainTable();
   }
 
   // ---- read access for views ----
 
-  /** The prompt the screens show: none while the turn waits for its bell. */
-  prompt(): Prompt | null {
-    if (this.game?.hold) return null;
-    return this.game?.prompt ?? null;
+  /** The prompt the screens show at a table (the main one by default): none while its turn waits for its bell. */
+  prompt(t?: number): Prompt | null {
+    const table = this.findTable(t);
+    if (!table || table.hold) return null;
+    return table.prompt;
   }
 
-  /** Milliseconds until the held turn starts on its bell (frozen while paused); null when no turn waits. */
-  startsInMs(): number | null {
-    const h = this.game?.hold;
+  /** Milliseconds until a table's held turn starts on its bell (frozen while paused); null when no turn waits. */
+  startsInMs(t?: number): number | null {
+    const h = this.findTable(t)?.hold;
     if (!h || !this.running()) return null;
     return this.phase === "paused" ? h.remaining : Math.max(0, h.endsAt - this.deps.now());
   }
 
-  bombRemaining(): number {
-    const g = this.game;
-    if (!g) return 0;
-    if (g.hold) return g.hold.fuse?.ms ?? 0;
-    if (g.pausedRemaining !== null) return g.pausedRemaining;
-    return g.bomb ? Math.max(0, g.bomb.endsAt - this.deps.now()) : 0;
+  bombRemaining(t?: number): number {
+    const table = this.findTable(t);
+    return table ? this.remainingAt(table) : 0;
   }
 
-  /** Whether the armed bomb's countdown may be shown. */
-  bombVisible(): boolean {
-    return this.game?.bomb?.visible ?? false;
+  /** Whether a table's armed bomb's countdown may be shown. */
+  bombVisible(t?: number): boolean {
+    return this.findTable(t)?.bomb?.visible ?? false;
   }
 
-  /** The mode context of the current (or last) game. Throws in the lobby before any game. */
-  context(): ModeContext {
+  /** Example answers for the last exploded prompt at a table (the main one by default), and that prompt. */
+  examplesOf(t?: number): { examples: string[]; prompt: { text: string; type: string } | null } {
+    const table = this.findTable(t);
+    if (!table) return { examples: [], prompt: null };
+    return { examples: [...table.examples], prompt: table.examplesPrompt ? { ...table.examplesPrompt } : null };
+  }
+
+  /** The main table's example answers (empty if switched off); views use examplesOf. */
+  get examples(): string[] {
+    return this.examplesOf().examples;
+  }
+
+  /** The prompt the main table's examples answer; null when there are no examples. */
+  get examplesPrompt(): { text: string; type: string } | null {
+    return this.examplesOf().prompt;
+  }
+
+  /** A table's mode context in the current (or last) game. Throws in the lobby before any game. */
+  context(t?: number): ModeContext {
     if (!this.game) throw new Error("no game");
-    return this.game.ctx;
+    const table = this.findTable(t);
+    if (!table) throw new Error("no table " + t);
+    return table.ctx;
   }
 
-  /** The mode's private state for this game. */
-  state(): Record<string, unknown> {
-    return this.context().state;
+  /** The mode's private state for a table in this game. */
+  state(t?: number): Record<string, unknown> {
+    return this.context(t).state;
   }
 
   mode(): GameMode | undefined {
@@ -627,29 +640,34 @@ export class Room {
     return this.game?.activity;
   }
 
-  /** The mode's public view data for the current (or last) game; null before any game. */
-  modeView(): Record<string, unknown> | null {
+  /** The mode's public view data at a table (the main one by default) in the current (or last) game; null before any game. */
+  modeView(t?: number): Record<string, unknown> | null {
     const g = this.game;
-    return g ? g.mode.view(g.ctx) : null;
+    const table = this.findTable(t);
+    return g && table ? g.mode.view(table.ctx) : null;
   }
 
-  /** The knockout activity's view for one player; null before any game. */
+  /** The knockout activity's view for one player, at the table they see; null before any game. */
   activityView(pid: PlayerId): Record<string, unknown> | null {
     const g = this.game;
-    return g ? g.activity.view(g.ctx, pid) : null;
+    if (!g) return null;
+    return g.activity.view(this.tableAt(g, this.tableOf(pid) ?? undefined).ctx, pid);
   }
 
   /** Whether this player is on (their words count as real turns) in the running game, paused or not. */
   isOn(pid: PlayerId): boolean {
     const g = this.game;
-    return !!g && this.running() && !g.hold && g.mode.isOn(g.ctx, pid);
+    if (!g || !this.running()) return false;
+    const seat = this.memberTable(g, pid);
+    return !!seat && !seat.closed && !seat.hold && g.mode.isOn(seat.ctx, pid);
   }
 
-  /** Who gets the bomb next, only when "You're next!" is on and the mode knows. Private to that student's laptop. */
-  nextUp(): PlayerId | undefined {
+  /** Who gets the bomb next at a table, only when "You're next!" is on and the mode knows. Private to that student's laptop. */
+  nextUp(t?: number): PlayerId | undefined {
     const g = this.game;
-    if (!g || !this.running() || this.settings.headsUp !== true || !g.mode.nextUp) return undefined;
-    return g.mode.nextUp(g.ctx);
+    const table = this.findTable(t);
+    if (!g || !table || !this.running() || this.settings.headsUp !== true || !g.mode.nextUp) return undefined;
+    return g.mode.nextUp(table.ctx);
   }
 
   /** The prompt this player's accepted word answered in the current (or last) game; the first time wins. */
@@ -666,7 +684,10 @@ export class Room {
   /** This player's private ghost words in the current (or last) game; the activity owns them. */
   ghostWordsOf(pid: PlayerId): string[] {
     const g = this.game;
-    return g?.activity.privateWords ? [...g.activity.privateWords(g.ctx, pid)] : [];
+    if (!g?.activity.privateWords) return [];
+    const words = new Set<string>();
+    for (const t of g.tables) for (const w of g.activity.privateWords(t.ctx, pid)) words.add(w);
+    return [...words];
   }
 
   /** How rare a word is: higher is rarer, null for a name. */
@@ -702,16 +723,59 @@ export class Room {
     return this.game === g && this.running();
   }
 
-  private makeContext(g: Game): ModeContext {
+  /** Opens a new table with these members and its own context; ids count up from 0. */
+  private openTable(g: Game, members: PlayerId[]): Table {
+    const t = newTable(g.tables.length, members, this.deps.now());
+    t.ctx = this.makeContext(g, t);
+    g.tables.push(t);
+    return t;
+  }
+
+  /** The game's open tables, in id order. */
+  private openTables(g: Game): Table[] {
+    return g.tables.filter((t) => !t.closed);
+  }
+
+  /** The lowest-id open table, or the highest id when all are closed. */
+  private mainTableOf(g: Game): Table {
+    return g.tables.find((t) => !t.closed) ?? g.tables[g.tables.length - 1];
+  }
+
+  /** The table with this id (the main table when left out or unknown). */
+  private tableAt(g: Game, id?: number): Table {
+    return (id === undefined ? undefined : g.tables.find((t) => t.id === id)) ?? this.mainTableOf(g);
+  }
+
+  /** A table of the current (or last) game by id, the main table when left out; undefined with no game or an unknown id. */
+  private findTable(id?: number): Table | undefined {
+    const g = this.game;
+    if (!g || g.tables.length === 0) return undefined;
+    return id === undefined ? this.mainTableOf(g) : g.tables.find((t) => t.id === id);
+  }
+
+  /** The table this student is seated at, open or closed; undefined if none. */
+  private memberTable(g: Game, pid: PlayerId): Table | undefined {
+    return g.tables.find((t) => t.members.includes(pid));
+  }
+
+  /** A table's fuse left: the waiting fuse while its turn waits for the bell, frozen while paused. */
+  private remainingAt(t: Table): number {
+    if (t.hold) return t.hold.fuse?.ms ?? 0;
+    if (t.pausedRemaining !== null) return t.pausedRemaining;
+    return t.bomb ? Math.max(0, t.bomb.endsAt - this.deps.now()) : 0;
+  }
+
+  /** The context a table's mode and activity get: it acts only at that table of that game. */
+  private makeContext(g: Game, t: Table): ModeContext {
     return {
       settings: this.settings,
       random: () => this.deps.random(),
       now: () => this.deps.now(),
-      alive: () => this.list.filter((p) => p.role === "player" && p.alive),
-      prompt: () => g.prompt,
-      newPrompt: () => this.newPrompt(g),
-      armBomb: (ms, visible) => { if (this.live(g)) this.armBomb(g, ms, visible); },
-      bombRemaining: () => (this.game === g ? this.bombRemaining() : 0),
+      alive: () => this.list.filter((p) => p.role === "player" && p.alive && t.members.includes(p.id)),
+      prompt: () => t.prompt,
+      newPrompt: () => this.newPrompt(g, t),
+      armBomb: (ms, visible) => { if (this.live(g) && !t.closed) this.armBomb(g, t, ms, visible); },
+      bombRemaining: () => (this.game === g ? this.remainingAt(t) : 0),
       player: (pid) => this.find(pid),
       revive: (pid, lives) => {
         const p = this.find(pid);
@@ -721,165 +785,171 @@ export class Room {
         p.lives = lives;
         this.changed();
       },
-      loseLife: (pid) => { if (this.live(g)) this.loseLife(g, pid); },
-      acceptWord: (pid, word) => { if (this.live(g)) this.acceptWord(g, pid, word); },
+      loseLife: (pid) => { if (this.live(g)) this.loseLife(g, t, pid); },
+      acceptWord: (pid, word) => { if (this.live(g)) this.acceptWord(g, t, pid, word); },
       explodedPrompt: (p) => {
         if (!this.live(g)) return;
         // Sudden death: "Could have said" would never leave the screen with such short fuses.
-        this.examples = this.settings.exampleAnswers === true && g.sudden !== "on"
+        t.examples = this.settings.exampleAnswers === true && g.sudden !== "on"
           ? this.checker.examples(p, EXAMPLE_COUNT, () => this.deps.random())
           : [];
-        this.examplesPrompt = this.examples.length > 0 ? { text: p.text, type: p.type } : null;
+        t.examplesPrompt = t.examples.length > 0 ? { text: p.text, type: p.type } : null;
       },
       endGame: (winners) => { if (this.live(g)) this.finish(winners); },
-      dontCount: () => { if (this.live(g)) g.promptCounted = false; },
+      dontCount: () => { if (this.live(g)) t.promptCounted = false; },
       suddenDeath: () => this.game === g && g.sudden === "on",
       suddenBellMs: () => this.bells.suddenMs,
+      table: t.id,
       state: {},
       activityState: {},
+      shared: g.shared,
     };
   }
 
-  /** Outside a running game this deals nothing and returns the last prompt. */
-  private newPrompt(g: Game): Prompt {
-    if (!this.live(g)) {
-      if (!g.prompt) throw new Error("newPrompt outside a running game");
-      return g.prompt;
+  /** Outside a running game (or at a closed table) this deals nothing and returns the last prompt. */
+  private newPrompt(g: Game, t: Table): Prompt {
+    if (!this.live(g) || t.closed) {
+      if (!t.prompt) throw new Error("newPrompt outside a running game");
+      return t.prompt;
     }
     // A prompt still open here ended some other way (a kick, say): it is not counted.
-    this.closePrompt(g, null);
-    this.revealWords(g);
-    this.countLap(g);
+    this.closePrompt(g, t, null);
+    this.revealWords(g, t);
+    this.countLap(g, t);
     // Sudden death deals very easy letters only: Rising's first stage, whatever the room's difficulty.
     const sudden = g.sudden === "on";
     const p = this.bank.next({
       band: sudden ? "rising" : this.band(),
       types: this.promptTypes(),
       random: () => this.deps.random(),
-      avoid: g.recent,
-      stage: sudden ? 1 : Math.min(3, g.lap),
+      avoid: t.recent,
+      stage: sudden ? 1 : Math.min(3, t.lap),
     });
-    g.dealt++;
-    g.prompt = p;
+    t.dealt++;
+    t.prompt = p;
     // Old half-typed text (maybe a silent or ghost word) must not show for the new prompt.
-    g.typing.clear();
-    g.recent.push(promptKey(p));
-    if (g.recent.length > AVOID_RECENT) g.recent.shift();
-    g.promptAt = this.deps.now();
-    g.promptPausedMs = g.pausedMs;
-    g.promptOpen = true;
-    g.promptCounted = g.mode.counts === true;
-    g.promptRefused = 0;
-    g.promptSilent.clear();
-    g.promptGhost.clear();
-    g.activity.onPrompt(g.ctx);
+    t.typing.clear();
+    t.recent.push(promptKey(p));
+    if (t.recent.length > AVOID_RECENT) t.recent.shift();
+    t.promptAt = this.deps.now();
+    t.promptPausedMs = g.pausedMs;
+    t.promptOpen = true;
+    t.promptCounted = g.mode.counts === true;
+    t.promptRefused = 0;
+    t.promptSilent.clear();
+    t.promptGhost.clear();
+    g.activity.onPrompt(t.ctx);
     return p;
   }
 
   /**
    * Before each prompt: the mode's own lap if it has one (Everyone at once: the round), else a new
-   * lap once this one has dealt as many prompts as players were alive when it began. Never goes down.
+   * lap once this one has dealt as many prompts as the table's players were alive when it began. Never goes down.
    */
-  private countLap(g: Game): void {
+  private countLap(g: Game, t: Table): void {
     if (g.mode.lap) {
-      g.lap = g.mode.lap(g.ctx);
-    } else if (g.dealt - g.lapStart >= g.lapSize) {
-      g.lap++;
-      g.lapStart = g.dealt;
-      g.lapSize = Math.max(1, g.ctx.alive().length);
+      t.lap = g.mode.lap(t.ctx);
+    } else if (t.dealt - t.lapStart >= t.lapSize) {
+      t.lap++;
+      t.lapStart = t.dealt;
+      t.lapSize = Math.max(1, t.ctx.alive().length);
     }
   }
 
-  private armBomb(g: Game, ms: number, visible: boolean): void {
-    if (g.hold) {
+  private armBomb(g: Game, t: Table, ms: number, visible: boolean): void {
+    if (t.hold) {
       // The turn waits for its bell: the fuse starts then.
-      g.hold.fuse = { ms, visible };
+      t.hold.fuse = { ms, visible };
       return;
     }
-    this.clearBomb();
+    this.clearBomb(t);
     const bomb: Bomb = { handle: undefined, endsAt: this.deps.now() + ms, visible };
-    g.bomb = bomb;
+    t.bomb = bomb;
     if (this.phase === "paused") {
-      g.pausedRemaining = ms;
+      t.pausedRemaining = ms;
       return;
     }
-    bomb.handle = this.deps.setTimeout(() => this.explode(g, bomb), ms);
+    bomb.handle = this.deps.setTimeout(() => this.explode(g, t, bomb), ms);
   }
 
-  /** Stops the bomb, and a turn still waiting for its bell. */
-  private clearBomb(): void {
-    const g = this.game;
-    if (g?.hold) {
-      this.deps.clearTimeout(g.hold.handle);
-      g.hold = null;
+  /** Stops a table's bomb, and a turn still waiting for its bell. */
+  private clearBomb(t: Table): void {
+    if (t.hold) {
+      this.deps.clearTimeout(t.hold.handle);
+      t.hold = null;
     }
-    if (!g?.bomb) return;
-    this.deps.clearTimeout(g.bomb.handle);
-    g.bomb = null;
-    g.pausedRemaining = null;
+    if (!t.bomb) return;
+    this.deps.clearTimeout(t.bomb.handle);
+    t.bomb = null;
+    t.pausedRemaining = null;
+  }
+
+  /** Stops every bomb (and waiting turn) of the current game. */
+  private clearBombs(): void {
+    for (const t of this.game?.tables ?? []) this.clearBomb(t);
   }
 
   /**
-   * The turn waits `ms` for its bell (nothing with 0). A fuse already burning stops and starts again
+   * The table's turn waits `ms` for its bell (nothing with 0). A fuse already burning stops and starts again
    * on the bell with what it had left; a wait already running is replaced (it keeps its fuse).
    */
-  private holdTurn(g: Game, ms: number): void {
+  private holdTurn(g: Game, t: Table, ms: number): void {
     if (!(ms > 0)) return;
-    let fuse = g.hold?.fuse ?? null;
-    if (g.hold) this.deps.clearTimeout(g.hold.handle);
-    else if (g.bomb || g.pausedRemaining !== null) {
-      fuse = { ms: this.bombRemaining(), visible: g.bomb?.visible ?? false };
-      this.clearBomb();
+    let fuse = t.hold?.fuse ?? null;
+    if (t.hold) this.deps.clearTimeout(t.hold.handle);
+    else if (t.bomb || t.pausedRemaining !== null) {
+      fuse = { ms: this.remainingAt(t), visible: t.bomb?.visible ?? false };
+      this.clearBomb(t);
     }
     const hold: Hold = { handle: undefined, endsAt: this.deps.now() + ms, remaining: ms, fuse };
-    g.hold = hold;
-    if (this.phase === "playing") this.startHold(g, hold, ms);
+    t.hold = hold;
+    if (this.phase === "playing") this.startHold(g, t, hold, ms);
   }
 
   /** Runs a wait's timer: `ms` from now. */
-  private startHold(g: Game, hold: Hold, ms: number): void {
+  private startHold(g: Game, t: Table, hold: Hold, ms: number): void {
     this.deps.clearTimeout(hold.handle);
     hold.endsAt = this.deps.now() + ms;
-    hold.handle = this.deps.setTimeout(() => this.releaseHold(g, hold), ms);
+    hold.handle = this.deps.setTimeout(() => this.releaseHold(g, t, hold), ms);
   }
 
   /** The bell: the letters show, the box opens and the fuse starts. The prompt's counted time starts now. */
-  private releaseHold(g: Game, hold: Hold): void {
-    if (this.game !== g || g.hold !== hold || this.phase !== "playing") return;
-    g.hold = null;
-    g.promptAt = this.deps.now();
-    g.promptPausedMs = g.pausedMs;
-    if (hold.fuse) this.armBomb(g, hold.fuse.ms, hold.fuse.visible);
+  private releaseHold(g: Game, t: Table, hold: Hold): void {
+    if (this.game !== g || t.closed || t.hold !== hold || this.phase !== "playing") return;
+    t.hold = null;
+    t.promptAt = this.deps.now();
+    t.promptPausedMs = g.pausedMs;
+    if (hold.fuse) this.armBomb(g, t, hold.fuse.ms, hold.fuse.visible);
     this.changed();
   }
 
-  private explode(g: Game, bomb: Bomb): void {
-    // Only the current game's current bomb may go off.
-    if (this.game !== g || g.bomb !== bomb || this.phase !== "playing") return;
-    g.bomb = null;
+  private explode(g: Game, t: Table, bomb: Bomb): void {
+    // Only the current game's current bomb at an open table may go off.
+    if (this.game !== g || t.closed || t.bomb !== bomb || this.phase !== "playing") return;
+    t.bomb = null;
     g.knockMoment++;
-    this.closePrompt(g, "exploded");
-    g.mode.onExplode(g.ctx);
+    this.closePrompt(g, t, "exploded");
+    g.mode.onExplode(t.ctx);
     this.changed();
   }
 
-  private loseLife(g: Game, pid: PlayerId): void {
+  private loseLife(g: Game, t: Table, pid: PlayerId): void {
     const p = this.find(pid);
     if (!p || !p.alive) return;
     p.lives = Math.max(0, p.lives - 1);
     if (p.lives === 0) {
       p.alive = false;
       p.knockedAt = g.knockMoment;
-      g.activity.onKnockedOut(g.ctx, pid);
+      g.activity.onKnockedOut(t.ctx, pid);
     }
   }
 
-  private acceptWord(g: Game, pid: PlayerId, word: string): void {
+  private acceptWord(g: Game, t: Table, pid: PlayerId, word: string): void {
     const p = this.find(pid);
     if (!p) return;
-    this.usedSet(g, pid).add(word);
+    this.usedSet(g, t, pid).add(word);
     this.acceptedWords.push({ pid, word });
-    if (g.prompt) g.pendingWords.set(pid, { word, prompt: { text: g.prompt.text, type: g.prompt.type } });
+    if (t.prompt) t.pendingWords.set(pid, { word, prompt: { text: t.prompt.text, type: t.prompt.type } });
     p.score += 1;
     if (this.settings.bonusAlphabet !== true) return;
     const letters = this.settings.bonusLetters as string[];
@@ -897,14 +967,15 @@ export class Room {
     return g.sudden !== "on";
   }
 
-  /** The no-reuse set that applies to this player's real-turn words. */
-  private usedSet(g: Game, pid: PlayerId): Set<string> {
-    return g.mode.usedScope === "room" ? g.usedRoom : setFor(g.usedByPlayer, pid);
+  /** The no-reuse set that applies to this player's real-turn words at this table. */
+  private usedSet(g: Game, t: Table, pid: PlayerId): Set<string> {
+    return g.mode.usedScope === "room" ? t.usedRoom : setFor(g.usedByPlayer, pid);
   }
 
-  private revealWords(g: Game): void {
-    for (const [pid, w] of g.pendingWords) g.lastWords.set(pid, w);
-    g.pendingWords.clear();
+  /** A table's accepted words move to the shown words. */
+  private revealWords(g: Game, t: Table): void {
+    for (const [pid, w] of t.pendingWords) g.lastWords.set(pid, w);
+    t.pendingWords.clear();
   }
 
   /** A player's last shown word this game, if any. Silent and ghost words are never recorded. */
@@ -915,14 +986,17 @@ export class Room {
   /** Ends the running game; does nothing if it has already ended. */
   private finish(winners: PlayerId[]): void {
     if (!this.running()) return;
-    this.clearBomb();
+    this.clearBombs();
     this.clearAway();
-    if (this.game) {
-      this.closePrompt(this.game, null);
+    const g = this.game;
+    if (g) {
+      for (const t of g.tables) this.closePrompt(g, t, null);
       // A sudden-death game is reported without a winner: its length would only show when the host pressed the button.
-      this.emit(this.game, { kind: "game-end", winner: winners.length > 0 && this.game.sudden !== "on", lengthMs: this.playedMs(this.game, this.game.startedAt, 0) });
-      this.game.typing.clear();
-      this.revealWords(this.game);
+      this.emit(g, { kind: "game-end", winner: winners.length > 0 && g.sudden !== "on", lengthMs: this.playedMs(g, g.startedAt, 0) });
+      for (const t of g.tables) {
+        t.typing.clear();
+        this.revealWords(g, t);
+      }
     }
     this.winners = winners;
     this.phase = "results";
@@ -947,7 +1021,7 @@ export class Room {
   /** Stops the room's timers for good; the hub calls it when a room closes. */
   close(): void {
     this.clearStep();
-    this.clearBomb();
+    this.clearBombs();
     this.clearAway();
   }
 
@@ -995,68 +1069,77 @@ export class Room {
   }
 
   /**
-   * The student the offline wait is for: alive, on turn and offline, while at least one alive
-   * student is still connected (a Wi-Fi cut for everyone skips nobody). Undefined if none.
+   * The student a table's offline wait is for: alive, on turn and offline, while at least one alive
+   * student at the table is still connected (a Wi-Fi cut for everyone skips nobody). Undefined if none.
    */
-  private awayTarget(g: Game): PlayerId | undefined {
-    if (g.hold) return undefined; // the turn hasn't started: its wait starts with the bell
-    const alive = g.ctx.alive();
+  private awayTarget(g: Game, t: Table): PlayerId | undefined {
+    if (t.closed || t.hold) return undefined; // the turn hasn't started: its wait starts with the bell
+    const alive = t.ctx.alive();
     if (!alive.some((p) => p.connected)) return undefined;
-    return alive.find((p) => !p.connected && g.mode.isOn(g.ctx, p.id))?.id;
+    return alive.find((p) => !p.connected && g.mode.isOn(t.ctx, p.id))?.id;
   }
 
-  /** Starts, keeps, pauses or stops the offline wait to match the room now. Safe to call at any time. */
+  /** Starts, keeps, pauses or stops every table's offline wait to match the room now. Safe to call at any time. */
   private checkAway(): void {
     const g = this.game;
     if (!g || !this.running() || !g.mode.onAway) {
       this.clearAway();
       return;
     }
-    const target = this.awayTarget(g);
+    for (const t of g.tables) this.checkAwayAt(g, t);
+  }
+
+  /** One table's offline wait. */
+  private checkAwayAt(g: Game, t: Table): void {
+    const target = this.awayTarget(g, t);
     if (target === undefined) {
-      this.clearAway();
+      this.clearAwayAt(t);
       return;
     }
     if (this.phase === "paused") {
-      const a = this.away;
+      const a = t.away;
       if (a) {
         this.deps.clearTimeout(a.handle);
-        this.away = null;
-        if (a.pid === target) this.awayPaused = { pid: target, remaining: Math.max(0, a.endsAt - this.deps.now()) };
+        t.away = null;
+        if (a.pid === target) t.awayPaused = { pid: target, remaining: Math.max(0, a.endsAt - this.deps.now()) };
       }
-      if (this.awayPaused && this.awayPaused.pid !== target) this.awayPaused = null;
+      if (t.awayPaused && t.awayPaused.pid !== target) t.awayPaused = null;
       return;
     }
-    if (this.away && this.away.g === g && this.away.pid === target) return;
-    const ms = this.awayPaused?.pid === target ? this.awayPaused.remaining : AWAY_MS;
-    this.clearAway();
-    const away: Away = { g, pid: target, handle: undefined, endsAt: this.deps.now() + ms };
-    this.away = away;
-    away.handle = this.deps.setTimeout(() => this.awayFired(away), ms);
+    if (t.away && t.away.pid === target) return;
+    const ms = t.awayPaused?.pid === target ? t.awayPaused.remaining : AWAY_MS;
+    this.clearAwayAt(t);
+    const away: Away = { pid: target, handle: undefined, endsAt: this.deps.now() + ms };
+    t.away = away;
+    away.handle = this.deps.setTimeout(() => this.awayFired(g, t, away), ms);
   }
 
-  /** The wait ran out: if it is still this game's wait for the same student, skip them for a heart. */
-  private awayFired(away: Away): void {
-    if (this.away !== away) return;
-    this.away = null;
-    const g = away.g;
-    if (this.game !== g || this.phase !== "playing" || !g.mode.onAway || this.awayTarget(g) !== away.pid) {
+  /** The wait ran out: if it is still this game's wait at this table for the same student, skip them for a heart. */
+  private awayFired(g: Game, t: Table, away: Away): void {
+    if (t.away !== away) return;
+    t.away = null;
+    if (this.game !== g || this.phase !== "playing" || !g.mode.onAway || this.awayTarget(g, t) !== away.pid) {
       this.checkAway();
       return;
     }
     g.knockMoment++;
     // A skip is not an explosion: the last explosion's example words must not come back with it.
-    this.examples = [];
-    this.examplesPrompt = null;
-    this.closePrompt(g, null);
-    g.mode.onAway(g.ctx, away.pid);
+    t.examples = [];
+    t.examplesPrompt = null;
+    this.closePrompt(g, t, null);
+    g.mode.onAway(t.ctx, away.pid);
     this.changed();
   }
 
+  /** Stops every offline wait of the current game. */
   private clearAway(): void {
-    if (this.away) this.deps.clearTimeout(this.away.handle);
-    this.away = null;
-    this.awayPaused = null;
+    for (const t of this.game?.tables ?? []) this.clearAwayAt(t);
+  }
+
+  private clearAwayAt(t: Table): void {
+    if (t.away) this.deps.clearTimeout(t.away.handle);
+    t.away = null;
+    t.awayPaused = null;
   }
 
   /**
@@ -1083,10 +1166,10 @@ export class Room {
   }
 
   /** Counts a refused word (for the student on turn and for the refused-words counts), then returns the refusal. */
-  private refuse(g: Game, kind: "turn" | "silent" | "ghost", reason: "blocked" | "not-a-word" | "doesnt-match" | "used", word: string): SubmitResult {
-    if (kind === "turn") g.promptRefused++;
+  private refuse(g: Game, t: Table, kind: "turn" | "silent" | "ghost", reason: "blocked" | "not-a-word" | "doesnt-match" | "used", word: string): SubmitResult {
+    if (kind === "turn") t.promptRefused++;
     if (reason === "not-a-word" && /^[a-z]+$/.test(word) && word.length >= 3) {
-      this.emit(g, { kind: "refused", word, fits: !!g.prompt && this.checker.matches(g.prompt, word) });
+      this.emit(g, { kind: "refused", word, fits: !!t.prompt && this.checker.matches(t.prompt, word) });
     }
     return { ok: false, reason };
   }
@@ -1095,23 +1178,25 @@ export class Room {
    * Ends the current prompt. With an outcome it reports it, if the prompt is open and counted; with null it
    * closes it without a report. Closing an already closed prompt does nothing.
    */
-  private closePrompt(g: Game, outcome: PromptOutcome | null): void {
-    if (!g.promptOpen) return;
-    g.promptOpen = false;
-    if (outcome === null || !g.promptCounted || !g.prompt) return;
-    const alive = g.ctx.alive();
+  private closePrompt(g: Game, t: Table, outcome: PromptOutcome | null): void {
+    if (!t.promptOpen) return;
+    t.promptOpen = false;
+    if (outcome === null || !t.promptCounted || !t.prompt) return;
+    const alive = t.ctx.alive();
     const silentOn = this.settings.silentAnswers === true;
     const ghostsOn = g.activity.id !== "none";
+    // The ghosts who could answer here: knocked out, connected, and seated at or watching this table.
+    const atTable = (pid: PlayerId) => t.members.includes(pid) || t.watchers.includes(pid);
     this.emit(g, {
       kind: "prompt",
-      prompt: g.prompt,
+      prompt: t.prompt,
       outcome,
-      upMs: this.playedMs(g, g.promptAt, g.promptPausedMs),
-      refusedTries: g.promptRefused,
-      silent: { able: silentOn ? alive.filter((p) => p.connected && !g.mode.isOn(g.ctx, p.id)).length : 0, did: g.promptSilent.size },
+      upMs: this.playedMs(g, t.promptAt, t.promptPausedMs),
+      refusedTries: t.promptRefused,
+      silent: { able: silentOn ? alive.filter((p) => p.connected && !g.mode.isOn(t.ctx, p.id)).length : 0, did: t.promptSilent.size },
       ghost: {
-        able: ghostsOn ? this.list.filter((p) => p.role === "player" && !p.alive && p.connected).length : 0,
-        did: g.promptGhost.size,
+        able: ghostsOn ? this.list.filter((p) => p.role === "player" && !p.alive && p.connected && atTable(p.id)).length : 0,
+        did: t.promptGhost.size,
       },
     });
   }

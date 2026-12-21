@@ -158,9 +158,10 @@ export function projectorView(room: Room): ProjectorView {
   if (running(room) && room.bombVisible()) view.bombRemainingMs = room.bombRemaining();
   const startsIn = room.startsInMs();
   if (startsIn !== null) view.startsInMs = startsIn;
-  if (room.phase !== "lobby" && room.examples.length > 0) {
-    view.examples = [...room.examples];
-    if (room.examplesPrompt) view.examplesPrompt = { ...room.examplesPrompt };
+  const examples = room.examplesOf();
+  if (room.phase !== "lobby" && examples.examples.length > 0) {
+    view.examples = examples.examples;
+    if (examples.prompt) view.examplesPrompt = examples.prompt;
   }
 
   // Live typing: only the one player who is on (the mode's `current`), only while a game runs.

@@ -34,7 +34,7 @@ Other fields:
 - `settings`: extra settings only this mode needs (see "Settings" in `docs/EXTENDING.md`). Read them with `ctx.settings.yourKey`.
 - `usedScope`: `"room"` means a word can be used once per game by the whole room, and `"player"` means each player can't repeat their own words.
 
-Keep the mode's own data (whose turn it is, round numbers and so on) in `ctx.state`. The engine empties it at the start of every game.
+Keep the mode's own data (whose turn it is, round numbers and so on) in `ctx.state`. The engine empties it at the start of every game. Each table (one bomb and its circle) has its own context and its own `ctx.state`; `ctx.table` is the table's id (always 0 in a one-table mode), and `ctx.shared` holds data shared by every table of the game.
 
 ### What `view()` may contain
 

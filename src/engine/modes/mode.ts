@@ -15,7 +15,7 @@ export interface ModeContext {
   settings: Settings;
   random(): number;
   now(): number;
-  /** Alive players with role "player", in seat order. */
+  /** Alive players with role "player" seated at this table, in seat order. */
   alive(): Player[];
   prompt(): Prompt | null;
   /** From the bank using band/types, avoiding the last 10 prompts. Calls activity.onPrompt. */
@@ -39,10 +39,14 @@ export interface ModeContext {
   suddenDeath(): boolean;
   /** How long the first Sudden death turn waits for its bell (0 without bells); the room holds the turn that long. */
   suddenBellMs(): number;
-  /** The mode's private state, reset each game. */
+  /** The table (circle) this context belongs to; 0 in every one-table mode. */
+  readonly table: number;
+  /** The mode's private state for this table, reset each game. */
   state: Record<string, unknown>;
-  /** The knockout activity's private state, reset each game, separate from `state`. */
+  /** The knockout activity's private state for this table, reset each game, separate from `state`. */
   activityState: Record<string, unknown>;
+  /** The mode's private state shared by every table of the game, reset each game. */
+  shared: Record<string, unknown>;
 }
 
 /** A game mode. The engine calls these hooks; the mode never touches timers directly. */
