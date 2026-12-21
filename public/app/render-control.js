@@ -167,8 +167,7 @@ function players(view, ui) {
   const numbers = view.phase !== "lobby";
   const priv = !ui.overlay;
   const head = `<tr><th>Name</th>${numbers ? `<th>Lives</th>${priv ? "<th>Score</th><th>Ghost points</th>" : ""}` : ""}<th></th><th></th></tr>`;
-  const rows = view.players
-    .map((/** @type {any} */ p) => {
+  const row = (/** @type {any} */ p) => {
       const id = esc(p.id);
       const name = ui.renaming === p.id
         ? `<input class="rename" data-pid="${id}" type="text" maxlength="16" value="${esc(p.nickname)}" aria-label="New nickname"> <button type="button" data-action="rename-save" data-pid="${id}">Save</button> <button type="button" data-action="rename-cancel">Cancel</button>`
@@ -178,9 +177,24 @@ function players(view, ui) {
       const kick = `<button type="button" class="small row-action kick${armed ? " armed" : ""}" data-action="kick" data-pid="${id}">${armed ? "Really kick?" : "Kick"}</button>`;
       const cols = !numbers ? "" : `<td>${esc(p.lives)}</td>${priv ? `<td>${esc(p.score)}</td><td>${esc(p.ghostPoints)}</td>` : ""}`;
       return `<tr><td class="name">${avatarImg(p.avatar)} ${name}</td>${cols}<td class="state">${state}</td><td>${kick}</td></tr>`;
-    })
-    .join("");
-  const list = view.players.length ? `<table>${head}${rows}</table>` : `<p>No players yet.</p>`;
+  };
+  const table = (/** @type {any[]} */ list) => `<table>${head}${list.map(row).join("")}</table>`;
+  // During Groups' circles each circle is its own list (a closed circle still lists its seats).
+  const tables = Array.isArray(view.tables) ? view.tables : [];
+  const byId = new Map(view.players.map((/** @type {any} */ p) => [p.id, p]));
+  const grouped = tables.length > 0 && running(view);
+  const seated = new Set(tables.flatMap((/** @type {any} */ t) => (Array.isArray(t.mode?.seats) ? t.mode.seats : [])));
+  const others = view.players.filter((/** @type {any} */ p) => !seated.has(p.id));
+  const list = !view.players.length
+    ? `<p>No players yet.</p>`
+    : grouped
+      ? tables
+        .map((/** @type {any} */ t) => {
+          const seats = (Array.isArray(t.mode?.seats) ? t.mode.seats : []).map((/** @type {string} */ id) => byId.get(id)).filter(Boolean);
+          return `<h3 class="ctl-group">Group ${esc(t.group)}</h3>${table(seats)}`;
+        })
+        .join("") + (others.length ? `<h3 class="ctl-group">Not in a circle</h3>${table(others)}` : "")
+      : table(view.players);
   return `<section class="ctl-players"><h2>Players (${view.players.length})</h2>${list}</section>`;
 }
 

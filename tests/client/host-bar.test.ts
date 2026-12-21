@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { suddenHint, stillIn, barFocusAfter, barShown, setupLine, renderHostBar, hintStarts, hintVisible, HIDE_MS, END_CONFIRM_MS, HINT_MS } from "../../public/app/host-bar.js";
+import { suddenDeathButton, suddenHint, stillIn, barFocusAfter, barShown, setupLine, renderHostBar, hintStarts, hintVisible, HIDE_MS, END_CONFIRM_MS, HINT_MS } from "../../public/app/host-bar.js";
 
 const setup = (over: Record<string, unknown> = {}): any => ({ mode: "classic", preset: "gentle", band: "easy", startLives: 3, timerStyle: "hidden", fuseMin: 15, fuseMax: 40, turnTime: 0, roundTime: 0, ...over });
 const base = { now: 10000, movedAt: 10000, hovered: false, focused: false, paused: false };
@@ -200,4 +200,25 @@ test("the hint shows for 6 s, and goes at the first mouse move after it began", 
   assert.equal(hintVisible({ at: 1000, now: 6999, movedAt: 900 }), true);
   assert.equal(hintVisible({ at: 1000, now: 7000, movedAt: 900 }), false, "6 s");
   assert.equal(hintVisible({ at: 1000, now: 2000, movedAt: 1500 }), false, "the mouse moved");
+});
+
+test("setupLine for Groups: the circles and the final, lowered, or too few players", () => {
+  const g = (groups: unknown) => setup({ mode: "groups", preset: "normal", band: "normal", startLives: 2, timerStyle: "visible", turnTime: 12, minPlayers: 12, groups });
+  assert.equal(setupLine(g({ circles: 3, finalAt: 8, lowered: false })), "3 groups · final at 8");
+  assert.equal(setupLine(g({ circles: 3, finalAt: 5, lowered: true })), "3 groups (too few for 4) · final at 5");
+  assert.equal(setupLine(g({ circles: 2, finalAt: 4, lowered: false })), "2 groups · final at 4");
+  assert.equal(setupLine(g(null)), "Needs 12 players · try Classic");
+  // The Create card has no players yet: it keeps the plain setup line.
+  assert.equal(setupLine(setup({ mode: "groups", preset: "normal", band: "normal", startLives: 2, timerStyle: "hidden", fuseMin: 10, fuseMax: 30 })), "Mixed letters · 2 lives · 10–30 s");
+  assert.equal(setupLine({ ...g(null), preset: "custom" }), "Custom settings");
+});
+
+test("suddenDeathButton: 'final' is Start the final now, armed asks again, both send startFinal", () => {
+  const v: any = { suddenDeathButton: "final", players: [] };
+  const plain = suddenDeathButton(v, false);
+  assert.ok(plain.includes('data-cmd="startFinal"') && plain.includes(">Start the final now<"));
+  const armed = suddenDeathButton(v, true);
+  assert.ok(armed.includes('data-cmd="startFinal"') && armed.includes(">Start the final now?<") && armed.includes('class="armed"'));
+  const bar = renderHostBar({ phase: "playing", paused: false, ...v }, { endArmed: false, soundText: "Sound" });
+  assert.ok(bar.includes("Start the final now") && !bar.includes('data-cmd="suddenDeath"'));
 });

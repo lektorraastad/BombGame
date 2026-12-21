@@ -1180,6 +1180,7 @@ body.bar-shown .p-examples { opacity: 0; }
 /* The top bar: the logo, the room, the phase tag, and on the right only the buttons for right now. */
 .ctl-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 6px 0 14px; border-bottom: 2px solid var(--muted); }
 .ctl-top .logo-small { height: 30px; }
+.ctl-group { margin: 14px 0 4px; font-size: 18px; color: var(--spark); }
 .ctl-room { font-size: 18px; color: var(--muted); }
 .ctl-room strong { color: var(--spark); font-family: var(--font-display); font-weight: 800; font-size: 24px; letter-spacing: 0.12em; margin-left: 4px; }
 .ctl-phase {

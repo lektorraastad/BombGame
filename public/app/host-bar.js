@@ -8,7 +8,7 @@ export const HIDE_MS = 2000;
 /** "Really end?" (and "Sudden death now?") disarms again after this long. */
 export const END_CONFIRM_MS = 3000;
 
-/** @typedef {{ mode: string, preset: string, band: string, startLives: number, timerStyle: string, fuseMin: number, fuseMax: number, turnTime: number, roundTime: number }} LobbySetup */
+/** @typedef {{ mode: string, preset: string, band: string, startLives: number, timerStyle: string, fuseMin: number, fuseMax: number, turnTime: number, roundTime: number, minPlayers?: number, groups?: { circles: number, finalAt: number, lowered: boolean } | null }} LobbySetup */
 
 /** @type {Record<string, string>} */
 const BAND_WORDS = { easy: "Mostly easy letters", normal: "Mixed letters", hard: "Hard letters", rising: "Letters that get harder" };
@@ -53,6 +53,11 @@ export function hintVisible(s) {
 export function setupLine(setup) {
   if (!setup) return "";
   if (setup.preset === "custom") return "Custom settings";
+  if (setup.mode === "groups" && setup.groups === null) return `Needs ${setup.minPlayers ?? 12} players · try Classic`;
+  if (setup.mode === "groups" && setup.groups) {
+    const { circles, finalAt, lowered } = setup.groups;
+    return `${circles} groups${lowered ? ` (too few for ${circles + 1})` : ""} · final at ${finalAt}`;
+  }
   const band = BAND_WORDS[setup.band] ?? "Mixed letters";
   const lives = `${setup.startLives} ${setup.startLives === 1 ? "life" : "lives"}`;
   let time;
@@ -107,6 +112,7 @@ export function stillIn(view) {
  */
 export function suddenDeathButton(view, armed) {
   if (view?.suddenDeathButton === "waiting") return `<button type="button" class="sudden waiting" disabled>Sudden death on Resume</button>`;
+  if (view?.suddenDeathButton === "final") return armed ? cmdButton("startFinal", "Start the final now?", "armed") : cmdButton("startFinal", "Start the final now", "sudden");
   if (view?.suddenDeathButton !== "ready") return "";
   const hint = suddenHint(stillIn(view));
   return armed ? cmdButton("suddenDeath", hint ? `Sudden death now? ${hint}` : "Sudden death now?", "armed") : cmdButton("suddenDeath", "Sudden death", "sudden");

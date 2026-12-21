@@ -472,7 +472,7 @@ $("card-create").addEventListener("click", (ev) => {
   if (!el) return;
   const mode = el.dataset.createMode;
   const preset = el.dataset.createPreset;
-  if (mode === "classic" || mode === "random" || mode === "everyone") choices = { ...choices, mode };
+  if (mode === "classic" || mode === "random" || mode === "groups" || mode === "everyone") choices = { ...choices, mode };
   else if (preset === "gentle" || preset === "normal" || preset === "fast") choices = { ...choices, preset };
   else return;
   render();
@@ -936,7 +936,7 @@ document.addEventListener("pointerdown", (ev) => {
  */
 function drawBar(shown) {
   // An armed Sudden death disarms once the button isn't offered any more (paused into "waiting", started, ended).
-  if (sdArmed && shown?.suddenDeathButton !== "ready") disarmSudden();
+  if (sdArmed && shown?.suddenDeathButton !== "ready" && shown?.suddenDeathButton !== "final") disarmSudden();
   if (shown?.phase !== "results" && (wordsCopied || barCopyFallback || wordsTimer !== null)) clearCopyWords();
   const html = renderHostBar(shown, { endArmed, sdArmed, soundText: SOUND_TEXT[soundLevel], copied: wordsCopied, copyFallback: barCopyFallback });
   if (html !== barHtml) {
@@ -1014,11 +1014,11 @@ $("hostbar").addEventListener("click", (ev) => {
     }
     return draw();
   }
-  if (cmd === "suddenDeath") {
-    // Like End game: the first click arms it ("Sudden death now?"), the second starts it.
+  if (cmd === "suddenDeath" || cmd === "startFinal") {
+    // Like End game: the first click arms it ("Sudden death now?", "Start the final now?"), the second starts it.
     if (sdArmed) {
       disarmSudden();
-      send({ t: "cmd", cmd: "suddenDeath" });
+      send({ t: "cmd", cmd });
     } else {
       sdArmed = true;
       sdTimer = setTimeout(() => {

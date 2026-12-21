@@ -95,7 +95,7 @@ function ring(view, ui, bomb, centre, start, seatButtons) {
 }
 
 /** The lobby's Mode and Setup choices, in the order they show. */
-const MODES = [["classic", "Classic"], ["random", "Random"], ["everyone", "Everyone at once"]];
+const MODES = [["classic", "Classic"], ["random", "Random"], ["groups", "Groups"], ["everyone", "Everyone at once"]];
 const PRESETS = [["gentle", "Gentle"], ["normal", "Normal"], ["fast", "Fast"]];
 
 /**
@@ -123,11 +123,13 @@ function lobby(view, ui) {
   // Nobody has lives until the game starts (the engine has everyone "not alive" in the lobby), so
   // the lobby circle shows everyone as in, with no hearts.
   const players = (Array.isArray(view.players) ? view.players : []).map((/** @type {any} */ p) => ({ ...p, alive: true, lives: 0 }));
-  // A game needs two players (the engine's MIN_PLAYERS): until then Start is greyed and does nothing.
-  const ready = n >= 2;
+  // A game needs two players (the engine's MIN_PLAYERS), Groups twelve (the setup says): until then Start is greyed and does nothing.
+  const min = Number.isFinite(view.setup?.minPlayers) && view.setup.minPlayers > 2 ? view.setup.minPlayers : 2;
+  const ready = n >= min;
+  const need = n === 0 ? `NEEDS ${min} PLAYERS` : min === 2 ? (n === 1 ? "NEEDS 1 MORE" : `NEEDS ${min} PLAYERS`) : `NEEDS ${min - n} MORE`;
   const centre = ready
     ? `<div class="p-ask">CLICK TO</div><div class="p-prompt">${tiles("START", "start-tiles")}</div>`
-    : `<div class="p-ask">${n === 1 ? "NEEDS 1 MORE" : "NEEDS 2 PLAYERS"}</div><div class="p-prompt">${tiles("START", "start-tiles waiting")}</div>`;
+    : `<div class="p-ask">${need}</div><div class="p-prompt">${tiles("START", "start-tiles waiting")}</div>`;
   // The fuse lights while the mouse is over an enabled Start; otherwise it is unlit, with no arrow.
   const bomb = { ...UNLIT, lit: ui.lobbyHover === true && ready };
   const setup = view.setup ?? {};

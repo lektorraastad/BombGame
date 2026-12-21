@@ -178,12 +178,13 @@ export function mountPanel(root, opts) {
   }
 
   /** Sudden death: arm on the first click, start on the second. Disarms after END_CONFIRM_MS. */
-  function suddenClick() {
+  /** @param {string} cmd "suddenDeath", or "startFinal" during Groups' circles */
+  function suddenClick(cmd) {
     if (sdTimer !== null) clearTimeout(sdTimer);
     sdTimer = null;
     if (sdArmed) {
       sdArmed = false;
-      send({ t: "cmd", cmd: "suddenDeath" });
+      send({ t: "cmd", cmd });
     } else {
       sdArmed = true;
       sdTimer = setTimeout(() => {
@@ -210,7 +211,7 @@ export function mountPanel(root, opts) {
     if (!el || !root.contains(el)) return;
     const cmd = el.dataset.cmd;
     if (cmd === "end") return endClick();
-    if (cmd === "suddenDeath") return suddenClick();
+    if (cmd === "suddenDeath" || cmd === "startFinal") return suddenClick(cmd);
     if (cmd) return send({ t: "cmd", cmd });
     if (el.hasAttribute("data-copy-words")) return copyWords();
     if (el.hasAttribute("data-copy-link")) return copyLink();
@@ -295,7 +296,7 @@ export function mountPanel(root, opts) {
         endTimer = null;
       }
       // Sudden death is only armed while the button is offered (not once paused into "waiting", started or ended).
-      if (sdArmed && v.suddenDeathButton !== "ready") {
+      if (sdArmed && v.suddenDeathButton !== "ready" && v.suddenDeathButton !== "final") {
         sdArmed = false;
         if (sdTimer !== null) clearTimeout(sdTimer);
         sdTimer = null;

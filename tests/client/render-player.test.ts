@@ -1003,3 +1003,8 @@ test("the sound upgrade: while the turn waits for its bell, every laptop says Ge
   const everyone = renderPlayer(view({ ...held, mode: { round: 1, answered: [] } }, { id: "p1", isOn: false }), ui({ countdownMs: null }));
   assert.ok(everyone.includes("Get ready…"));
 });
+
+test("need-players reads as plain text", async () => {
+  const { reasonText } = await import("../../public/app/render-player.js");
+  assert.equal(reasonText("need-players"), "Groups needs at least 12 players");
+});

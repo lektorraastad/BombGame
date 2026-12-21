@@ -96,6 +96,7 @@ const REASONS = {
   "name-blocked": "Please pick a different name",
   "not-found": "That player isn't in the game",
   "need-2-players": "You need at least 2 players",
+  "need-players": "Groups needs at least 12 players",
   "no-prompts": "No letters to play with. Change the settings",
   "already-running": "The game has already started",
   "unknown-mode": "Unknown game mode",

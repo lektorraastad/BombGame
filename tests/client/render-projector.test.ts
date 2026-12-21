@@ -452,10 +452,11 @@ test("lobby corner: Mode and Setup as aria-pressed buttons matching view.setup, 
   assert.deepEqual(pressable(corner, "data-mode"), [
     { value: "classic", pressed: false, label: "Classic" },
     { value: "random", pressed: false, label: "Random" },
+    { value: "groups", pressed: false, label: "Groups" },
     { value: "everyone", pressed: true, label: "Everyone at once" },
   ]);
   const rnd = part(renderProjector(lobbyView(3, { mode: "random" }), ui()), "p-corner left");
-  assert.deepEqual(pressable(rnd, "data-mode").map((b) => [b.value, b.pressed]), [["classic", false], ["random", true], ["everyone", false]]);
+  assert.deepEqual(pressable(rnd, "data-mode").map((b) => [b.value, b.pressed]), [["classic", false], ["random", true], ["groups", false], ["everyone", false]]);
   assert.deepEqual(pressable(corner, "data-preset"), [
     { value: "gentle", pressed: false, label: "Gentle" },
     { value: "normal", pressed: false, label: "Normal" },
@@ -468,7 +469,7 @@ test("lobby corner: Mode and Setup as aria-pressed buttons matching view.setup, 
   assert.ok(corner.indexOf("p-setup-line") > corner.indexOf('data-preset="fast"'), "the line under the setups");
   // Classic and Normal pressed by default.
   const plain = part(renderProjector(lobbyView(3), ui()), "p-corner left");
-  assert.deepEqual(pressable(plain, "data-mode").map((b) => b.pressed), [true, false, false]);
+  assert.deepEqual(pressable(plain, "data-mode").map((b) => b.pressed), [true, false, false, false]);
   assert.deepEqual(pressable(plain, "data-preset").map((b) => b.pressed), [false, true, false]);
 });
 
@@ -654,4 +655,19 @@ test("onBomb leaves out the label in a contains-only room, and keeps it otherwis
   assert.equal(text(part(onBomb({ prompt: { text: "ing", type: "contains" }, containsOnly: false }), "p-ask")), "CONTAINS");
   assert.equal(text(part(onBomb({ prompt: { text: "es", type: "starts" }, containsOnly: false }), "p-ask")), "STARTS WITH");
   assert.equal(text(part(onBomb({ prompt: { text: "ing", type: "ends" }, containsOnly: false }), "p-ask")), "ENDS WITH");
+});
+
+test("Groups in the lobby: Mode buttons in order, and the Start bomb counts to 12", () => {
+  const modes = (html: string) => pressable(part(html, "p-corner left"), "data-mode").map((b) => b.value);
+  assert.deepEqual(modes(renderProjector(lobbyView(3), ui())), ["classic", "random", "groups", "everyone"]);
+  const groupsSetup = { mode: "groups", minPlayers: 12, groups: null };
+  const face = (n: number) => part(renderProjector(lobbyView(n, groupsSetup), ui()), "p-ask");
+  assert.equal(text(face(0)), "NEEDS 12 PLAYERS");
+  assert.equal(text(face(9)), "NEEDS 3 MORE");
+  assert.equal(text(face(11)), "NEEDS 1 MORE");
+  assert.equal(text(face(12)), "CLICK TO");
+  assert.ok(part(renderProjector(lobbyView(9, groupsSetup), ui()), "p-prompt").includes("start-tiles waiting"), "greyed under 12");
+  assert.equal(text(part(renderProjector(lobbyView(9, groupsSetup), ui()), "p-setup-line")), "Needs 12 players · try Classic");
+  const ok = { mode: "groups", minPlayers: 12, groups: { circles: 3, finalAt: 8, lowered: false } };
+  assert.equal(text(part(renderProjector(lobbyView(25, ok), ui()), "p-setup-line")), "3 groups · final at 8");
 });
