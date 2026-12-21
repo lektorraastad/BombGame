@@ -1050,3 +1050,60 @@ test("the final with more than 20: the laptop's announcement is a line in the st
   const watcher = renderPlayer(view({ players: ps, mode, startsInMs: 3000 }, { id: "p1", avatar: 1, isOn: false, alive: false, lives: 0 }), ui());
   assert.ok(watcher.includes('<main class="out">') && watcher.includes('<span class="final-word">THE FINAL</span>'), watcher);
 });
+
+// ---- Groups: the student's own circle ----
+
+function groupsView(me: Record<string, unknown> = {}, over: Record<string, unknown> = {}): any {
+  const all = ["Mia", "Jon", "Eva", "Ola", "Kari", "Per"].map((n, i) => ({ id: "p" + (i + 1), nickname: n, lives: 2, alive: true, connected: true, spectator: false }));
+  return view(
+    {
+      players: all,
+      prompt: { text: "st", type: "contains" },
+      mode: { seats: ["p1", "p2", "p3"], current: "p2", lastWord: null, phase: "circles", group: 1, groups: 2, stillIn: 6, finalAt: 4 },
+      typing: "stra",
+      ...over,
+    },
+    { isOn: false, ...me },
+  );
+}
+
+test("Groups laptop: draws only its own circle's seats, letters and live typing", () => {
+  const html = renderPlayer(groupsView(), ui());
+  for (const n of ["Mia", "Jon", "Eva"]) assert.ok(html.includes(n), n + " is in the circle");
+  for (const n of ["Ola", "Kari", "Per"]) assert.ok(!html.includes(">" + n + "<") && !html.includes(n + "</"), n + " is in another circle");
+  assert.ok(html.includes("st"), "the circle's letters");
+  assert.ok(html.includes(`<div class="spotlight">${tiles("stra")}<span class="caret"></span></div>`), "the circle's live typing");
+});
+
+test("Groups laptop: through to the final, and watching another circle", () => {
+  const through = renderPlayer(groupsView({ through: true }), ui());
+  assert.ok(through.includes("You're through to the final!"));
+  assert.ok(!through.includes("Watching group"));
+  const both = renderPlayer(groupsView({ through: true, watching: 2 }), ui());
+  assert.ok(both.indexOf("You're through to the final!") !== -1 && both.indexOf("You're through to the final!") < both.indexOf("Watching group 2. You can answer silently for points."));
+  const plain = renderPlayer(groupsView(), ui());
+  assert.ok(!plain.includes("through to the final") && !plain.includes("Watching group"));
+});
+
+test("Groups laptop: a ghost watching another circle sees its letters and the watching note", () => {
+  const html = renderPlayer(
+    groupsView({ alive: false, isOn: false, watching: 2, activity: { ghostPoints: 3, comebackOn: false, comebackAvailable: false } }, { prompt: { text: "ing", type: "contains" } }),
+    ui(),
+  );
+  assert.ok(html.includes("Watching group 2. You can answer silently for points."));
+  assert.ok(html.includes("ing"));
+});
+
+test("Groups laptop: the notes also show on the out screen and when it's your turn, and a number is escaped", () => {
+  const out = renderPlayer(groupsView({ alive: false, watching: 2 }), ui());
+  assert.ok(out.includes("Watching group 2."));
+  const mine = renderPlayer(groupsView({ isOn: true, through: true }), ui());
+  assert.ok(mine.includes("You're through to the final!"));
+  const evil = renderPlayer(groupsView({ watching: "<b>x</b>" }), ui());
+  assert.ok(!evil.includes("<b>x</b>"));
+});
+
+test("other modes' laptops never show the Groups notes", () => {
+  const html = renderPlayer(view(), ui());
+  assert.ok(!html.includes("through to the final") && !html.includes("Watching group"));
+});

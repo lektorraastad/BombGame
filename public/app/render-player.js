@@ -249,6 +249,19 @@ function suddenStatus(view, ui) {
   return finalStatus(view) || (typeof ui.suddenAnnounce === "number" ? suddenLine("p", "sd-line") : "");
 }
 
+/**
+ * Groups' notes for the student's own circle: through to the final (their circle has closed), and, if
+ * they are a ghost or out, which other circle they are watching. Empty in every other mode.
+ * @param {any} view
+ */
+function circleNotes(view) {
+  const me = view.me;
+  const through = me.through === true ? `<p class="hint through-note">You're through to the final!</p>` : "";
+  const watching = typeof me.watching === "number" || typeof me.watching === "string"
+    ? `<p class="hint watching-note">Watching group ${esc(me.watching)}. You can answer silently for points.</p>` : "";
+  return through + watching;
+}
+
 /** Groups' final's announcement as a line, with two rings only (with one it shows under the bomb). @param {any} view */
 function finalStatus(view) {
   const finalists = seatedPlayers(view).length > ONE_RING_MAX ? finalNames(view) : null;
@@ -366,20 +379,20 @@ function screen(view, ui) {
     // The meter while a comeback is possible: none with comebacks off in the settings or once closed.
     const meter = a.comebackOn === true && a.comebackAvailable === true ? backMeter(a.streak, a.comebackStreak, false) : "";
     return `<main class="ghost">${ghostLook("", null)}${paused}${corner(me, ghostPoints)}${arena(view, ui)}`
-      + `<div class="status">${turnLine(view)}<p class="hint ghost-say">${view.suddenDeath === true ? "Sudden death: no comebacks. Keep answering for ghost points" : "You're a ghost: keep answering for ghost points"}</p>${suddenStatus(view, ui)}</div>`
+      + `<div class="status">${turnLine(view)}<p class="hint ghost-say">${view.suddenDeath === true ? "Sudden death: no comebacks. Keep answering for ghost points" : "You're a ghost: keep answering for ghost points"}</p>${suddenStatus(view, ui)}${circleNotes(view)}</div>`
       + `${wordBox("ghost", ruleHint(prompt) ?? "Ghost answer…")}${resultLine(ui.lastResult, prompt)}${meter}</main>`;
   }
 
   if (!me.alive) {
     return `<main class="out">${paused}${corner(me)}${arena(view, ui)}`
-      + `<div class="outmsg"><h1>You're out</h1><p>Watch the rest of the game. You'll be back in the next one.</p>${finalStatus(view)}</div></main>`;
+      + `<div class="outmsg"><h1>You're out</h1><p>Watch the rest of the game. You'll be back in the next one.</p>${finalStatus(view)}${circleNotes(view)}</div></main>`;
   }
 
   const cb = comebackMs(ui.comeback);
   if (me.isOn) {
     // data-turn-start marks the start of a turn; the pulse itself runs in CSS as main.turn-on appears.
     return `<main class="turn-on${cb === null ? "" : " comeback"}" data-turn-start>${comebackLook(cb, ui.comebackNeed)}${paused}${corner(me)}${arena(view, ui)}${comebackMoment(cb)}`
-      + `<div class="status"><div class="yourturn">YOUR TURN!</div>${suddenStatus(view, ui)}</div>`
+      + `<div class="status"><div class="yourturn">YOUR TURN!</div>${suddenStatus(view, ui)}${circleNotes(view)}</div>`
       + `${wordBox("my-turn", ruleHint(prompt) ?? "type a word...", boxHearts(me.lives, ui.maxLives, ui.heartBreak, ui.heartUp, cb === null), cb)}${resultLine(ui.lastResult, prompt, ui.escHint === true)}${letters}</main>`;
   }
   return waitingScreen(view, ui, paused, letters);
@@ -399,7 +412,7 @@ function waitingScreen(view, ui, paused, letters) {
   const nextUp = me.next === true && me.alive !== false && !me.isOn ? `<p class="next-up">You're next!</p>` : "";
   const placeholder = ready ?? (me.canAnswerSilently ? ruleHint(view.prompt) ?? "Answer silently..." : "Wait for your turn");
   return `<main class="waiting${cb === null ? "" : " comeback"}">${comebackLook(cb, ui.comebackNeed)}${paused}${corner(me)}${arena(view, ui)}${comebackMoment(cb)}`
-    + `<div class="status">${turnLine(view)}${nextUp}<p class="hint">${hint}</p>${suddenStatus(view, ui)}</div>`
+    + `<div class="status">${turnLine(view)}${nextUp}<p class="hint">${hint}</p>${suddenStatus(view, ui)}${circleNotes(view)}</div>`
     + `${wordBox("calm", placeholder, boxHearts(me.lives, ui.maxLives, ui.heartBreak, ui.heartUp, cb === null), cb)}${resultLine(ui.lastResult, view.prompt)}${letters}</main>`;
 }
 
