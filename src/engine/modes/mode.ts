@@ -107,4 +107,8 @@ export interface GameMode {
   onSuddenDeath?(ctx: ModeContext): void;
   /** Mode-specific public data for views. */
   view(ctx: ModeContext): Record<string, unknown>;
+  /** Optional: the fewest players a game needs (2 without it). */
+  minPlayers?: number;
+  /** Optional: public data over every table (the projector's top line in Groups); called with the main table's context. */
+  overview?(ctx: ModeContext): Record<string, unknown>;
 }

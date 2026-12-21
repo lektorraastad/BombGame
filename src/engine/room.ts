@@ -52,7 +52,9 @@ export type AvatarResult =
 export type Phase = "lobby" | "playing" | "paused" | "results";
 export type StartResult =
   | { ok: true }
-  | { ok: false; reason: "need-2-players" | "no-prompts" | "already-running" | "unknown-mode" };
+  | { ok: false; reason: "need-2-players" | "no-prompts" | "already-running" | "unknown-mode" }
+  /** The mode needs more players (`mode.minPlayers`). */
+  | { ok: false; reason: "need-players"; need: number };
 export type { SubmitResult };
 
 /** A player's latest accepted real-turn word and the prompt it answered. */
@@ -296,7 +298,9 @@ export class Room {
     if (this.running()) return { ok: false, reason: "already-running" };
     const mode = this.modes.find((m) => m.id === this.settings.mode);
     if (!mode) return { ok: false, reason: "unknown-mode" };
-    if (this.list.length < MIN_PLAYERS) return { ok: false, reason: "need-2-players" };
+    if (mode.minPlayers !== undefined) {
+      if (this.list.length < mode.minPlayers) return { ok: false, reason: "need-players", need: mode.minPlayers };
+    } else if (this.list.length < MIN_PLAYERS) return { ok: false, reason: "need-2-players" };
     if (this.bank.size(this.band(), this.promptTypes()) === 0) return { ok: false, reason: "no-prompts" };
     const activity = this.activities.find((a) => a.id === this.settings.knockout) ?? noopActivity;
 
@@ -340,6 +344,8 @@ export class Room {
     // The first turn waits for the game start's bell; the mode picks who starts now (the arrow swings in).
     this.holdTurn(g, table, this.bells.startMs);
     mode.start(table.ctx);
+    // A mode that seated its own tables: each of them waits for the same bell (table 0 already does).
+    for (const t of this.openTables(g)) if (!t.hold) this.holdTurn(g, t, this.bells.startMs);
     this.changed();
     return { ok: true };
   }
@@ -654,6 +660,13 @@ export class Room {
     const g = this.game;
     if (!g) return null;
     return g.activity.view(this.tableAt(g, this.tableOf(pid) ?? undefined).ctx, pid);
+  }
+
+  /** The mode's public data over every table (the projector's top line); null before any game or when the mode has none. */
+  overview(): Record<string, unknown> | null {
+    const g = this.game;
+    if (!g || !g.mode.overview || g.tables.length === 0) return null;
+    return g.mode.overview(this.mainTableOf(g).ctx);
   }
 
   /** Whether this player is on (their words count as real turns) in the running game, paused or not. */

@@ -130,7 +130,7 @@ function passTo(ctx: ModeContext, from: PlayerId, order: Order, extraMs = 0): vo
   armFresh(ctx, extraMs);
 }
 
-const TURN_SETTINGS: SettingDecl[] = [
+export const TURN_SETTINGS: SettingDecl[] = [
   { key: "timerStyle", label: "Timer", help: "Hidden random fuse, or a visible countdown for each turn.", kind: "choice",
     default: "hidden", options: [{ value: "hidden", label: "Hidden fuse" }, { value: "visible", label: "Visible countdown" }] },
   { key: "fuseMin", label: "Shortest fuse", help: "Hidden fuse: the shortest it can be.", kind: "number", default: 10, min: 3, max: 60, step: 1, unit: "s" },
@@ -140,7 +140,7 @@ const TURN_SETTINGS: SettingDecl[] = [
   { key: "silentAnswers", label: "Silent answers", help: "Waiting players can answer privately for points.", kind: "boolean", default: true },
 ];
 
-const HEADS_UP: SettingDecl = {
+export const HEADS_UP: SettingDecl = {
   key: "headsUp", label: "You're next!", kind: "boolean", default: false,
   help: "Random: the next student's own laptop shows \"You're next!\" one turn early. Never on the projector.",
 };
