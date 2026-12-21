@@ -1,6 +1,6 @@
 # Teachers' booklet: what changed with Groups
 
-For the next version of the teachers' booklet (the PDF). Written on 21 December 2026, when Groups was built. Game lengths for Groups are still to come: they are measured with computer players first.
+For the next version of the teachers' booklet (the PDF). Written on 21 December 2026, when Groups was built. The game lengths below were measured with computer players on Normal (see `measured.md`).
 
 ## A new mode: Groups
 - There are now four modes: Classic, Random, **Groups** and Everyone at once.
@@ -9,6 +9,8 @@ For the next version of the teachers' booklet (the PDF). Written on 21 December 
 - When 8 students are still in (or a third of the class, if that is fewer), every bomb stops and the final starts: one circle with everyone still in.
 - The final starts by itself. "THE FINAL" and the finalists' names show for about 4 seconds, with a bell.
 - In the final, the finalists play in a new order, with new letters and a clean list of used words.
+- **A game takes** about 7 minutes with 15 students and about 9 with 25 to 30. In Classic, 25 students take about 21 minutes. A student's turn comes round about every 25 seconds (in Classic with 25, about every 80 seconds).
+- **The mode table**, "A game takes" for Groups: "About 7 minutes with 15 students, about 9 with 25 to 30."
 
 ## What the teacher sees
 - **Create screen and lobby:** a new Groups button under Mode.

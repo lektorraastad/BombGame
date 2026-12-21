@@ -82,6 +82,38 @@ describe("the bot page", { skip: PLAYWRIGHT ? false : "Playwright is not install
     await bots.locator("#status", { hasText: "no room with that code" }).waitFor({ timeout: WAIT });
   });
 
+  test("Groups: 12 bots and a laptop on Fast, two bombs, the laptop sees only its circle, and the final comes", async () => {
+    const { host, code } = await hostRoom();
+    const bots = await startBots(code, "test", 12);
+    await bots.locator("#status", { hasText: "12 bots playing" }).waitFor({ timeout: WAIT });
+    const thea = await newPage("/");
+    await thea.fill("#code", code);
+    await thea.fill("#nick", "Thea");
+    await thea.click("#joinbtn");
+    await thea.locator("main.lobby").waitFor({ timeout: WAIT });
+    await host.locator("#projector .seat").nth(12).waitFor({ timeout: WAIT });
+    await host.click('#projector [data-mode="groups"]');
+    await host.click('#projector [data-preset="fast"]');
+    await host.locator("#projector .p-setup-line", { hasText: "2 groups · final at 4" }).waitFor({ timeout: WAIT });
+    await host.locator("#projector [data-start]:not([disabled])").click();
+
+    // Two circles side by side, each with its own bomb.
+    await host.locator("#projector .p-groups .g-table").nth(1).waitFor({ timeout: WAIT });
+    assert.equal(await host.locator("#projector .p-groups .g-table").count(), 2);
+    assert.equal(await host.locator("#projector .p-groups .g-table:not(.closed) .bomb-shell").count(), 2);
+
+    // Thea's laptop shows her own circle: the same names as her circle on the projector, and no one else.
+    const names = (page: any, sel: string) => page.locator(`${sel} .seat .name`).allTextContents();
+    const circle = (await names(host, '#projector .g-table:has(.seat .name:text-is("Thea"))')).sort();
+    assert.ok(circle.length >= 6 && circle.length <= 7, `Thea's circle has ${circle.length} students`);
+    await thea.locator(".arena .seat").nth(circle.length - 1).waitFor({ timeout: WAIT });
+    assert.deepEqual((await names(thea, ".arena")).sort(), circle);
+
+    // The circles play down to 4 still in, then the final starts by itself.
+    await host.locator("#projector .final-tag", { hasText: "THE FINAL" }).waitFor({ timeout: 300_000 });
+    assert.equal(await host.locator("#projector .p-groups").count(), 0);
+  });
+
   test("three bots join, play a Classic game, and Stop makes them leave", async () => {
     const { host, code } = await hostRoom();
     const bots = await startBots(code, "test", 3);
