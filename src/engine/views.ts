@@ -7,7 +7,8 @@
 // awards and the wall (results.awards, results.words) use public words and never carry a count.
 import type { LastWord, Phase, Player, PlayerId, Room } from "./room.ts";
 import type { PromptType, SettingDecl, Settings } from "./types.ts";
-import { settingsFor } from "./registry.ts";
+import { MODES, settingsFor } from "./registry.ts";
+import { groupsPlan, type GroupsChoice } from "./modes/groups-plan.ts";
 import { maskTyping } from "./words.ts";
 import type { Award, Place, PlayerSummary } from "./endgame.ts";
 import { awardsOf, placesOf, summaryOf, wallWords } from "./endgame.ts";
@@ -54,6 +55,21 @@ export type LobbySetup = {
   fuseMax: number;
   turnTime: number;
   roundTime: number;
+  /** The fewest players the chosen mode starts with (Groups 12, the others 2). */
+  minPlayers: number;
+  /** Groups only: the circles and the final's size for the players in the room now; null under 12 or in another mode. */
+  groups: { circles: number; finalAt: number; lowered: boolean; wanted: number } | null;
+};
+
+/** One circle on the projector during Groups' circles. A closed circle has no turn, letters or fuse. */
+export type TableView = {
+  id: number;
+  /** 1-based circle number. */
+  group: number;
+  mode: Record<string, unknown>;
+  prompt: { text: string; type: PromptType } | null;
+  startsInMs?: number;
+  bombRemainingMs?: number;
 };
 
 export type ProjectorView = {
@@ -85,6 +101,11 @@ export type ProjectorView = {
   results?: Results;
   /** Only in the lobby. */
   setup?: LobbySetup;
+  /**
+   * Groups' circles in order, only on the projector's views while the circles play (closed ones too).
+   * Then prompt is null, mode is the overview, and there is no typing and no examples. Never on a laptop.
+   */
+  tables?: TableView[];
 };
 
 export type PlayerView = ProjectorView & {
@@ -107,6 +128,10 @@ export type PlayerView = ProjectorView & {
     canAnswerSilently: boolean;
     /** Random with "You're next!" on: this student gets the bomb after the current one. Only ever in their own view. */
     next?: true;
+    /** Groups: alive and their circle is closed, so they are through to the final. */
+    through?: true;
+    /** Groups: the number of the circle they watch, while they watch one. */
+    watching?: number;
     /** The knockout activity's view for this player, while they are knocked out. */
     activity?: Record<string, unknown>;
     /** This player's own game, only in the results phase; the only place their silent and ghost words appear. */
@@ -122,19 +147,67 @@ export type ControlView = Omit<ProjectorView, "players"> & {
   settingDecls: SettingDecl[];
   /** The wall's words for Copy words, only in the results phase (the same list as results.words). */
   words?: string[];
-  /** The Sudden death button: "ready" to press, "waiting" for Resume, or null when it isn't offered. */
-  suddenDeathButton: "ready" | "waiting" | null;
+  /** The game bar's button: Sudden death ("ready", "waiting"), Groups' "Start the final now" ("final"), or null. */
+  suddenDeathButton: SuddenDeathButton;
 };
+
+/** "ready" to press, "waiting" for Resume, "final" for Groups' "Start the final now", or null. */
+export type SuddenDeathButton = "ready" | "waiting" | "final" | null;
 
 /** A non-empty list of prompt types that holds only "contains". */
 const containsOnly = (types: unknown) => Array.isArray(types) && types.length > 0 && types.every((t) => t === "contains");
 
 const running = (room: Room) => room.phase === "playing" || room.phase === "paused";
 
+/** Groups' circles (table ids, in order) while they play; null otherwise and in every other mode. */
+export function circlesOf(room: Room): number[] | null {
+  if (!running(room) || room.overview()?.phase !== "circles") return null;
+  const circles = room.context().shared.circles;
+  return Array.isArray(circles) ? (circles as number[]) : null;
+}
+
+/** A circle for the projector. A closed circle keeps its through student but has no turn, letters or fuse. */
+function tableView(room: Room, id: number, i: number): TableView {
+  const closed = room.tables().find((t) => t.id === id)?.closed ?? true;
+  const mode = { ...(room.modeView(id) ?? {}) };
+  const out: TableView = { id, group: i + 1, mode, prompt: null };
+  if (closed) {
+    delete mode.current;
+    delete mode.bombEndsAt;
+    return out;
+  }
+  const prompt = room.prompt(id);
+  if (prompt) out.prompt = { text: prompt.text, type: prompt.type };
+  const startsIn = room.startsInMs(id);
+  if (startsIn !== null) out.startsInMs = startsIn;
+  if (room.bombVisible(id)) out.bombRemainingMs = room.bombRemaining(id);
+  return out;
+}
+
 export function projectorView(room: Room): ProjectorView {
-  const mode = room.modeView();
+  const circles = circlesOf(room);
+  if (!circles) return tableScreen(room);
+  // Groups' circles: the top line (the overview) and one table per circle; no typing and no examples.
+  const view = tableScreen(room, undefined, room.overview());
+  view.prompt = null;
+  delete view.bombRemainingMs;
+  delete view.startsInMs;
+  delete view.examples;
+  delete view.examplesPrompt;
+  delete view.typing;
+  view.tables = circles.map((id, i) => tableView(room, id, i));
+  return view;
+}
+
+/**
+ * The shared screen, built from one table (the main table when t is left out): its letters, fuse,
+ * mode view, examples and the live typing of its `current`. `overview` replaces the mode view and
+ * leaves out the live typing (Groups' projector during the circles).
+ */
+function tableScreen(room: Room, t?: number, overview?: Record<string, unknown> | null): ProjectorView {
+  const mode = overview === undefined ? room.modeView(t) : overview;
   const answered = Array.isArray(mode?.answered) ? (mode.answered as PlayerId[]) : null;
-  const prompt = room.phase === "lobby" ? null : room.prompt();
+  const prompt = room.phase === "lobby" ? null : room.prompt(t);
 
   const view: ProjectorView = {
     code: room.code,
@@ -155,16 +228,17 @@ export function projectorView(room: Room): ProjectorView {
     suddenDeath: room.phase !== "lobby" && room.suddenDeath() === "on",
   };
 
-  if (running(room) && room.bombVisible()) view.bombRemainingMs = room.bombRemaining();
-  const startsIn = room.startsInMs();
+  if (running(room) && room.bombVisible(t)) view.bombRemainingMs = room.bombRemaining(t);
+  const startsIn = room.startsInMs(t);
   if (startsIn !== null) view.startsInMs = startsIn;
-  if (room.phase !== "lobby" && room.examples.length > 0) {
-    view.examples = [...room.examples];
-    if (room.examplesPrompt) view.examplesPrompt = { ...room.examplesPrompt };
+  const examples = room.examplesOf(t);
+  if (room.phase !== "lobby" && examples.examples.length > 0) {
+    view.examples = examples.examples;
+    if (examples.prompt) view.examplesPrompt = examples.prompt;
   }
 
-  // Live typing: only the one player who is on (the mode's `current`), only while a game runs.
-  if (room.settings.liveTyping === true && running(room) && typeof mode?.current === "string") {
+  // Live typing: only the one player who is on at this table (the mode's `current`), only while a game runs.
+  if (overview === undefined && room.settings.liveTyping === true && running(room) && typeof mode?.current === "string") {
     const text = room.typingOf(mode.current);
     if (text) view.typing = maskTyping(text, room.checker);
   }
@@ -173,10 +247,13 @@ export function projectorView(room: Room): ProjectorView {
     const st = room.settings;
     // A setting the current mode doesn't declare reads as 0, never NaN.
     const num = (key: string) => (Number.isFinite(Number(st[key])) ? Number(st[key]) : 0);
+    const plan = st.mode === "groups" ? groupsPlan(room.players().length, String(st.groups) as GroupsChoice) : null;
     view.setup = {
       mode: String(st.mode), preset: String(st.preset), band: String(st.band), startLives: num("startLives"),
       timerStyle: String(st.timerStyle), fuseMin: num("fuseMin"), fuseMax: num("fuseMax"),
       turnTime: num("turnTime"), roundTime: num("roundTime"),
+      minPlayers: MODES.find((m) => m.id === st.mode)?.minPlayers ?? 2,
+      groups: plan ? { circles: plan.circles, finalAt: plan.finalAt, lowered: plan.lowered, wanted: plan.wanted } : null,
     };
   }
 
@@ -184,10 +261,25 @@ export function projectorView(room: Room): ProjectorView {
   return view;
 }
 
+/** Groups' circles: whether this student is through (alive, their circle closed) and which circle they watch. */
+function circleFlags(room: Room, pid: PlayerId, alive: boolean): { through?: true; watching?: number } {
+  const circles = circlesOf(room);
+  if (!circles) return {};
+  const tables = room.tables();
+  const out: { through?: true; watching?: number } = {};
+  const own = tables.find((t) => circles.includes(t.id) && t.members.includes(pid));
+  if (alive && own?.closed) out.through = true;
+  const watched = tables.find((t) => t.watchers.includes(pid));
+  if (watched && circles.includes(watched.id)) out.watching = circles.indexOf(watched.id) + 1;
+  return out;
+}
+
 export function playerView(room: Room, pid: PlayerId): PlayerView | null {
   const p = room.players().find((x) => x.id === pid);
   if (!p) return null;
   const letters = room.settings.bonusAlphabet === true ? (room.settings.bonusLetters as string[]) : [];
+  // The table this laptop shows: their own circle, the one they watch, or the main table (a late joiner).
+  const t = room.tableOf(pid) ?? room.mainTable();
   const me: PlayerView["me"] = {
     id: p.id,
     nickname: p.nickname,
@@ -201,9 +293,10 @@ export function playerView(room: Room, pid: PlayerId): PlayerView | null {
     bonusSaved: letters.length > 0 && letters.every((l) => p.bonusUsed.has(l)),
     bonusPending: letters.length > 0 && letters.every((l) => p.bonusUsed.has(l)) && p.lives < Number(room.settings.maxLives),
     canAnswerSilently:
-      room.phase === "playing" && room.startsInMs() === null && p.role === "player" && p.alive && !room.isOn(pid) && room.settings.silentAnswers === true,
+      room.phase === "playing" && room.startsInMs(t) === null && p.role === "player" && p.alive && !room.isOn(pid) && room.settings.silentAnswers === true,
   };
-  if (p.role === "player" && p.alive && room.nextUp() === pid) me.next = true;
+  if (p.role === "player" && p.alive && room.nextUp(t) === pid) me.next = true;
+  Object.assign(me, circleFlags(room, pid, p.role === "player" && p.alive));
   if (room.phase !== "lobby" && p.role === "player" && !p.alive) {
     const activity = room.activityView(pid);
     // "Just watch" (noopActivity) has an empty view: no activity, so the laptop shows the out screen.
@@ -213,16 +306,17 @@ export function playerView(room: Room, pid: PlayerId): PlayerView | null {
     const summary = summaryOf(room, pid);
     if (summary) me.summary = summary;
   }
-  return { ...projectorView(room), me };
+  return { ...tableScreen(room, t), me };
 }
 
 /** The Sudden death button's state, for the host's screens only: "waiting" must never reach a student. */
-function suddenDeathButton(room: Room): "ready" | "waiting" | null {
+function suddenDeathButton(room: Room): SuddenDeathButton {
+  if (room.finalOffered()) return "final";
   if (room.suddenDeathAllowed()) return "ready";
   return running(room) && room.suddenDeath() === "waiting" ? "waiting" : null;
 }
 
-export type HostView = ProjectorView & { suddenDeathButton: "ready" | "waiting" | null };
+export type HostView = ProjectorView & { suddenDeathButton: SuddenDeathButton };
 
 /** The projector's own view: the shared projector view plus the game bar's Sudden death button. */
 export function hostView(room: Room): HostView {

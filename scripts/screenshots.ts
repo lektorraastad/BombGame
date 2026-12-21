@@ -861,6 +861,202 @@ async function suddenDeath(): Promise<void> {
   await everyTheme(ctl, [[host, "49-projector-sudden-death"], [thea, "50-student-sudden-death"]]);
 }
 
+// ---------------------------------------------------------------------------------------------
+// Groups: 2 to 4 circles, each with its own bomb, then the final.
+
+type Turn = { id: string; name: string; prompt: Prompt; key: string };
+
+/** Everyone on in the control view: one per open circle while the circles play, else the one bomb's. */
+function turnsOf(ctl: Control): Turn[] {
+  const v = ctl.view();
+  if (v?.phase !== "playing") return [];
+  if (!Array.isArray(v.tables)) return turn(ctl) && typeof v.startsInMs !== "number" ? [turn(ctl)!] : [];
+  return v.tables
+    .filter((t: any) => typeof t.mode?.current === "string" && t.prompt && typeof t.startsInMs !== "number")
+    .map((t: any) => ({ id: t.mode.current, name: nameOf(v, t.mode.current), prompt: t.prompt, key: `${t.id} ${t.mode.current} ${t.prompt.type} ${t.prompt.text}` }));
+}
+
+/**
+ * In the background, whoever is on at each circle (and in the final) plays a word, if `answers` says
+ * so; a refused word is tried again with another after 2.5 s. `stop()` ends it; `played` counts the words.
+ */
+function autoplay(ctl: Control, who: Players, used: Set<string>, answers: (name: string) => boolean = () => true) {
+  let on = true;
+  let played = 0;
+  const tried = new Map<string, number>();
+  const loop = (async () => {
+    while (on) {
+      for (const t of turnsOf(ctl)) {
+        if (!on || !answers(t.name)) continue;
+        const at = tried.get(t.key);
+        if (at !== undefined && Date.now() - at < 2500) continue;
+        tried.set(t.key, Date.now());
+        const word = wordFor(t.prompt, used);
+        const b = who.bots.find((x) => x.name === t.name);
+        if (b) b.send({ t: "submit", word });
+        else {
+          const page = who.pages.get(t.name);
+          if (!page) continue;
+          await page.fill("#word", word);
+          await page.press("#word", "Enter");
+        }
+        played++;
+      }
+      await sleep(60);
+    }
+  })();
+  return { played: () => played, stop: async () => { on = false; await loop; } };
+}
+
+/** The circle (table) a student sits at, from the control view while the circles play. */
+const circleOf = (ctl: Control, id: string): any => (ctl.view().tables ?? []).find((t: any) => (t.mode?.seats ?? []).includes(id));
+const idOf = (ctl: Control, name: string): string => ctl.view().players.find((p: any) => p.nickname === name)!.id;
+
+/** One Groups game until every student has played a word; the bombs then wait (60 s turns) for the shots. */
+async function groupsLap(ctl: Control, who: Players, groups: string): Promise<void> {
+  await ctl.settings({ mode: "groups", groups, timerStyle: "visible", turnTime: 60, startLives: 2, maxLives: 3, promptTypes: ["contains"], band: "normal", liveTyping: true, exampleAnswers: true });
+  await ctl.cmd({ cmd: "start" });
+  const used = new Set<string>();
+  const play = autoplay(ctl, who, used);
+  await until("every student's first word", () => ctl.view().phase === "playing" && everyoneHasAWord(ctl), 120_000);
+  await play.stop();
+  await sleep(1500); // the last word's moment is over
+}
+
+/**
+ * Room 6: Groups with 25 students (Thea on a laptop). The lobby needing 3 more, then with the setup
+ * line; More settings for Groups; the circles with 2, 3 and 4 bombs; the control panel by group; and
+ * Thea's laptop in her circle while a classmate types. Every theme.
+ */
+async function groupsRoom(): Promise<void> {
+  console.log("Groups with 25: lobby, More settings, 2, 3 and 4 circles, control panel, laptop");
+  const { host, code, ctl } = await createRoom();
+  await ctl.settings({ mode: "groups" });
+  const names = CLASS_OF_30.filter((n) => n !== "Thea");
+  const bots: Bot[] = [];
+  for (const n of names.slice(0, 9)) bots.push(await bot(code, n));
+  await host.locator(".seat").nth(8).waitFor({ timeout: WAIT });
+  await host.locator("#projector [data-start]", { hasText: "NEEDS 3 MORE" }).waitFor({ timeout: WAIT });
+  await sleep(1000);
+  await everyTheme(ctl, [[host, "62-projector-lobby-groups-needs"]]);
+
+  const thea = await joinStudent(code, "Thea");
+  for (const n of names.slice(9, 24)) bots.push(await bot(code, n));
+  await host.locator(".seat").nth(24).waitFor({ timeout: WAIT });
+  await host.locator("#projector", { hasText: "3 groups · final at 8" }).waitFor({ timeout: WAIT });
+  await sleep(1000);
+  await everyTheme(ctl, [[host, "63-projector-lobby-groups"]]);
+
+  // More settings, opened from the lobby's corner, scrolled to Groups' own three.
+  await host.click("#projector [data-more]");
+  await host.locator("#overlay .ctl").waitFor({ timeout: WAIT });
+  const openMore = async (page: any) => {
+    const more = page.locator("#overlay details.more");
+    if (!(await more.evaluate((d: HTMLDetailsElement) => d.open))) await page.click("#overlay details.more > summary");
+    await page.locator("#overlay", { hasText: "Final hearts" }).waitFor({ timeout: WAIT });
+    await page.locator("#overlay details.more").getByText("Final hearts", { exact: false }).first().scrollIntoViewIfNeeded();
+  };
+  for (const theme of THEMES) await inTheme(ctl, theme, [[host, "64-projector-more-settings-groups"]], openMore);
+  await ctl.settings({ theme: "workshop" });
+  await host.click("#overlayclose");
+
+  const who: Players = { bots, pages: new Map([["Thea", thea]]) };
+  // Two circles; and the control panel by group, on a laptop.
+  await groupsLap(ctl, who, "2");
+  await everyTheme(ctl, [[host, "66-projector-groups-2"]]);
+  const panel = await newPage("/control", LAPTOP);
+  await panel.fill("#code", code);
+  await panel.fill("#passcode", PASSCODE);
+  await panel.click("#controlbtn");
+  await panel.locator(".ctl-group").first().waitFor({ timeout: WAIT });
+  for (const theme of THEMES) await inTheme(ctl, theme, [[panel, "65-control-groups"]], undefined, true);
+  await ctl.settings({ theme: "workshop" });
+  await ctl.cmd({ cmd: "end" });
+  await ctl.cmd({ cmd: "playAgain" });
+
+  // Three circles, and Thea's laptop: a classmate in her circle is on and typing.
+  await groupsLap(ctl, who, "3");
+  const theaId = idOf(ctl, "Thea");
+  if (circleOf(ctl, theaId)?.mode?.current === theaId) {
+    const t = turnsOf(ctl).find((x) => x.id === theaId)!;
+    await thea.fill("#word", wordFor(t.prompt, new Set()));
+    await thea.press("#word", "Enter");
+    await until("Thea's turn to pass", () => circleOf(ctl, theaId)?.mode?.current !== theaId);
+    await sleep(1500);
+  }
+  const mine = turnsOf(ctl).find((x) => circleOf(ctl, theaId)?.mode?.current === x.id)!;
+  bots.find((b) => b.name === mine.name)!.send({ t: "typing", text: halfTyped(mine.prompt, new Set()).typed });
+  await thea.locator(".spotlight").waitFor({ timeout: WAIT });
+  await sleep(800);
+  await everyTheme(ctl, [[host, "67-projector-groups-3"], [thea, "68-student-groups-circle"]]);
+  await ctl.cmd({ cmd: "end" });
+  await ctl.cmd({ cmd: "playAgain" });
+
+  // Four circles.
+  await groupsLap(ctl, who, "4");
+  await everyTheme(ctl, [[host, "69-projector-groups-4"]]);
+}
+
+/**
+ * Room 7: Groups with 12 (Thea on a laptop): one heart each and 12 s turns. Thea's classmates let
+ * their bombs go off, so she is through to the final and watches the other circle. Then the host
+ * starts the final now: the changeover (about 4 s: Workshop on the laptop, as many themes as fit on
+ * the projector), and the final with its tag while a finalist types.
+ */
+async function groupsFinal(): Promise<void> {
+  console.log("Groups with 12: through to the final, the changeover and the final");
+  const { host, code, ctl } = await createRoom();
+  const bots: Bot[] = [];
+  for (const n of CLASS_OF_30.filter((n) => n !== "Thea").slice(0, 11)) bots.push(await bot(code, n));
+  const thea = await joinStudent(code, "Thea");
+  await host.locator(".seat").nth(11).waitFor({ timeout: WAIT });
+  await ctl.settings({ mode: "groups", groups: "2", timerStyle: "visible", turnTime: 12, startLives: 1, maxLives: 1, knockout: "ghost", comeback: false, promptTypes: ["contains"], band: "easy", liveTyping: true });
+  await ctl.cmd({ cmd: "start" });
+  const theaId = await until("Thea's circle", () => ctl.view().tables && idOf(ctl, "Thea"));
+  const mates = new Set<string>((circleOf(ctl, theaId)?.mode?.seats ?? []).filter((id: string) => id !== theaId).map((id: string) => nameOf(ctl.view(), id)));
+  const who: Players = { bots, pages: new Map([["Thea", thea]]) };
+  const used = new Set<string>();
+  let play = autoplay(ctl, who, used, (name) => !mates.has(name));
+  await thea.locator(".through-note").waitFor({ timeout: 180_000 });
+  await sleep(1500);
+  await everyTheme(ctl, [[thea, "70-student-groups-through"], [host, "71-projector-groups-through"]]);
+  await play.stop();
+
+  // Start the final now: the changeover.
+  await ctl.cmd({ cmd: "startFinal" });
+  await Promise.all([host, thea].map((p) => p.locator(".final-announce").first().waitFor({ timeout: WAIT })));
+  await sleep(400); // popped in
+  await Promise.all([shoot(host, "workshop-72-projector-changeover"), shoot(thea, "workshop-73-student-changeover")]);
+  for (const theme of THEMES.filter((t) => t !== "workshop")) {
+    await ctl.settings({ theme });
+    await host.waitForFunction((t: string) => document.documentElement.dataset.theme === t, theme, { timeout: WAIT });
+    if ((await host.locator(".final-announce").count()) === 0) {
+      console.warn(`  the changeover ended before the ${theme} shot`);
+      break;
+    }
+    await shoot(host, `${theme}-72-projector-changeover`);
+  }
+  await ctl.settings({ theme: "workshop" });
+
+  // The final: a lap of words, then a finalist other than Thea types.
+  await host.locator(".final-announce").waitFor({ state: "detached", timeout: WAIT });
+  play = autoplay(ctl, who, used);
+  const finalists = (ctl.view().mode?.finalists ?? []).length;
+  await until("a lap of the final", () => play.played() >= finalists + 1, 120_000);
+  await play.stop();
+  let t = (await until("a finalist's turn", () => turnsOf(ctl)[0]))!;
+  if (t.name === "Thea") {
+    await thea.fill("#word", wordFor(t.prompt, used));
+    await thea.press("#word", "Enter");
+    t = (await until("the next finalist", () => turnsOf(ctl).find((x) => x.key !== t.key)))!;
+  }
+  await sleep(1200);
+  bots.find((b) => b.name === t.name)!.send({ t: "typing", text: halfTyped(t.prompt, used).typed });
+  await host.locator("#projector .spotlight").waitFor({ timeout: WAIT });
+  await sleep(500);
+  await everyTheme(ctl, [[host, "74-projector-final"]]);
+}
+
 async function main(): Promise<void> {
   mkdirSync(OUT, { recursive: true });
   const pw = await import(PLAYWRIGHT!);
@@ -875,6 +1071,8 @@ async function main(): Promise<void> {
     await controlPanel();
     await randomRoom();
     await suddenDeath();
+    await groupsRoom();
+    await groupsFinal();
     await statsPage();
     await teacherSide();
     await teacherPictures();

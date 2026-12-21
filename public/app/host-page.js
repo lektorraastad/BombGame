@@ -4,11 +4,13 @@ import { createConnection } from "./net.js";
 import { createCountdown, URGENT_MS } from "./countdown.js";
 import { createSound, createSoundDriver, nextLevel, readLevel, SOUND_DIR } from "./sound.js";
 import { renderProjector } from "./render-projector.js";
+import { tableMotionView, withoutTableWords } from "./render-groups.js";
 import { reasonText } from "./render-player.js";
 import { mountPanel } from "./panel-page.js";
 import { themeOf, stageColour } from "./theme.js";
 import { BOMB_CSS } from "./bomb.js";
 import { createMotion } from "./motion.js";
+import { finalNames } from "./render-circle.js";
 import { finaleCues } from "./finale.js";
 import { awardsShown } from "./render-results.js";
 import { cleanCode, codeSlots, firstScreen, joinLink } from "./join-form.js";
@@ -18,7 +20,7 @@ import { chooseCard, modeLine, createSetupLine, linkMessage } from "./host-cards
 import { createPlayers, loadBotWords } from "./demo-players.js";
 import { rememberRoom, readLastRoom, forgetLastRoom, checkRoom, backLineHtml } from "./host-return.js";
 import { renderBigWord, bigWordStays } from "./big-word.js";
-import { renderHostBar, barShown, barFocusAfter, barWords, hintStarts, hintVisible, END_CONFIRM_MS } from "./host-bar.js";
+import { renderHostBar, barShown, barFocusAfter, barWords, hintStarts, hintVisible, END_CONFIRM_MS, stillArmed } from "./host-bar.js";
 
 const HOST_TOKEN = "bomb.hostToken";
 const HOST_CODE = "bomb.hostCode";
@@ -94,6 +96,39 @@ let code = "";
 let hosting = false;
 const countdown = createCountdown(() => Date.now());
 const motion = createMotion(() => Date.now());
+/**
+ * Groups' circles: one motion tracker and one countdown per table id, while the projector shows the
+ * circles (each circle's arrow, fuse, explosion and correct word). Emptied when they are gone.
+ * @type {Map<number, { motion: ReturnType<typeof createMotion>, countdown: ReturnType<typeof createCountdown> }>}
+ */
+const tableMotions = new Map();
+/** The phase of the last view, so a circle seen straight after the lobby swings its first arrow in. @type {string | null} */
+let lastPhase = null;
+
+/**
+ * Feeds each shown circle's own tracker (render-groups.js tableMotionView). A circle seen for the
+ * first time straight after the lobby (or the results) starts as Classic's does: its first arrow
+ * swings in, and nobody pops in. After a reload it starts still. @param {any} v
+ */
+function feedTables(v) {
+  if (!Array.isArray(v.tables)) return void tableMotions.clear();
+  const ids = new Set();
+  for (const t of v.tables) {
+    const id = Number(t?.id);
+    if (!Number.isFinite(id)) continue;
+    ids.add(id);
+    let tm = tableMotions.get(id);
+    if (!tm) {
+      tm = { motion: createMotion(() => Date.now()), countdown: createCountdown(() => Date.now()) };
+      if (lastPhase === "lobby" || lastPhase === "results") tm.motion.view({ phase: lastPhase, players: v.players });
+      tableMotions.set(id, tm);
+    }
+    const sub = tableMotionView(v, t);
+    tm.motion.view(sub);
+    tm.countdown.update(sub);
+  }
+  for (const id of [...tableMotions.keys()]) if (!ids.has(id)) tableMotions.delete(id);
+}
 // The recorded sounds (public/sounds/) are fetched as the page opens, so they are ready long before
 // the first student joins or the teacher presses Start; each is decoded on the first click.
 const sound = createSound(
@@ -472,7 +507,7 @@ $("card-create").addEventListener("click", (ev) => {
   if (!el) return;
   const mode = el.dataset.createMode;
   const preset = el.dataset.createPreset;
-  if (mode === "classic" || mode === "random" || mode === "everyone") choices = { ...choices, mode };
+  if (mode === "classic" || mode === "random" || mode === "groups" || mode === "everyone") choices = { ...choices, mode };
   else if (preset === "gentle" || preset === "normal" || preset === "fast") choices = { ...choices, preset };
   else return;
   render();
@@ -522,7 +557,9 @@ function onMessage(msg) {
     document.documentElement.dataset.theme = themeOf(view);
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", stageColour(themeOf(view)));
     countdown.update(view);
-    motion.view(view);
+    motion.view(withoutTableWords(view));
+    feedTables(view);
+    lastPhase = view.phase;
     sounds.view(view);
     if (view.phase !== "playing" && view.phase !== "paused") disarmEnd();
     draw();
@@ -607,6 +644,25 @@ function focusedButton() {
   return null;
 }
 
+/**
+ * Each shown circle's bomb and correct word, from its own tracker; nothing without circles.
+ * @param {any} shown
+ */
+function tableBombs(shown) {
+  if (!Array.isArray(shown.tables)) return {};
+  const bombs = new Map();
+  const words = new Map();
+  for (const t of shown.tables) {
+    const id = Number(t?.id);
+    const tm = tableMotions.get(id);
+    if (!tm) continue;
+    const lit = shown.phase === "playing" && !shown.paused && typeof t.startsInMs !== "number"; // unlit till the bell
+    bombs.set(id, tm.motion.bombState(tm.countdown.remainingMs(), lit));
+    words.set(id, tm.motion.word());
+  }
+  return { bombs, words };
+}
+
 function draw(again = true) {
   if (!view || !hosting) return;
   // For a moment after the last explosion the circle stays up (motion.heldView), then the results show.
@@ -618,13 +674,14 @@ function draw(again = true) {
   const ui = {
     countdownMs, site: location.host, bomb, popElapsed: motion.popElapsed, ringAspect,
     word: motion.word(), refused: motion.refused(), hearts: motion.hearts(), heartUps: motion.heartUps(), sparks: motion.sparks(), win: motion.win(),
-    suddenAnnounce: motion.suddenAnnounce(),
+    suddenAnnounce: motion.suddenAnnounce(), finalAnnounce: motion.finalAnnounce(),
     finale: motion.finale(),
     examples: motion.examplesShown(shown) ? shown.examples : null,
     examplesPrompt: motion.examplesShown(shown) ? shown.examplesPrompt ?? null : null,
     examplesMs: motion.examplesElapsed(),
     lobbyHover, lobbyHoverMs: lobbyHoverAt === null ? undefined : Date.now() - lobbyHoverAt, soundText: SOUND_TEXT[soundLevel],
     nameBox,
+    ...tableBombs(shown),
     linkCopied, linkFallback: linkFallbackOpen && view.code ? joinLink(location.origin, String(view.code)) : null,
   };
   /** @param {number | undefined} maxWords */
@@ -871,6 +928,8 @@ function disarmEnd() {
 
 /** Sudden death was clicked once: the next click starts it (it can't be undone). */
 let sdArmed = false;
+/** Which button was armed: "ready" (Sudden death) or "final" (Start the final now). @type {string | null} */
+let sdKind = null;
 /** @type {any} */ let sdTimer = null;
 
 function disarmSudden() {
@@ -936,7 +995,7 @@ document.addEventListener("pointerdown", (ev) => {
  */
 function drawBar(shown) {
   // An armed Sudden death disarms once the button isn't offered any more (paused into "waiting", started, ended).
-  if (sdArmed && shown?.suddenDeathButton !== "ready") disarmSudden();
+  if (sdArmed && !stillArmed(sdKind, shown?.suddenDeathButton)) disarmSudden();
   if (shown?.phase !== "results" && (wordsCopied || barCopyFallback || wordsTimer !== null)) clearCopyWords();
   const html = renderHostBar(shown, { endArmed, sdArmed, soundText: SOUND_TEXT[soundLevel], copied: wordsCopied, copyFallback: barCopyFallback });
   if (html !== barHtml) {
@@ -963,7 +1022,8 @@ function showBar() {
   const bar = $("hostbar").querySelector(".host-bar");
   const now = Date.now();
   const paused = view?.phase === "paused" || view?.paused === true;
-  const announcing = motion.suddenAnnounce() !== null;
+  // Sudden death's announcement, or Groups' final's while the changeover holds the first turn.
+  const announcing = motion.suddenAnnounce() !== null || (view !== null && finalNames(view) !== null);
   const shown = bar !== null && barShown({
     now,
     movedAt,
@@ -971,7 +1031,7 @@ function showBar() {
     // Only a keyboard focus keeps it: a clicked button keeps the focus too, and the bar would never hide.
     focused: bar.querySelector(":focus-visible") !== null,
     paused,
-    // The bar steps aside for Sudden death's announcement, and never sits on a big word.
+    // The bar steps aside for Sudden death's (or the final's) announcement, and never sits on a big word.
     announcing: announcing || bigWord !== null,
   });
   bar?.classList.toggle("hidden", !shown);
@@ -1014,13 +1074,14 @@ $("hostbar").addEventListener("click", (ev) => {
     }
     return draw();
   }
-  if (cmd === "suddenDeath") {
-    // Like End game: the first click arms it ("Sudden death now?"), the second starts it.
+  if (cmd === "suddenDeath" || cmd === "startFinal") {
+    // Like End game: the first click arms it ("Sudden death now?", "Start the final now?"), the second starts it.
     if (sdArmed) {
       disarmSudden();
-      send({ t: "cmd", cmd: "suddenDeath" });
+      send({ t: "cmd", cmd });
     } else {
       sdArmed = true;
+      sdKind = cmd === "startFinal" ? "final" : "ready";
       sdTimer = setTimeout(() => {
         disarmSudden();
         draw();
@@ -1281,6 +1342,13 @@ setInterval(() => {
   const ms = countdown.remainingMs();
   // Every loop while hosting, results included: a falling note after the final explosion is due from here.
   if (hosting) sounds.step(ms, motion.tension());
+  // Groups' circles: each circle's own number.
+  for (const [id, tm] of tableMotions) {
+    const left = tm.countdown.remainingMs();
+    if (left === null) continue;
+    for (const el of document.querySelectorAll(`#projector [data-table="${id}"] [data-countdown]`)) el.textContent = String(Math.ceil(left / 1000));
+    for (const el of document.querySelectorAll(`#projector [data-table="${id}"] [data-bomb]`)) el.classList.toggle("urgent", left <= URGENT_MS);
+  }
   if (ms === null) return;
   for (const el of document.querySelectorAll("#projector [data-countdown]")) el.textContent = String(Math.ceil(ms / 1000));
   for (const el of document.querySelectorAll("#projector [data-bomb]")) el.classList.toggle("urgent", ms <= URGENT_MS);
@@ -1290,7 +1358,7 @@ setInterval(() => {
 // draw picks the animation up where it is), and once more when it has finished.
 let animating = false;
 setInterval(() => {
-  const busy = motion.busy();
+  const busy = motion.busy() || [...tableMotions.values()].some((tm) => tm.motion.busy());
   if (busy || animating) draw();
   animating = busy;
 }, 100);

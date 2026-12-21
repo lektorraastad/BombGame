@@ -1107,3 +1107,93 @@ test("a pause right after a bang keeps the falling note; only a new game drops i
   now = 700; d.step(null);
   assert.ok(order.includes("fall"));
 });
+
+// ---- Groups ----
+
+/** Groups' projector during the circles: one table per circle, nothing on the top level. */
+const circles = (tables: any[], extra: any = {}) => ({ phase: "playing", paused: false, lastEvent: null, mode: { phase: "circles", groups: tables.length, stillIn: 20, finalAt: 8 }, moments: [], tables, ...extra });
+const table = (id: number, extra: any = {}) => ({ id, group: id, mode: { seats: ["a", "b"], current: "a" }, prompt: { text: "st", type: "contains" }, ...extra });
+
+test("Groups' circles: one shared tick at the calm rate, whatever each circle's fuse", () => {
+  const { order, sound } = recordingSound();
+  let now = 0;
+  const d = createSoundDriver(sound, () => now);
+  d.view(circles([table(1), table(2)]));
+  d.view(circles([table(1, { bombRemainingMs: 2000 }), table(2, { turnElapsedMs: 30_000 })]));
+  // The page passes its own countdown and tension: during the circles they are ignored.
+  for (now = 0; now <= 5000; now += 50) d.step(1500, 1);
+  assert.deepEqual(order.filter((o) => o === "tick").length, 5, order.join());
+  // While every circle waits for the game start's bell: silent.
+  order.length = 0;
+  d.view(circles([table(1, { startsInMs: 1320 }), table(2, { startsInMs: 1320 })]));
+  for (; now <= 8000; now += 50) d.step(null);
+  assert.deepEqual(order, []);
+});
+
+test("Groups' circles: an explosion for each explosion moment", () => {
+  const { order, sound } = recordingSound();
+  const d = createSoundDriver(sound, () => 0);
+  d.view(circles([table(1), table(2), table(3)]));
+  d.view(circles([table(1), table(2), table(3)], { lastEvent: "explosion", moments: [{ kind: "hearts", pids: ["a", "c"] }, { kind: "explosion", table: 1 }, { kind: "explosion", table: 3 }] }));
+  assert.deepEqual(order.filter((o) => o === "explode"), ["explode", "explode"]);
+  // One bomb: one explosion, as in Classic.
+  order.length = 0;
+  d.view(circles([table(1), table(2), table(3)], { lastEvent: "explosion", moments: [{ kind: "explosion", table: 2 }] }));
+  assert.deepEqual(order, ["explode"]);
+});
+
+/** The final's view: one circle, the changeover holding its first turn. */
+const finalView = (moments: any[], extra: any = {}) => ({ phase: "playing", paused: false, lastEvent: null, mode: { seats: ["a", "b"], current: "a", phase: "final", finalists: ["a", "b"] }, moments, startsInMs: 4000, ...extra });
+
+test("the final: the game start's sound, timed so its bell rings as the changeover ends", () => {
+  const { order, sound } = recordingSound();
+  let now = 0;
+  const d = createSoundDriver(sound, () => now);
+  d.view(circles([table(1), table(2)]));
+  d.view(finalView([{ kind: "final" }, { kind: "explosion" }, { kind: "hearts", pids: ["c"] }], { lastEvent: "explosion" }));
+  assert.deepEqual(order, ["explode"]);
+  now = 2679; d.step(null);
+  assert.ok(!order.includes("gameStart"), "not yet");
+  now = 2680; d.step(null);
+  assert.equal(order.filter((o) => o === "gameStart").length, 1, "4000 − 1320 ms later");
+  for (now = 2700; now < 6000; now += 50) d.step(null);
+  assert.equal(order.filter((o) => o === "gameStart").length, 1, "once");
+});
+
+test("the final: at once when less than the bell's time is left; a pause holds it", () => {
+  const { order, sound } = recordingSound();
+  let now = 0;
+  const d = createSoundDriver(sound, () => now);
+  d.view(circles([table(1), table(2)]));
+  d.view(finalView([{ kind: "final" }], { startsInMs: 1000 }));
+  assert.deepEqual(order, ["gameStart"]);
+
+  const p = recordingSound();
+  now = 0;
+  const e = createSoundDriver(p.sound, () => now);
+  e.view(circles([table(1), table(2)]));
+  e.view(finalView([{ kind: "final" }]));
+  now = 1000;
+  e.view(finalView([], { phase: "paused", paused: true, startsInMs: 3000 }));
+  for (; now < 9000; now += 50) e.step(null);
+  assert.ok(!p.order.includes("gameStart"), "silent while paused");
+  e.view(finalView([], { startsInMs: 3000 }));
+  now = 9000 + 1679; e.step(null);
+  assert.ok(!p.order.includes("gameStart"));
+  now = 9000 + 1680; e.step(null);
+  assert.deepEqual(p.order.filter((o) => o === "gameStart"), ["gameStart"]);
+});
+
+test("the final: Sudden death during the changeover cancels the game start's sound", () => {
+  const { order, sound } = recordingSound();
+  let now = 0;
+  const d = createSoundDriver(sound, () => now);
+  d.view(circles([table(1), table(2)]));
+  d.view(finalView([{ kind: "final" }]));
+  now = 1000;
+  d.view(finalView([{ kind: "sudden-death" }], { suddenDeath: true, startsInMs: 1830 }));
+  assert.equal(order.filter((o) => o === "suddenDeath").length, 1);
+  for (; now < 9000; now += 50) d.step(null);
+  d.view(finalView([], { suddenDeath: true, startsInMs: null }));
+  assert.ok(!order.includes("gameStart"), "Sudden death's sound plays alone");
+});

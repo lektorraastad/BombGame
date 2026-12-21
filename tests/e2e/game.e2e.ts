@@ -3092,6 +3092,67 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     assert.deepEqual(problems, []);
   });
 
+  // ---- Groups: the final's changeover ----
+
+  // THE FINAL and the finalists' names stand under the bomb for about 4 s. Drawn with the real
+  // renderers from a made-up final view (no game needed): on the projector at 1920×1080 and on a
+  // laptop at 1366×768, the tiles and the names must stay clear of every seat, with 4 to 8 finalists
+  // of 16 characters (the most a name may have) and 8 short ones, and up to 20 (Start the final now).
+  test("the final's changeover: THE FINAL and the names clear of every seat, 4 to 20 finalists, projector and laptop", async () => {
+    const LONG = ["Kristian Johnsen", "Aleksandra Bergh", "Christoffer Moen", "Mohammed Hussain", "Wilhelmine Moger", "Maximilian Wolff", "Margrethe Wesley", "Andreas Hovdenak"];
+    const SHORT = ["Emma", "Sander", "Nora", "Leah", "Magnus", "Ella", "Aksel", "Noah"];
+    const longNames = (n: number) => Array.from({ length: n }, (_, i) => (i < LONG.length ? LONG[i] : `${LONG[i % LONG.length].slice(0, 14)}${String(i).padStart(2, "0")}`));
+    const cases: [string, string[]][] = [
+      ...[4, 5, 6, 7, 8].map((n) => [`${n} long names`, longNames(n)] as [string, string[]]),
+      ["8 short names", SHORT],
+      ["12 long names", longNames(12)],
+      ["20 long names", longNames(20)],
+    ];
+    const finalView = (names: string[]) => {
+      const players = names.map((nickname, i) => ({ id: `f${i}`, nickname, avatar: i, lives: 1, alive: true, connected: true, spectator: false, lastWord: { word: "station", prompt: { text: "st", type: "contains" } } }));
+      const ids = players.map((p) => p.id);
+      return {
+        code: "ABCD", phase: "playing", paused: false, locked: false, theme: "workshop", players, prompt: null, containsOnly: true,
+        mode: { seats: ids, current: ids[1], lastWord: null, phase: "final", groups: 3, stillIn: names.length, finalAt: 8, finalists: ids },
+        suddenDeath: false, startsInMs: 3600,
+      };
+    };
+    const problems: string[] = [];
+    for (const screen of ["projector", "laptop"] as const) {
+      const page = screen === "projector" ? await newPage("/host", { width: 1920, height: 1080 }) : await newPage("/", { width: 1366, height: 768 });
+      for (const [what, names] of cases) {
+        const view = finalView(names);
+        await page.evaluate(async ({ view, screen }: { view: any; screen: string }) => {
+          const url = screen === "projector" ? "/app/render-projector.js" : "/app/render-player.js"; // a variable, so tsc doesn't look for it
+          const mod = await import(url);
+          const host = screen === "projector" ? document.getElementById("projector")! : document.getElementById("game")!;
+          if (screen === "projector") document.getElementById("start")!.hidden = true;
+          else document.getElementById("join")!.hidden = true;
+          host.hidden = false;
+          const v = screen === "projector" ? view : { ...view, me: { id: "f0", nickname: view.players[0].nickname, avatar: 0, lives: 1, alive: true, score: 0, isOn: false, bonusLeft: [], bonusLetters: [], bonusSaved: false, bonusPending: false, canAnswerSilently: false } };
+          for (let i = 0, ringAspect = 1; i < 2; i++) {
+            host.innerHTML = screen === "projector"
+              ? mod.renderProjector(v, { countdownMs: null, site: "wordfire.no", ringAspect })
+              : mod.renderPlayer(v, { status: "open", countdownMs: null, ringAspect });
+            const r = host.querySelector(".circle")?.getBoundingClientRect();
+            if (r && r.height > 0) ringAspect = r.width / r.height;
+          }
+          await document.fonts.ready;
+        }, { view, screen });
+        const sel = screen === "projector" ? "#projector .circle" : "#game .arena .circle";
+        const where = `${screen}, ${what}`;
+        const announce = await drawnBoxes(page, { tiles: `${sel} .final-announce .tiles`, names: `${sel} .final-announce p`, line: `#${screen === "projector" ? "projector" : "game"} .final-line` });
+        if (names.length <= 20 && announce.tiles.length + announce.line.length === 0) problems.push(`${where}: no announcement drawn`);
+        const l = await circleLayout(page, sel);
+        if (l.seats !== names.length) problems.push(`${where}: ${l.seats} seats`);
+        for (const [part, boxes] of [["THE FINAL", announce.tiles], ["the names", announce.names]] as const) {
+          for (const box of boxes) for (const seat of l.seatBoxes) if (overlaps(box, seat)) problems.push(`${where}: ${part} covers ${seat.name} ${by(box, seat)}`);
+        }
+      }
+    }
+    assert.deepEqual(problems, []);
+  });
+
   // ---- Batch 10: polish ----
 
   /**

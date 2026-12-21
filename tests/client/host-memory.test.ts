@@ -103,3 +103,8 @@ test("the controls hint: not seen on a new computer, seen once marked, and a bro
   assert.equal(readHintSeen(broken), false);
   assert.doesNotThrow(() => markHintSeen(broken));
 });
+
+test("a remembered Groups mode is kept", () => {
+  const s = fakeStore({ [CHOICES_STORE]: JSON.stringify({ mode: "groups", preset: "normal", theme: "workshop" }) });
+  assert.equal(readChoices(s)?.mode, "groups");
+});

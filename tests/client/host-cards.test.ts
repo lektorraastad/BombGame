@@ -47,3 +47,9 @@ test("linkMessage: only a refused secret says anything", () => {
   assert.equal(linkMessage("wrong"), "This host link has stopped working. Ask for the new one.");
   for (const r of ["off", "none", "linked"]) assert.equal(linkMessage(r), "");
 });
+
+test("Groups has a Mode line and a Create setup line", () => {
+  assert.equal(MODE_LINES.groups, "2 to 4 circles, then a final.");
+  assert.equal(modeLine("groups"), MODE_LINES.groups);
+  assert.equal(createSetupLine("groups", "normal"), "Mixed letters · 2 lives · 10–30 s");
+});

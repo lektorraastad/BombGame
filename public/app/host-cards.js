@@ -18,16 +18,17 @@ export function chooseCard(s) {
   return "link-needed";
 }
 
-/** The one line under Mode. @type {Record<"classic" | "random" | "everyone", string>} */
+/** The one line under Mode. @type {Record<"classic" | "random" | "groups" | "everyone", string>} */
 export const MODE_LINES = {
   classic: "The bomb goes round the circle, one student at a time.",
   random: "Like Classic, but nobody knows who is next.",
+  groups: "2 to 4 circles, then a final.",
   everyone: "Everyone answers the same letters each round.",
 };
 
 /** @param {string} mode */
 export function modeLine(mode) {
-  return mode === "random" || mode === "everyone" ? MODE_LINES[mode] : MODE_LINES.classic;
+  return mode === "random" || mode === "groups" || mode === "everyone" ? MODE_LINES[mode] : MODE_LINES.classic;
 }
 
 /**

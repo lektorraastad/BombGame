@@ -3,7 +3,7 @@
 import { renderControl, kickClick } from "./render-control.js";
 import { reasonText } from "./render-player.js";
 import { themeOf, stageColour } from "./theme.js";
-import { END_CONFIRM_MS } from "./host-bar.js";
+import { END_CONFIRM_MS, stillArmed } from "./host-bar.js";
 import { joinLink } from "./join-form.js";
 
 const KICK_CONFIRM_MS = 3000;
@@ -25,6 +25,8 @@ export function mountPanel(root, opts) {
   let endArmed = false;
   // Sudden death: the same two clicks ("Sudden death now?"), because it can't be undone.
   let sdArmed = false;
+  /** @type {string | null} */
+  let sdKind = null;
   /** @type {any} */ let sdTimer = null;
   /** @type {any} */ let endTimer = null;
   /** @type {string | null} */ let renaming = null;
@@ -178,14 +180,16 @@ export function mountPanel(root, opts) {
   }
 
   /** Sudden death: arm on the first click, start on the second. Disarms after END_CONFIRM_MS. */
-  function suddenClick() {
+  /** @param {string} cmd "suddenDeath", or "startFinal" during Groups' circles */
+  function suddenClick(cmd) {
     if (sdTimer !== null) clearTimeout(sdTimer);
     sdTimer = null;
     if (sdArmed) {
       sdArmed = false;
-      send({ t: "cmd", cmd: "suddenDeath" });
+      send({ t: "cmd", cmd });
     } else {
       sdArmed = true;
+      sdKind = cmd === "startFinal" ? "final" : "ready";
       sdTimer = setTimeout(() => {
         sdTimer = null;
         sdArmed = false;
@@ -210,7 +214,7 @@ export function mountPanel(root, opts) {
     if (!el || !root.contains(el)) return;
     const cmd = el.dataset.cmd;
     if (cmd === "end") return endClick();
-    if (cmd === "suddenDeath") return suddenClick();
+    if (cmd === "suddenDeath" || cmd === "startFinal") return suddenClick(cmd);
     if (cmd) return send({ t: "cmd", cmd });
     if (el.hasAttribute("data-copy-words")) return copyWords();
     if (el.hasAttribute("data-copy-link")) return copyLink();
@@ -295,7 +299,7 @@ export function mountPanel(root, opts) {
         endTimer = null;
       }
       // Sudden death is only armed while the button is offered (not once paused into "waiting", started or ended).
-      if (sdArmed && v.suddenDeathButton !== "ready") {
+      if (sdArmed && !stillArmed(sdKind, v.suddenDeathButton)) {
         sdArmed = false;
         if (sdTimer !== null) clearTimeout(sdTimer);
         sdTimer = null;

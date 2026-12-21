@@ -1003,3 +1003,128 @@ test("the sound upgrade: while the turn waits for its bell, every laptop says Ge
   const everyone = renderPlayer(view({ ...held, mode: { round: 1, answered: [] } }, { id: "p1", isOn: false }), ui({ countdownMs: null }));
   assert.ok(everyone.includes("Get ready…"));
 });
+
+test("need-players reads as plain text", async () => {
+  const { reasonText } = await import("../../public/app/render-player.js");
+  assert.equal(reasonText("need-players"), "Groups needs at least 12 players");
+});
+
+// ---- Groups: the final ----
+
+test("the final's changeover: every laptop shows THE FINAL and the finalists' names, escaped", () => {
+  const ps = [
+    { id: "p1", nickname: "Mia", avatar: 5, lives: 1, alive: true, connected: true, spectator: false },
+    { id: "p2", nickname: `<i>Jon</i>`, avatar: 7, lives: 1, alive: true, connected: true, spectator: false },
+    { id: "p3", nickname: "Ola", avatar: 2, lives: 1, alive: true, connected: true, spectator: false },
+    { id: "g1", nickname: "Gus", avatar: 3, lives: 0, alive: false, connected: true, spectator: false },
+  ];
+  const mode = { seats: ["p2", "p1", "p3"], current: "p2", lastWord: null, phase: "final", groups: 2, stillIn: 3, finalAt: 4, finalists: ["p2", "p1", "p3"] };
+  const base = { players: ps, mode, startsInMs: 3000 };
+  const names = "<p>&lt;i&gt;Jon&lt;/i&gt; · Mia · Ola</p>";
+  const screens = {
+    starter: view(base, { id: "p2", nickname: "<i>Jon</i>", isOn: true, lives: 1 }),
+    waiting: view(base, { id: "p1", isOn: false, lives: 1 }),
+    ghost: view(base, { id: "g1", nickname: "Gus", alive: false, lives: 0, isOn: false, activity: { ghostPoints: 0, streak: 0, comebackAvailable: false, comebackOn: false, comebackStreak: 3 } }),
+    watcher: view(base, { id: "g1", nickname: "Gus", alive: false, lives: 0, isOn: false }),
+  };
+  for (const [who, v] of Object.entries(screens)) {
+    const html = renderPlayer(v, ui());
+    assert.ok(html.includes(tiles("THE FINAL")), who);
+    assert.ok(html.includes(names), `${who}: ${html}`);
+    assert.ok(!html.includes("<i>Jon</i>"), `${who}: escaped`);
+  }
+  const started = renderPlayer(view({ ...base, startsInMs: undefined }, { id: "p1", isOn: false, lives: 1 }), ui());
+  assert.ok(!started.includes("final-announce"), "gone once the first turn starts");
+  assert.match(renderPlayer(screens.waiting, ui({ finalAnnounce: 50 })), /<div class="final-announce enter" style="animation-delay:-50ms" role="status">/);
+});
+
+test("the final with more than 20: the laptop's announcement is a line in the status area", () => {
+  const ps = Array.from({ length: 22 }, (_, i) => ({ id: "p" + i, nickname: i === 2 ? "<i>N2</i>" : "N" + i, avatar: i, lives: 1, alive: true, connected: true, spectator: false }));
+  const mode = { seats: ps.map((p) => p.id), current: "p2", lastWord: null, phase: "final", finalists: ps.map((p) => p.id) };
+  const v = view({ players: ps, mode, startsInMs: 3000 }, { id: "p1", avatar: 1, isOn: false, lives: 1 });
+  const html = renderPlayer(v, ui());
+  assert.ok(html.includes('<p class="final-line" role="status"><span class="final-word">THE FINAL</span> N0 · N1 · &lt;i&gt;N2&lt;/i&gt; · N3'), html);
+  assert.ok(!html.includes("final-announce"));
+  assert.ok(!renderPlayer(view({ players: ps, mode }, { id: "p1", avatar: 1, isOn: false, lives: 1 }), ui()).includes("final-line"));
+  // A student who chose "Just watch" sees it too.
+  const watcher = renderPlayer(view({ players: ps, mode, startsInMs: 3000 }, { id: "p1", avatar: 1, isOn: false, alive: false, lives: 0 }), ui());
+  assert.ok(watcher.includes('<main class="out">') && watcher.includes('<span class="final-word">THE FINAL</span>'), watcher);
+});
+
+// ---- Groups: the student's own circle ----
+
+function groupsView(me: Record<string, unknown> = {}, over: Record<string, unknown> = {}): any {
+  const all = ["Mia", "Jon", "Eva", "Ola", "Kari", "Per"].map((n, i) => ({ id: "p" + (i + 1), nickname: n, lives: 2, alive: true, connected: true, spectator: false }));
+  return view(
+    {
+      players: all,
+      prompt: { text: "st", type: "contains" },
+      mode: { seats: ["p1", "p2", "p3"], current: "p2", lastWord: null, phase: "circles", group: 1, groups: 2, stillIn: 6, finalAt: 4 },
+      typing: "stra",
+      ...over,
+    },
+    { isOn: false, ...me },
+  );
+}
+
+test("Groups laptop: draws only its own circle's seats, letters and live typing", () => {
+  const html = renderPlayer(groupsView(), ui());
+  for (const n of ["Mia", "Jon", "Eva"]) assert.ok(html.includes(n), n + " is in the circle");
+  for (const n of ["Ola", "Kari", "Per"]) assert.ok(!html.includes(">" + n + "<") && !html.includes(n + "</"), n + " is in another circle");
+  assert.ok(html.includes("st"), "the circle's letters");
+  assert.ok(html.includes(`<div class="spotlight">${tiles("stra")}<span class="caret"></span></div>`), "the circle's live typing");
+});
+
+test("Groups laptop: through to the final, and watching another circle", () => {
+  const through = renderPlayer(groupsView({ through: true }), ui());
+  assert.ok(through.includes("You're through to the final!"));
+  assert.ok(!through.includes("Watching group"));
+  const both = renderPlayer(groupsView({ through: true, watching: 2, canAnswerSilently: true }), ui());
+  assert.ok(both.indexOf("You're through to the final!") !== -1 && both.indexOf("You're through to the final!") < both.indexOf("Watching group 2. You can answer silently for points."));
+  const plain = renderPlayer(groupsView(), ui());
+  assert.ok(!plain.includes("through to the final") && !plain.includes("Watching group"));
+});
+
+test("Groups laptop: watching another circle, 'You can answer silently for points' shows once", () => {
+  const count = (html: string) => html.split("You can answer silently for points").length - 1;
+  const through = renderPlayer(groupsView({ through: true, watching: 2, canAnswerSilently: true }), ui());
+  assert.equal(count(through), 1, through);
+  assert.ok(through.includes("You're through to the final!") && through.includes("Watching group 2. You can answer silently for points."));
+  assert.ok(!through.includes("Wait for your turn"), "a student through to the final has no turn to wait for in that circle");
+  const ghost = renderPlayer(groupsView({ alive: false, isOn: false, watching: 2, activity: { ghostPoints: 3, comebackOn: false, comebackAvailable: false } }), ui());
+  // A ghost answers for ghost points, not silently: the note only says which circle it watches.
+  assert.equal(count(ghost), 0, ghost);
+  assert.ok(ghost.includes("Watching group 2."));
+  // Silent answers off: the note doesn't promise them, and nothing else does either.
+  const silentOff = renderPlayer(groupsView({ through: true, watching: 2, canAnswerSilently: false }), ui());
+  assert.equal(count(silentOff), 0, silentOff);
+  assert.ok(silentOff.includes(`<p class="hint watching-note">Watching group 2.</p>`), silentOff);
+  // Without a watching note the usual hint stays; the bell's "Get ready…" always shows.
+  assert.equal(count(renderPlayer(groupsView({ canAnswerSilently: true }), ui())), 1);
+  assert.ok(renderPlayer(groupsView({ through: true, watching: 2, canAnswerSilently: true }, { startsInMs: 900 }), ui()).includes("Get ready…"));
+});
+
+test("Groups laptop: a ghost watching another circle sees its letters and the watching note", () => {
+  const html = renderPlayer(
+    groupsView({ alive: false, isOn: false, watching: 2, activity: { ghostPoints: 3, comebackOn: false, comebackAvailable: false } }, { prompt: { text: "ing", type: "contains" } }),
+    ui(),
+  );
+  assert.ok(html.includes(`<p class="hint watching-note">Watching group 2.</p>`), html);
+  assert.ok(!html.includes("You can answer silently for points"), "a ghost's answers give ghost points");
+  assert.ok(html.includes("ing"));
+});
+
+test("Groups laptop: the notes also show on the out screen and when it's your turn, and a number is escaped", () => {
+  const out = renderPlayer(groupsView({ alive: false, watching: 2 }), ui());
+  assert.ok(out.includes(`<p class="hint watching-note">Watching group 2.</p>`), out);
+  assert.ok(!out.includes("You can answer silently for points"), "the out screen has no word box");
+  const mine = renderPlayer(groupsView({ isOn: true, through: true }), ui());
+  assert.ok(mine.includes("You're through to the final!"));
+  const evil = renderPlayer(groupsView({ watching: "<b>x</b>" }), ui());
+  assert.ok(!evil.includes("<b>x</b>"));
+});
+
+test("other modes' laptops never show the Groups notes", () => {
+  const html = renderPlayer(view(), ui());
+  assert.ok(!html.includes("through to the final") && !html.includes("Watching group"));
+});

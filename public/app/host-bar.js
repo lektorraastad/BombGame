@@ -8,7 +8,7 @@ export const HIDE_MS = 2000;
 /** "Really end?" (and "Sudden death now?") disarms again after this long. */
 export const END_CONFIRM_MS = 3000;
 
-/** @typedef {{ mode: string, preset: string, band: string, startLives: number, timerStyle: string, fuseMin: number, fuseMax: number, turnTime: number, roundTime: number }} LobbySetup */
+/** @typedef {{ mode: string, preset: string, band: string, startLives: number, timerStyle: string, fuseMin: number, fuseMax: number, turnTime: number, roundTime: number, minPlayers?: number, groups?: { circles: number, finalAt: number, lowered: boolean, wanted: number } | null }} LobbySetup */
 
 /** @type {Record<string, string>} */
 const BAND_WORDS = { easy: "Mostly easy letters", normal: "Mixed letters", hard: "Hard letters", rising: "Letters that get harder" };
@@ -53,6 +53,11 @@ export function hintVisible(s) {
 export function setupLine(setup) {
   if (!setup) return "";
   if (setup.preset === "custom") return "Custom settings";
+  if (setup.mode === "groups" && setup.groups === null) return `Needs ${setup.minPlayers ?? 12} players · try Classic`;
+  if (setup.mode === "groups" && setup.groups) {
+    const { circles, finalAt, lowered, wanted } = setup.groups;
+    return `${circles} groups${lowered ? ` (too few for ${wanted})` : ""} · final at ${finalAt}`;
+  }
   const band = BAND_WORDS[setup.band] ?? "Mixed letters";
   const lives = `${setup.startLives} ${setup.startLives === 1 ? "life" : "lives"}`;
   let time;
@@ -107,10 +112,19 @@ export function stillIn(view) {
  */
 export function suddenDeathButton(view, armed) {
   if (view?.suddenDeathButton === "waiting") return `<button type="button" class="sudden waiting" disabled>Sudden death on Resume</button>`;
+  if (view?.suddenDeathButton === "final") return armed ? cmdButton("startFinal", "Start the final now?", "armed") : cmdButton("startFinal", "Start the final now", "sudden");
   if (view?.suddenDeathButton !== "ready") return "";
   const hint = suddenHint(stillIn(view));
   return armed ? cmdButton("suddenDeath", hint ? `Sudden death now? ${hint}` : "Sudden death now?", "armed") : cmdButton("suddenDeath", "Sudden death", "sudden");
 }
+
+/**
+ * Whether an armed confirm still stands: only while the button is the same kind it was armed as
+ * ("ready" = Sudden death, "final" = Start the final now). If the final starts by itself while armed,
+ * the button turns into Sudden death and shows unarmed, so one click can't start Sudden death.
+ * @param {string | null} armedKind @param {unknown} current the view's suddenDeathButton
+ */
+export const stillArmed = (armedKind, current) => armedKind !== null && armedKind === current && (current === "ready" || current === "final");
 
 /** The wall's words on the results: only strings. The same list the control panel copies. @param {any} view @returns {string[]} */
 export const barWords = (view) =>

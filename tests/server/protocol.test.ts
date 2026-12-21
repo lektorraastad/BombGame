@@ -145,3 +145,7 @@ test("create settings keep only mode, preset and theme (strings of at most 20); 
   bad(JSON.stringify({ t: "create", token: "t", hostKey: "k", settings: "classic" }));
   bad(JSON.stringify({ t: "create", passcode: "p", token: "t", settings: [] }));
 });
+
+test("startFinal is a simple command", () => {
+  ok({ t: "cmd", cmd: "startFinal" });
+});

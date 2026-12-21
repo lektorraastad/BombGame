@@ -5,6 +5,7 @@ import type { Conn, ConnHandle } from "../../src/server/hub.ts";
 import { passcodeMatches, AttemptLimiter, makeHostKey, hostKeyValid, HOST_KEY_MAX_AGE_MS, makeTeacherKey, teacherKeyValid, linkSecretUsable } from "../../src/server/passcode.ts";
 import { createPromptBank } from "../../src/engine/prompts.ts";
 import { NO_BELLS } from "../../src/engine/bells.ts";
+import { createWordChecker } from "../../src/engine/words.ts";
 import { makeDeps, makeTestChecker, fixturePrompts, fixtureBlocked } from "../engine/helpers.ts";
 
 const PASS = "secret";
@@ -1865,4 +1866,233 @@ test("a demo needs the passcode or a key like any room", async () => {
   host.send({ t: "create", passcode: "wrong", token: "t", demo: true, demoId: "x" });
   await tick();
   assert.equal(hub.roomCount(), 0);
+});
+
+// ---- Groups: moments per circle, typing to its own circle only, Start the final now ----
+
+const G_ST = { text: "st", type: "contains" as const, count: 480, common: 0 };
+const G_LETTERS = "bcdefghijk";
+const G_WORDS = [...G_LETTERS].flatMap((x) => [...G_LETTERS].map((y) => "st" + x + y));
+
+function makeGroupsHub() {
+  const { deps, clock } = makeDeps(11);
+  const checker = createWordChecker({ dictionary: [...G_WORDS, ...fixtureBlocked], known: G_WORDS, everyday: G_WORDS, blocked: fixtureBlocked });
+  const hub = new Hub({ deps, words: { checker, bank: createPromptBank([G_ST]), blockedNames: fixtureBlocked, rarity: () => 1 }, passcode: PASS, bells: NO_BELLS });
+  return { hub, clock };
+}
+
+/** A started Groups game with n students in `groups` circles; the projector's circles in order. */
+async function groupsGame(hub: Hub, n = 15, settings: Record<string, unknown> = {}) {
+  const { host, code } = await hostRoom(hub);
+  const players: FakeConn[] = [];
+  for (let i = 0; i < n; i++) players.push(await joinPlayer(hub, code, "Pl" + i));
+  host.send({ t: "cmd", cmd: "settings", settings: { mode: "groups", groups: "3", timerStyle: "visible", turnTime: 60, startLives: 2, liveTyping: true, ...settings } });
+  host.send({ t: "cmd", cmd: "start" });
+  assert.deepEqual(host.msgs.at(-1), { t: "result", ok: true });
+  await tick();
+  const pids = new Map(players.map((p) => [p, p.last("welcome").pid as string]));
+  const pidOf = (c: FakeConn) => pids.get(c)!;
+  const byPid = new Map(players.map((p) => [pidOf(p), p]));
+  const circles = () => host.views().at(-1).tables as { id: number; mode: { seats: string[]; current: string }; turnElapsedMs?: number; bombRemainingMs?: number }[];
+  const membersOf = (i: number) => circles()[i].mode.seats.map((pid) => byPid.get(pid)!);
+  const currentOf = (i: number) => byPid.get(circles()[i].mode.current)!;
+  const clearAll = () => { host.clear(); for (const p of players) p.clear(); };
+  return { host, code, players, pidOf, circles, membersOf, currentOf, clearAll };
+}
+
+let gWord = 0;
+const nextGWord = () => G_WORDS[gWord++ % G_WORDS.length];
+
+test("Groups: a keystroke reaches only its own circle's laptops, without moments", async () => {
+  const { hub } = makeGroupsHub();
+  const g = await groupsGame(hub);
+  assert.equal(g.circles().length, 3);
+  const inOne = new Set(g.membersOf(0));
+  const typist = g.currentOf(0);
+  g.clearAll();
+  typist.send({ t: "typing", text: "sta" });
+  await tick();
+  assert.equal(g.host.msgs.length, 0, "not the projector");
+  for (const p of g.players) {
+    if (inOne.has(p)) {
+      assert.equal(p.msgs.length, 1, "one view for circle 1's laptops");
+      const v = p.views()[0];
+      assert.equal(v.typing, "sta");
+      assert.equal(v.lastEvent, null);
+      assert.deepEqual(v.moments, []);
+      assert.equal(typeof v.bombRemainingMs, "number");
+    } else {
+      assert.equal(p.msgs.length, 0, "no view for another circle's laptop");
+    }
+  }
+});
+
+test("Groups: a full broadcast in the same microtask wins over a keystroke's", async () => {
+  const { hub } = makeGroupsHub();
+  const g = await groupsGame(hub);
+  const typist = g.currentOf(0);
+  const other = g.currentOf(1);
+  g.clearAll();
+  typist.send({ t: "typing", text: "st" });
+  other.send({ t: "submit", word: nextGWord() });
+  await tick();
+  assert.equal(g.host.views().length, 1);
+  for (const p of g.players) assert.equal(p.views().length, 1, "exactly one view each");
+  assert.deepEqual(g.host.views()[0].moments, [{ kind: "word", pid: g.pidOf(other) }]);
+});
+
+test("Groups: a word in circle 2 is a word moment for everyone; a refusal there is shown too", async () => {
+  const { hub } = makeGroupsHub();
+  const g = await groupsGame(hub);
+  const two = g.currentOf(1);
+  const someoneInOne = g.membersOf(0)[0];
+  g.clearAll();
+  two.send({ t: "submit", word: nextGWord() });
+  assert.equal(two.last("result").ok, true);
+  await tick();
+  assert.deepEqual(g.host.views().at(-1).moments, [{ kind: "word", pid: g.pidOf(two) }]);
+  assert.deepEqual(someoneInOne.views().at(-1).moments, [{ kind: "word", pid: g.pidOf(two) }]);
+
+  const three = g.currentOf(2);
+  g.clearAll();
+  three.send({ t: "submit", word: "zzzz" });
+  assert.equal(three.last("result").reason, "not-a-word");
+  await tick();
+  assert.deepEqual(g.host.views().at(-1).moments, [{ kind: "refused", pid: g.pidOf(three) }]);
+});
+
+test("Groups: an explosion in circle 3 carries circle 3's table", async () => {
+  const { hub, clock } = makeGroupsHub();
+  const g = await groupsGame(hub);
+  await clock.advance(1000);
+  // Circles 1 and 2 pass the bomb, so their fuses are longer than circle 3's.
+  for (const i of [0, 1]) g.currentOf(i).send({ t: "submit", word: nextGWord() });
+  await tick();
+  const three = g.circles()[2];
+  const loser = three.mode.current;
+  g.clearAll();
+  await clock.advance(three.bombRemainingMs!);
+  await tick();
+  const ms = g.host.views().at(-1).moments;
+  sameSet(ms, [{ kind: "hearts", pids: [loser] }, { kind: "explosion", table: three.id }]);
+  assert.equal(g.host.views().at(-1).lastEvent, "explosion");
+});
+
+test("Groups: Start the final now gives one final moment, and no explosion for the hearts it sets", async () => {
+  const { hub } = makeGroupsHub();
+  const g = await groupsGame(hub);
+  g.clearAll();
+  g.host.send({ t: "cmd", cmd: "startFinal" });
+  assert.deepEqual(g.host.last("result"), { t: "result", ok: true });
+  await tick();
+  const v = g.host.views().at(-1);
+  assert.equal(v.mode.phase, "final");
+  assert.equal(v.tables, undefined);
+  assert.equal(v.moments.filter((m: { kind: string }) => m.kind === "final").length, 1);
+  assert.equal(v.moments.some((m: { kind: string }) => m.kind === "explosion"), false, "One each is not a bomb going off");
+  assert.equal(v.lastEvent, null);
+  assert.equal(g.players[0].views().at(-1).moments.filter((m: { kind: string }) => m.kind === "final").length, 1, "laptops get it too");
+  assert.deepEqual((await poke(g.host)).moments, [], "once");
+  g.host.send({ t: "cmd", cmd: "startFinal" });
+  assert.deepEqual(g.host.last("result"), { t: "result", ok: false, reason: "not-allowed" });
+});
+
+test("Groups: the final started while paused gives its moment then, once", async () => {
+  const { hub } = makeGroupsHub();
+  const g = await groupsGame(hub);
+  g.host.send({ t: "cmd", cmd: "pause" });
+  await tick();
+  g.clearAll();
+  g.host.send({ t: "cmd", cmd: "startFinal" });
+  await tick();
+  assert.deepEqual(g.host.views().at(-1).moments, [{ kind: "final" }]);
+  g.host.send({ t: "cmd", cmd: "resume" });
+  await tick();
+  assert.deepEqual(g.host.views().at(-1).moments, [], "not again on Resume");
+});
+
+test("Groups: a student can't start the final; a start with too few students says how many are needed", async () => {
+  const { hub } = makeGroupsHub();
+  const g = await groupsGame(hub);
+  g.players[0].send({ t: "cmd", cmd: "startFinal" });
+  assert.deepEqual(g.players[0].last("result"), { t: "result", ok: false, reason: "not-host" });
+  assert.equal(g.host.views().at(-1).mode.phase, "circles");
+
+  const { host, code } = await hostRoom(hub);
+  for (const name of ["A", "B", "C"]) await joinPlayer(hub, code, name);
+  host.send({ t: "cmd", cmd: "settings", settings: { mode: "groups" } });
+  host.send({ t: "cmd", cmd: "start" });
+  assert.deepEqual(host.last("result"), { t: "result", ok: false, reason: "need-players", need: 12 });
+});
+
+test("Groups: each circle has its own turn age, on its table and on its own laptops", async () => {
+  const { hub, clock } = makeGroupsHub();
+  const g = await groupsGame(hub, 15, { timerStyle: "hidden" });
+  const v0 = g.host.views().at(-1);
+  assert.equal(v0.turnElapsedMs, undefined, "no top-level age while the circles play");
+  assert.deepEqual(v0.tables.map((t: { turnElapsedMs?: number }) => t.turnElapsedMs), [0, 0, 0]);
+  await clock.advance(2000);
+  const one = g.currentOf(0);
+  one.send({ t: "submit", word: nextGWord() });
+  await tick();
+  const v = g.host.views().at(-1);
+  assert.deepEqual(v.tables.map((t: { turnElapsedMs?: number }) => t.turnElapsedMs), [0, 2000, 2000]);
+  assert.equal(g.membersOf(0)[0].views().at(-1).turnElapsedMs, 0);
+  assert.equal(g.membersOf(1)[0].views().at(-1).turnElapsedMs, 2000);
+  // A keystroke's view keeps its circle's age.
+  await clock.advance(500);
+  const typist = g.currentOf(1);
+  typist.clear();
+  typist.send({ t: "typing", text: "s" });
+  await tick();
+  assert.equal(typist.views().at(-1).turnElapsedMs, 2500);
+});
+
+test("Groups: the explosion that starts the final is an explosion, with the final moment, once", async () => {
+  const { hub, clock } = makeGroupsHub();
+  const g = await groupsGame(hub, 12, { groups: "auto", startLives: 1 });
+  assert.equal(g.circles().length, 2);
+  const seen: any[] = [];
+  for (let i = 0; i < 40 && g.host.views().at(-1).mode.phase === "circles"; i++) {
+    const open = g.circles().filter((t) => typeof t.bombRemainingMs === "number");
+    g.host.clear();
+    await clock.advance(Math.min(...open.map((t) => t.bombRemainingMs!)));
+    await tick();
+    seen.push(...g.host.views());
+  }
+  const finals = seen.filter((v) => v.moments.some((m: { kind: string }) => m.kind === "final"));
+  assert.equal(finals.length, 1, "one final moment");
+  const at = finals[0];
+  assert.equal(at.mode.phase, "final");
+  assert.equal(at.lastEvent, "explosion");
+  sameSet(at.moments.filter((m: { kind: string }) => m.kind !== "hearts"), [{ kind: "explosion" }, { kind: "final" }]);
+  // Before it, every explosion during the circles named its circle.
+  for (const v of seen.slice(0, seen.indexOf(at))) {
+    for (const m of v.moments) if (m.kind === "explosion") assert.equal(typeof m.table, "number");
+  }
+});
+
+test("Groups: an explosion in circle 3 reaches circle 3's laptops only", async () => {
+  const { hub, clock } = makeGroupsHub();
+  const g = await groupsGame(hub);
+  await clock.advance(1000);
+  // Circles 1 and 2 pass the bomb, so their fuses are longer than circle 3's.
+  for (const i of [0, 1]) g.currentOf(i).send({ t: "submit", word: nextGWord() });
+  await tick();
+  const three = g.circles()[2];
+  const inThree = new Set(g.membersOf(2));
+  g.clearAll();
+  await clock.advance(three.bombRemainingMs!);
+  await tick();
+  for (const p of g.players) {
+    const v = p.views().at(-1);
+    const booms = v.moments.filter((m: { kind: string }) => m.kind === "explosion");
+    if (inThree.has(p)) {
+      assert.equal(v.lastEvent, "explosion", "circle 3's laptop sees its bomb go off");
+      assert.deepEqual(booms, [{ kind: "explosion" }]);
+    } else {
+      assert.notEqual(v.lastEvent, "explosion", "another circle's laptop doesn't");
+      assert.deepEqual(booms, []);
+    }
+  }
 });

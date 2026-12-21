@@ -445,3 +445,38 @@ test("in the lobby the order is today's", () => {
     assert.ok(html.indexOf('class="settings"') < html.indexOf("ctl-players"));
   }
 });
+
+function groupsView(withTables: boolean): any {
+  const v = view({}, "playing");
+  v.players = ["a", "b", "c", "d"].map((id, i) => ({ id, nickname: `N${i}`, avatar: 0, lives: 2, alive: true, connected: true, spectator: false, score: 0, ghostPoints: 0 }));
+  if (withTables) {
+    v.tables = [
+      { id: 1, group: 1, mode: { seats: ["a", "c"], current: "a" }, prompt: null },
+      { id: 2, group: 2, mode: { seats: ["b", "d"], current: "b" }, prompt: null },
+    ];
+  }
+  return v;
+}
+
+test("during Groups' circles the players sit under Group 1, Group 2; otherwise one list", () => {
+  const html = renderControl(groupsView(true), ui());
+  assert.ok(html.indexOf("Group 1") > -1 && html.indexOf("Group 1") < html.indexOf("N0") && html.indexOf("N0") < html.indexOf("N2"));
+  assert.ok(html.indexOf("N2") < html.indexOf("Group 2") && html.indexOf("Group 2") < html.indexOf("N1") && html.indexOf("N1") < html.indexOf("N3"));
+  assert.ok(html.includes("Players (4)"));
+  const plain = renderControl(groupsView(false), ui());
+  assert.ok(!plain.includes("Group 1"));
+  assert.equal(plain.match(/<table>/g)!.length, 1);
+});
+
+test("the control panel shows the Start the final now button", () => {
+  const v = groupsView(true);
+  v.suddenDeathButton = "final";
+  assert.ok(renderControl(v, ui()).includes('data-cmd="startFinal"'));
+  assert.ok(renderControl(v, ui({ sdArmed: true })).includes("Start the final now?"));
+});
+
+test("Groups' settings show in More settings", () => {
+  const v = view({ mode: "groups" });
+  const html = renderControl(v, ui());
+  for (const key of ["groups", "finalHearts", "order"]) assert.ok(control(html, key), key);
+});

@@ -386,7 +386,7 @@ function draw(again = true) {
     countdownMs, lastResult, escHint, status, bomb, ringAspect, maxLives: maxLivesOf(shown), heartBreak: motion.ownHeart(), heartUp: motion.ownHeartUp(),
     out: knockout.outShown() ? { lead: knockout.outLead() } : null, comeback: knockout.comebackElapsed(), comebackNeed: knockout.comebackNeed(),
     word: motion.word(), refused: motion.refused(), hearts: motion.hearts(), heartUps: motion.heartUps(), sparks: motion.sparks(), win: motion.win(), finale: motion.finale(),
-    suddenAnnounce: motion.suddenAnnounce(),
+    suddenAnnounce: motion.suddenAnnounce(), finalAnnounce: motion.finalAnnounce(),
     examples: motion.examplesShown(shown) ? shown.examples : null,
     examplesPrompt: motion.examplesShown(shown) ? shown.examplesPrompt ?? null : null,
     examplesMs: motion.examplesElapsed(),

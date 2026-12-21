@@ -5,7 +5,7 @@
 // screen shows only their own score.
 import { AVATARS, avatarImg, trophyImg } from "./avatars.js";
 import { esc } from "./escape.js";
-import { renderCircle, circleMoments, nameClass, suddenLine } from "./render-circle.js";
+import { renderCircle, circleMoments, nameClass, suddenLine, finalLine, finalNames } from "./render-circle.js";
 import { ONE_RING_MAX, seatedPlayers } from "./circle-geometry.js";
 import { onBomb } from "./render-projector.js";
 import { podium, winnersOf, renderSummaryCard } from "./render-results.js";
@@ -31,6 +31,7 @@ import { renderFinale } from "./render-finale.js";
  *   examplesPrompt?: import("./tiles.js").PromptInfo | null,  // the prompt those examples answer
  *   examplesMs?: number | null,                   // motion.examplesElapsed(): how long the examples have shown (they fade)
  *   suddenAnnounce?: number | null,  // motion.suddenAnnounce(): sudden death's announcement, while it shows
+ *   finalAnnounce?: number | null,   // motion.finalAnnounce(): ms since Groups' final began (its announcement pops in)
  *   win?: import("./render-projector.js").WinMoment,
  *   finale?: { elapsedMs: number } | null,  // motion.finale(): the finale's clock on the results; null for its end picture
  *   pick?: import("./render-lobby.js").Pick | null,  // the emoji page's arrow swinging to a new pick
@@ -96,6 +97,7 @@ const REASONS = {
   "name-blocked": "Please pick a different name",
   "not-found": "That player isn't in the game",
   "need-2-players": "You need at least 2 players",
+  "need-players": "Groups needs at least 12 players",
   "no-prompts": "No letters to play with. Change the settings",
   "already-running": "The game has already started",
   "unknown-mode": "Unknown game mode",
@@ -239,11 +241,33 @@ export function renderPlayer(view, ui) {
 }
 
 /**
- * Sudden death's announcement as a line in the status area, when the circle has two rings (with one
- * it shows under the bomb). @param {any} view @param {PlayerUi} ui
+ * Sudden death's (or Groups' final's) announcement as a line in the status area, when the circle has
+ * two rings (with one it shows under the bomb). @param {any} view @param {PlayerUi} ui
  */
 function suddenStatus(view, ui) {
-  return typeof ui.suddenAnnounce === "number" && seatedPlayers(view).length > ONE_RING_MAX ? suddenLine("p", "sd-line") : "";
+  if (seatedPlayers(view).length <= ONE_RING_MAX) return "";
+  return finalStatus(view) || (typeof ui.suddenAnnounce === "number" ? suddenLine("p", "sd-line") : "");
+}
+
+/**
+ * Groups' notes for the student's own circle: through to the final (their circle has closed), and which
+ * other circle they are watching. The watching note promises silent answers only when the student can
+ * give one (never a ghost, the out screen, or with Silent answers off). Empty in every other mode.
+ * @param {any} view
+ */
+function circleNotes(view) {
+  const me = view.me;
+  const through = me.through === true ? `<p class="hint through-note">You're through to the final!</p>` : "";
+  const silent = me.canAnswerSilently === true ? " You can answer silently for points." : "";
+  const watching = typeof me.watching === "number" || typeof me.watching === "string"
+    ? `<p class="hint watching-note">Watching group ${esc(me.watching)}.${silent}</p>` : "";
+  return through + watching;
+}
+
+/** Groups' final's announcement as a line, with two rings only (with one it shows under the bomb). @param {any} view */
+function finalStatus(view) {
+  const finalists = seatedPlayers(view).length > ONE_RING_MAX ? finalNames(view) : null;
+  return finalists === null ? "" : finalLine("p", "final-line", finalists);
 }
 
 /**
@@ -357,20 +381,20 @@ function screen(view, ui) {
     // The meter while a comeback is possible: none with comebacks off in the settings or once closed.
     const meter = a.comebackOn === true && a.comebackAvailable === true ? backMeter(a.streak, a.comebackStreak, false) : "";
     return `<main class="ghost">${ghostLook("", null)}${paused}${corner(me, ghostPoints)}${arena(view, ui)}`
-      + `<div class="status">${turnLine(view)}<p class="hint ghost-say">${view.suddenDeath === true ? "Sudden death: no comebacks. Keep answering for ghost points" : "You're a ghost: keep answering for ghost points"}</p>${suddenStatus(view, ui)}</div>`
+      + `<div class="status">${turnLine(view)}<p class="hint ghost-say">${view.suddenDeath === true ? "Sudden death: no comebacks. Keep answering for ghost points" : "You're a ghost: keep answering for ghost points"}</p>${suddenStatus(view, ui)}${circleNotes(view)}</div>`
       + `${wordBox("ghost", ruleHint(prompt) ?? "Ghost answer…")}${resultLine(ui.lastResult, prompt)}${meter}</main>`;
   }
 
   if (!me.alive) {
     return `<main class="out">${paused}${corner(me)}${arena(view, ui)}`
-      + `<div class="outmsg"><h1>You're out</h1><p>Watch the rest of the game. You'll be back in the next one.</p></div></main>`;
+      + `<div class="outmsg"><h1>You're out</h1><p>Watch the rest of the game. You'll be back in the next one.</p>${finalStatus(view)}${circleNotes(view)}</div></main>`;
   }
 
   const cb = comebackMs(ui.comeback);
   if (me.isOn) {
     // data-turn-start marks the start of a turn; the pulse itself runs in CSS as main.turn-on appears.
     return `<main class="turn-on${cb === null ? "" : " comeback"}" data-turn-start>${comebackLook(cb, ui.comebackNeed)}${paused}${corner(me)}${arena(view, ui)}${comebackMoment(cb)}`
-      + `<div class="status"><div class="yourturn">YOUR TURN!</div>${suddenStatus(view, ui)}</div>`
+      + `<div class="status"><div class="yourturn">YOUR TURN!</div>${suddenStatus(view, ui)}${circleNotes(view)}</div>`
       + `${wordBox("my-turn", ruleHint(prompt) ?? "type a word...", boxHearts(me.lives, ui.maxLives, ui.heartBreak, ui.heartUp, cb === null), cb)}${resultLine(ui.lastResult, prompt, ui.escHint === true)}${letters}</main>`;
   }
   return waitingScreen(view, ui, paused, letters);
@@ -386,11 +410,15 @@ function waitingScreen(view, ui, paused, letters) {
   // The sound upgrade: the turn waits for the game start's (or Sudden death's) bell. The box opens with it.
   const ready = typeof view.startsInMs === "number" ? (view.mode?.current === me.id && typeof me.id === "string" ? "Get ready: you start!" : "Get ready…") : null;
   const hint = ready ?? (me.canAnswerSilently ? "You can answer silently for points" : "Wait for your turn");
+  // Groups: watching another circle, the watching note says it (once, and only if they can answer
+  // silently; there is no turn to wait for in that circle); the bell's "Get ready…" still shows.
+  const watchingNote = typeof me.watching === "number" || typeof me.watching === "string";
+  const hintLine = watchingNote && ready === null ? "" : `<p class="hint">${hint}</p>`;
   // Random with "You're next!" on: only this student's own view says so (never the projector).
   const nextUp = me.next === true && me.alive !== false && !me.isOn ? `<p class="next-up">You're next!</p>` : "";
   const placeholder = ready ?? (me.canAnswerSilently ? ruleHint(view.prompt) ?? "Answer silently..." : "Wait for your turn");
   return `<main class="waiting${cb === null ? "" : " comeback"}">${comebackLook(cb, ui.comebackNeed)}${paused}${corner(me)}${arena(view, ui)}${comebackMoment(cb)}`
-    + `<div class="status">${turnLine(view)}${nextUp}<p class="hint">${hint}</p>${suddenStatus(view, ui)}</div>`
+    + `<div class="status">${turnLine(view)}${nextUp}${hintLine}${suddenStatus(view, ui)}${circleNotes(view)}</div>`
     + `${wordBox("calm", placeholder, boxHearts(me.lives, ui.maxLives, ui.heartBreak, ui.heartUp, cb === null), cb)}${resultLine(ui.lastResult, view.prompt)}${letters}</main>`;
 }
 

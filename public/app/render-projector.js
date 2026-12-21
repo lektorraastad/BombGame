@@ -2,12 +2,13 @@
 // a player (nicknames, words) goes through esc(), here or in tiles.js, render-circle.js and
 // render-results.js. The projector view has no scores, ghost points or tokens to show.
 import { esc } from "./escape.js";
-import { renderCircle, circleMoments, suddenLine } from "./render-circle.js";
+import { renderCircle, circleMoments, suddenLine, finalLine, finalNames, FINAL_TITLE } from "./render-circle.js";
 import { tiles, matchedText, shortestFirst } from "./tiles.js";
 import { ONE_RING_MAX, seatedPlayers } from "./circle-geometry.js";
 import { renderLogo } from "./logo.js";
 import { renderResults } from "./render-results.js";
 import { setupLine } from "./host-bar.js";
+import { renderGroups } from "./render-groups.js";
 
 /**
  * @typedef {{
@@ -25,6 +26,7 @@ import { setupLine } from "./host-bar.js";
  *   examplesPrompt?: import("./tiles.js").PromptInfo | null,  // the prompt those examples answer
  *   examplesMs?: number | null,                   // motion.examplesElapsed(): how long the examples have shown (they fade)
  *   suddenAnnounce?: number | null,                // motion.suddenAnnounce(): sudden death's announcement, while it shows
+ *   finalAnnounce?: number | null,                 // motion.finalAnnounce(): ms since Groups' final began (its announcement pops in)
  *   win?: WinMoment,                               // motion.win(): the winner's moment on the results
  *   finale?: { elapsedMs: number } | null,         // motion.finale(): the finale's clock on the results; null for its end picture
  *   maxWords?: number,                             // how many words fit on the results' word wall (host-page.js measures it)
@@ -75,6 +77,8 @@ export function demoStrip(view) {
 function screen(view, ui) {
   if (view.phase === "lobby") return lobby(view, ui);
   if (view.phase === "results") return results(view, ui);
+  // Groups' circles: one circle per table, side by side (render-groups.js).
+  if (Array.isArray(view.tables)) return renderGroups(view, ui);
   const mode = view.mode ?? {};
   if (Array.isArray(mode.seats)) return classic(view, ui);
   return everyone(view, ui);
@@ -95,7 +99,7 @@ function ring(view, ui, bomb, centre, start, seatButtons) {
 }
 
 /** The lobby's Mode and Setup choices, in the order they show. */
-const MODES = [["classic", "Classic"], ["random", "Random"], ["everyone", "Everyone at once"]];
+const MODES = [["classic", "Classic"], ["random", "Random"], ["groups", "Groups"], ["everyone", "Everyone at once"]];
 const PRESETS = [["gentle", "Gentle"], ["normal", "Normal"], ["fast", "Fast"]];
 
 /**
@@ -123,11 +127,13 @@ function lobby(view, ui) {
   // Nobody has lives until the game starts (the engine has everyone "not alive" in the lobby), so
   // the lobby circle shows everyone as in, with no hearts.
   const players = (Array.isArray(view.players) ? view.players : []).map((/** @type {any} */ p) => ({ ...p, alive: true, lives: 0 }));
-  // A game needs two players (the engine's MIN_PLAYERS): until then Start is greyed and does nothing.
-  const ready = n >= 2;
+  // A game needs two players (the engine's MIN_PLAYERS), Groups twelve (the setup says): until then Start is greyed and does nothing.
+  const min = Number.isFinite(view.setup?.minPlayers) && view.setup.minPlayers > 2 ? view.setup.minPlayers : 2;
+  const ready = n >= min;
+  const need = n === 0 ? `NEEDS ${min} PLAYERS` : min === 2 ? (n === 1 ? "NEEDS 1 MORE" : `NEEDS ${min} PLAYERS`) : `NEEDS ${min - n} MORE`;
   const centre = ready
     ? `<div class="p-ask">CLICK TO</div><div class="p-prompt">${tiles("START", "start-tiles")}</div>`
-    : `<div class="p-ask">${n === 1 ? "NEEDS 1 MORE" : "NEEDS 2 PLAYERS"}</div><div class="p-prompt">${tiles("START", "start-tiles waiting")}</div>`;
+    : `<div class="p-ask">${need}</div><div class="p-prompt">${tiles("START", "start-tiles waiting")}</div>`;
   // The fuse lights while the mouse is over an enabled Start; otherwise it is unlit, with no arrow.
   const bomb = { ...UNLIT, lit: ui.lobbyHover === true && ready };
   const setup = view.setup ?? {};
@@ -187,6 +193,9 @@ export function onBomb(view) {
  */
 function examples(view, ui) {
   if (seatedPlayers(view).length <= ONE_RING_MAX) return "";
+  // Groups' final: its announcement takes the line while the changeover holds the first turn.
+  const finalists = finalNames(view);
+  if (finalists !== null) return finalLine("div", "p-examples big final-line", finalists);
   // Sudden death's announcement takes the line for its 3 s (with one ring it shows under the bomb).
   if (typeof ui.suddenAnnounce === "number") return suddenLine("div", "p-examples big sd-line");
   // The view's own words, not the page's: typing under a seat doesn't take this place, so they stay
@@ -203,7 +212,10 @@ function examples(view, ui) {
 
 /** @param {any} view @param {ProjectorUi} ui */
 function classic(view, ui) {
-  const sudden = view.suddenDeath === true ? `<div class="sd-tag">SUDDEN DEATH</div>` : "";
+  // Groups' final has its tag in the same place, until Sudden death's replaces it.
+  const sudden = view.suddenDeath === true
+    ? `<div class="sd-tag">SUDDEN DEATH</div>`
+    : view.mode?.phase === "final" ? `<div class="sd-tag final-tag">${FINAL_TITLE}</div>` : "";
   return `<main class="p-classic">
 ${renderLogo("small")}${sudden}
 ${ring(view, ui, bombOf(view, ui), onBomb(view))}

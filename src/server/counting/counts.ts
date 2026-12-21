@@ -15,7 +15,7 @@ export const MAX_WORDS = 20_000;
 export const MAX_WORDS_PER_GAME = 1000;
 
 export type Setup = "gentle" | "normal" | "fast" | "custom";
-export type CountMode = "classic" | "random";
+export type CountMode = "classic" | "random" | "groups";
 /**
  * Per letter group: [turns, accepted, skipped, refusedTries, answer x4 (4..7), exploded x4 (8..11),
  * silentAble x3 (12..14), silentDid x3 (15..17), ghostAble x3 (18..20), ghostDid x3 (21..23)].
@@ -43,7 +43,7 @@ export type Counts = {
 export const SETUPS: Setup[] = ["gentle", "normal", "fast", "custom"];
 export const LEVELS: Level[] = ["veryEasy", "easy", "medium", "hard"];
 export const TYPES: PromptType[] = ["contains", "starts", "ends"];
-export const MODES: CountMode[] = ["classic", "random"];
+export const MODES: CountMode[] = ["classic", "random", "groups"];
 
 export const ANSWER_BOUNDS = [3000, 6000, 10000];
 export const EXPLODED_BOUNDS = [5000, 10000, 20000];
@@ -78,7 +78,7 @@ export function emptyCounts(): Counts {
     groups: bySetup(() => dict<GroupRow>()),
     totals: totals as Counts["totals"],
     lengths: zeros(MAX_WORD_LENGTH + 1),
-    games: { classic: bySetup(grid), random: bySetup(grid) },
+    games: { classic: bySetup(grid), random: bySetup(grid), groups: bySetup(grid) },
     refused: dict(),
     unknown: dict(),
     weeks: dict(),
@@ -138,6 +138,8 @@ export function cleanCounts(raw: unknown): Counts | null {
       }
     }
     for (const m of MODES) {
+      // Counts saved before Groups have no groups key: it stays all zeros. Classic and Random must be there.
+      if (m === "groups" && !has(games, m)) continue;
       const gm = has(games, m) ? games[m] : null;
       if (!isObj(gm) || !only(gm, SETUPS)) return null;
       for (const s of SETUPS) {
@@ -241,8 +243,8 @@ export class GameTally {
       case "game-start":
         this.started = true;
         this.players = e.players;
-        this.modeOk = e.mode === "classic" || e.mode === "random";
-        this.mode = e.mode === "random" ? "random" : "classic";
+        this.modeOk = (MODES as string[]).includes(e.mode);
+        this.mode = this.modeOk ? (e.mode as CountMode) : "classic";
         this.setup = (SETUPS as string[]).includes(e.setup) ? (e.setup as Setup) : "custom";
         break;
       case "prompt": {

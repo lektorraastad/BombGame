@@ -36,6 +36,8 @@ export const SPARK_MS = 700;
 export const SPARK_GAP_MS = 1000;
 /** How long the "SUDDEN DEATH" announcement shows under the bomb. */
 export const SUDDEN_ANNOUNCE_MS = 3000;
+/** Groups' changeover: about as long as the final's first turn is held (FINAL_HOLD_MS in src/engine/modes/groups.ts). */
+export const FINAL_ANNOUNCE_MS = 4000;
 /** How long a hidden-fuse turn lasts before the flame is at its biggest (bomb.js draws it). */
 export { TENSION_FULL_MS };
 
@@ -104,6 +106,8 @@ export function createMotion(now) {
   let sudden = false;
   /** When sudden death's announcement started, or -Infinity. */
   let suddenAt = -Infinity;
+  /** When Groups' final began (its moment), or -Infinity. */
+  let finalAt = -Infinity;
   /** Whether the latest view had example words. */
   let hasExamples = false;
   /** Each seat's last spark: when it started, and whether it was a ghost's. Kept through the gap. @type {Map<string, { at: number, ghost: boolean }>} */
@@ -268,6 +272,8 @@ export function createMotion(now) {
           if (!last || t - last.at >= SPARK_GAP_MS) sparkAt.set(m.pid, { at: t, ghost: m.kind === "ghost" });
         } else if (m.kind === "sudden-death") {
           suddenAt = t;
+        } else if (m.kind === "final") {
+          finalAt = t;
         } else if (m.kind === "win") {
           winPids = pidList(m.pids);
           winAt = holding() ? holdUntil : t;
@@ -308,6 +314,15 @@ export function createMotion(now) {
     suddenAnnounce() {
       const e = now() - suddenAt;
       return e >= 0 && e < SUDDEN_ANNOUNCE_MS ? e : null;
+    },
+
+    /**
+     * Groups' final: ms since it began, for FINAL_ANNOUNCE_MS; null otherwise. The announcement itself
+     * shows from the view (render-circle.js finalNames); this is only the clock its pop-in runs on.
+     */
+    finalAnnounce() {
+      const e = now() - finalAt;
+      return e >= 0 && e < FINAL_ANNOUNCE_MS ? e : null;
     },
 
     /** The correct Classic word flying to its seat, for WORD_MS; null otherwise. */

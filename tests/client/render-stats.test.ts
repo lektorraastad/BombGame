@@ -30,6 +30,7 @@ function full(): StatsView {
   v.lengths[15] = 2;
   v.games.classic.normal[1][2] = 6;
   v.games.random.gentle[4][0] = 1;
+  v.games.groups.normal[3][2] = 2;
   return {
     ...v,
     groups: [{ key: "contains:ing", level: "veryEasy", row: row() }, { key: "ends:tion", level: "hard", row: row() }],
@@ -60,6 +61,7 @@ test("word lengths, game lengths, the top letter groups", () => {
   assert.match(t, /4 letters 33/);
   assert.match(t, /15 or more letters 2/);
   assert.match(t, /Classic Normal 8–12 players 0 0 6 0 0/);
+  assert.match(t, /Groups Normal 18–24 players 0 0 2 0 0/);
   assert.match(t, /Random Gentle 25 or more players 1 0 0 0 0/);
   assert.match(t, /contains ING very easy 40 31 7 2 9/);
   assert.match(t, /ends with TION hard/);
@@ -104,7 +106,7 @@ test("a broken view does not throw", () => {
 test("games per week: the heading, its line and one row per week (wordfire.no batch)", () => {
   const t = text(renderStats(view({ weeks: [{ week: "2026-12-14", games: 7 }, { week: "2026-12-07", games: 0 }] })));
   assert.match(t, /Games per week/);
-  assert.match(t, /Every game started with 4 or more players, in all three modes\. Practice and demo rooms aren&#39;t counted\. A game counts when it starts, so this won&#39;t match the Game lengths table, which only has finished Classic and Random games with a winner\./);
+  assert.match(t, /Every game started with 4 or more players, in all four modes\. Practice and demo rooms aren&#39;t counted\. A game counts when it starts, so this won&#39;t match the Game lengths table, which only has finished Classic, Random and Groups games with a winner\./);
   assert.match(t, /Week of 14 December 2026 7/);
   assert.match(t, /Week of 7 December 2026 0/);
   assert.match(text(renderStats(view({ weeks: [] }))), /Games per week .*Nothing counted yet/);

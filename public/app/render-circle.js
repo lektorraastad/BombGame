@@ -8,6 +8,40 @@ import { avatarImg } from "./avatars.js";
 import { seatPosition, seatedPlayers, screenAngle, ONE_RING_MAX } from "./circle-geometry.js";
 import { tiles, matchedTiles, matchedText, promptLabel, shortestFirst } from "./tiles.js";
 
+/** Groups: the tag on the seat of a closed circle's student through to the final (approved words). */
+export const THROUGH_TAG = "Through to the final";
+
+/** Groups' final: the tag in the final and the changeover's announcement (approved words). */
+export const FINAL_TITLE = "THE FINAL";
+/** How long the final's announcement takes to pop in (style.css final-announce). */
+const FINAL_ENTER_MS = 600;
+/** Names longer than this all together (with their separators) are drawn smaller under the bomb, to fit about two lines. */
+const FINAL_NAMES_LONG = 72;
+/** Longer than this (Start the final now with up to 20), the names step down once more. */
+const FINAL_NAMES_LONGER = 200;
+
+/**
+ * The finalists' names for the changeover's announcement, in the final's order: only while Groups'
+ * final holds its first turn (startsInMs) and Sudden death isn't on (its own bell wait). Null otherwise.
+ * The names are not escaped here. @param {any} view a projector or player view
+ * @returns {string[] | null}
+ */
+export function finalNames(view) {
+  const mode = view?.mode;
+  if (mode?.phase !== "final" || view.suddenDeath === true) return null;
+  if (typeof view.startsInMs !== "number" || !(view.startsInMs > 0)) return null;
+  const players = Array.isArray(view.players) ? view.players : [];
+  const ids = Array.isArray(mode.finalists) ? mode.finalists : [];
+  return ids.map((/** @type {unknown} */ id) => players.find((/** @type {any} */ p) => p?.id === id)?.nickname).filter((/** @type {unknown} */ n) => typeof n === "string");
+}
+
+/**
+ * The final's announcement as one line, for a final of more than 20 (Start the final now) whose inner
+ * ring sits under the bomb: on the projector's bottom line, on a laptop in the status area.
+ * @param {string} tag @param {string} cls @param {string[]} names
+ */
+export const finalLine = (tag, cls, names) => `<${tag} class="${cls}" role="status"><span class="final-word">${FINAL_TITLE}</span> ${names.map(esc).join(" · ")}</${tag}>`;
+
 /** Sudden death's announcement (approved words). */
 export const SUDDEN_TITLE = "SUDDEN DEATH";
 export const SUDDEN_SUB = "One heart each. Short fuses.";
@@ -37,8 +71,11 @@ export const suddenLine = (tag, cls) => `<${tag} class="${cls}" role="status"><s
  *   pastWords?: "text" | "tiles",                  // each seat's last word as plain text or as tiles (the default)
  *   start?: { ready: boolean, hotMs?: number },    // the projector's lobby: the bomb is the Start button (disabled until ready); hotMs: pointed at that long ago (it grows)
  *   suddenAnnounce?: number | null,                // motion.suddenAnnounce(): ms since sudden death started, while its announcement shows
+ *   finalAnnounce?: number | null,                 // motion.finalAnnounce(): ms since Groups' final began (its announcement pops in), else null
  *   seatButtons?: boolean,                         // the host's lobby: every seat is a button (data-seat = the public player id)
  *   nameBox?: { pid: string, armed: boolean, error: string } | null,  // the host's lobby: the box open at that seat
+ *   noBomb?: boolean,                              // Groups: a closed circle has no bomb (the centre stays empty)
+ *   through?: string | null,                       // Groups: this player's seat has the "Through to the final" tag
  * }} CircleOptions
  */
 /** @typedef {ReturnType<import("./motion.js").createMotion>} Motion */
@@ -50,13 +87,14 @@ export const suddenLine = (tag, cls) => `<${tag} class="${cls}" role="status"><s
 /**
  * The moments for the circle, from a page's UI options (the projector's or the laptop's). The
  * examples are only the ones the page says to show now (motion.examplesShown): left out, none.
- * @param {{ word?: WordMoment, refused?: RefusedMoment, hearts?: Map<string, number>, heartUps?: Map<string, number>, sparks?: Map<string, Spark>, examples?: string[] | null, examplesPrompt?: PromptInfo | null, examplesMs?: number | null, suddenAnnounce?: number | null }} ui
- * @returns {Pick<CircleOptions, "word" | "refused" | "hearts" | "heartUps" | "sparks" | "examples" | "examplesPrompt" | "examplesMs" | "suddenAnnounce">}
+ * @param {{ word?: WordMoment, refused?: RefusedMoment, hearts?: Map<string, number>, heartUps?: Map<string, number>, sparks?: Map<string, Spark>, examples?: string[] | null, examplesPrompt?: PromptInfo | null, examplesMs?: number | null, suddenAnnounce?: number | null, finalAnnounce?: number | null }} ui
+ * @returns {Pick<CircleOptions, "word" | "refused" | "hearts" | "heartUps" | "sparks" | "examples" | "examplesPrompt" | "examplesMs" | "suddenAnnounce" | "finalAnnounce">}
  */
 export function circleMoments(ui) {
   return {
     word: ui.word ?? null, refused: ui.refused ?? null, hearts: ui.hearts, heartUps: ui.heartUps, sparks: ui.sparks,
     examples: ui.examples ?? null, examplesPrompt: ui.examplesPrompt ?? null, examplesMs: ui.examplesMs ?? null, suddenAnnounce: ui.suddenAnnounce ?? null,
+    finalAnnounce: ui.finalAnnounce ?? null,
   };
 }
 
@@ -204,10 +242,13 @@ export function renderCircle(view, opts) {
   // ring sits there and the projector keeps them on its bottom line). Live typing always wins the
   // spotlight back: the examples show only until the next player starts typing.
   const typing = typeof view?.typing === "string" && view.typing.length > 0;
+  // Groups' final: its announcement takes the place while the changeover holds the first turn (one
+  // ring only: a bigger final, from Start the final now, has it on a line like Sudden death's).
+  const finalists = oneRing ? finalNames(view) : null;
   // Sudden death's announcement takes the place first, for its 3 s (one ring only, like the examples).
-  const announce = oneRing ? msOf(opts.suddenAnnounce) : null;
-  const examples = announce === null && oneRing && !typing && Array.isArray(opts.examples) ? opts.examples.filter((w) => typeof w === "string" && w !== "") : [];
-  const spot = examples.length || announce !== null ? null : spotlightText(view, n);
+  const announce = oneRing && finalists === null ? msOf(opts.suddenAnnounce) : null;
+  const examples = finalists === null && announce === null && oneRing && !typing && Array.isArray(opts.examples) ? opts.examples.filter((w) => typeof w === "string" && w !== "") : [];
+  const spot = examples.length || announce !== null || finalists !== null ? null : spotlightText(view, n);
 
   // The refused shake: the spotlight, else the typing under the seat, else the name plate.
   const refusedMs = opts.refused && typeof opts.refused.pid === "string" ? msOf(opts.refused.elapsedMs) : null;
@@ -230,8 +271,10 @@ export function renderCircle(view, opts) {
       const landing = land !== null && land.flight && pop === null;
       const refused = p.id === refusedPid && !spotShakes && refusedMs !== null;
       const typingShown = p.id === current && spot === null && typeof view.typing === "string";
+      const isThrough = typeof opts.through === "string" && p.id === opts.through;
       const cls = [
         "seat",
+        isThrough ? "through" : "",
         p.id === current ? "on" : "",
         p.alive ? "" : "out",
         pos.ring === 1 ? "ring-1" : "",
@@ -251,7 +294,9 @@ export function renderCircle(view, opts) {
       const name = nameShakes && refusedMs !== null
         ? `<span class="${nameClass(p.nickname)} shake" style="${late(refusedMs)}">${esc(p.nickname)}</span>`
         : `<span class="${nameClass(p.nickname)}">${esc(p.nickname)}</span>`;
-      const under = word(view, p, spot, refused && typingShown ? refusedMs : null, land, opts.pastWords === "text");
+      const under = isThrough
+        ? `<span class="through-tag">${THROUGH_TAG}</span>`
+        : word(view, p, spot, refused && typingShown ? refusedMs : null, land, opts.pastWords === "text");
       const sparked = opts.sparks instanceof Map ? spark(opts.sparks.get(p.id)) : "";
       const button = opts.seatButtons === true ? ` data-seat="${esc(p.id)}" role="button" tabindex="0" aria-label="Change ${esc(p.nickname)}"` : "";
       return `<div class="${cls}" style="${style}"${button}>${avatarImg(p.avatar)}${sparked}${name}${lives}${away}${answered}${under}</div>`;
@@ -261,7 +306,9 @@ export function renderCircle(view, opts) {
   const spotlight = spot === null
     ? ""
     : `<div class="spotlight${spotShakes ? ` refused" style="${late(refusedMs ?? 0)}` : ""}">${tiles(spot)}<span class="caret"></span></div>`;
-  const below = announce !== null
+  const below = finalists !== null
+    ? finalAnnounce(finalists, msOf(opts.finalAnnounce))
+    : announce !== null
     ? `<div class="sd-announce" style="${late(announce)}" role="status">${tiles(SUDDEN_TITLE)}<p>${SUDDEN_SUB}</p></div>`
     : examples.length ? spotExamples(examples, opts.examplesPrompt, msOf(opts.examplesMs)) : spotlight;
 
@@ -273,7 +320,7 @@ export function renderCircle(view, opts) {
     const len = Array.from(w.word).length;
     fly = `<div class="fly-word" style="${late(wordMs)};--x:${to.left.toFixed(1)}%;--y:${to.top.toFixed(1)}%;--n:${Math.max(12, len)}" aria-hidden="true">${matchedTiles(w.word, w.prompt)}</div>`;
   }
-  const bomb = renderBomb(onScreen(opts, seated, current), opts.centre);
+  const bomb = opts.noBomb === true ? "" : renderBomb(onScreen(opts, seated, current), opts.centre);
   // In the projector's lobby the bomb is the Start button, so it takes keyboard focus and Enter.
   // A ready Start the teacher points at is hot: it grows from the time already gone (0 to 180 ms), so
   // a redraw (a student joining) carries on instead of dropping it back.
@@ -283,6 +330,19 @@ export function renderCircle(view, opts) {
     ? `<button type="button" class="circle-centre bomb-start${hotMs === null ? "" : ` hot" style="animation-delay:-${hotMs}ms`}" data-start aria-label="Start game"${opts.start.ready ? "" : " disabled"}>${bomb}</button>`
     : `<div class="circle-centre">${bomb}</div>`;
   return `<div class="circle${opts.compact ? " compact" : ""}">${seats}${centre}${below}${fly}${opts.seatButtons === true ? nameBox(seated, opts.nameBox) : ""}</div>`;
+}
+
+/**
+ * The final's announcement under the bomb: THE FINAL on tiles and the finalists' names. It pops in
+ * from the final moment's clock (`ms`); without one (a refresh) it stands still.
+ * @param {string[]} names @param {number | null} ms
+ */
+function finalAnnounce(names, ms) {
+  const enter = ms !== null && ms < FINAL_ENTER_MS ? ` enter" style="${late(ms)}` : "";
+  const line = names.join(" · ");
+  const chars = Array.from(line).length;
+  const long = chars > FINAL_NAMES_LONGER ? ` class="long longer"` : chars > FINAL_NAMES_LONG ? ` class="long"` : "";
+  return `<div class="final-announce${enter}" role="status">${tiles(FINAL_TITLE)}<p${long}>${names.map(esc).join(" · ")}</p></div>`;
 }
 
 /**

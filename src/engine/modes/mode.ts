@@ -15,7 +15,7 @@ export interface ModeContext {
   settings: Settings;
   random(): number;
   now(): number;
-  /** Alive players with role "player", in seat order. */
+  /** Alive players with role "player" seated at this table, in seat order. */
   alive(): Player[];
   prompt(): Prompt | null;
   /** From the bank using band/types, avoiding the last 10 prompts. Calls activity.onPrompt. */
@@ -39,10 +39,31 @@ export interface ModeContext {
   suddenDeath(): boolean;
   /** How long the first Sudden death turn waits for its bell (0 without bells); the room holds the turn that long. */
   suddenBellMs(): number;
-  /** The mode's private state, reset each game. */
+  /** Alive players with role "player" seated at every open table (alive() stays this table's only). */
+  allAlive(): Player[];
+  /**
+   * Closes every open table (bombs, holds and offline waits stop; open letters are not counted), clears
+   * every watch, and seats each group at a new table, in order. New ids follow the highest so far. Each
+   * new table's lap is the highest lap any table reached; `comebacks` (default true) is whether ghosts
+   * may come back there. Returns the new tables' contexts. Does nothing (returns []) unless the game is live.
+   */
+  seat(groups: PlayerId[][], opts?: { comebacks?: boolean }): ModeContext[];
+  /** Closes this table: bomb, hold and offline wait stop; members stay seated and in views. */
+  closeTable(): void;
+  /** These players see and answer (silently, or as ghosts) at table `to`; they are never in its alive(). */
+  watch(pids: PlayerId[], to: number): void;
+  /** This table's next turn waits `ms`, like the game start's bell. */
+  holdTurn(ms: number): void;
+  /** Not in sudden death, this table allows comebacks, it is open, and pid is a member here, not watching elsewhere. */
+  comebackOk(pid: PlayerId): boolean;
+  /** The table (circle) this context belongs to; 0 in every one-table mode. */
+  readonly table: number;
+  /** The mode's private state for this table, reset each game. */
   state: Record<string, unknown>;
-  /** The knockout activity's private state, reset each game, separate from `state`. */
+  /** The knockout activity's private state for this table, reset each game, separate from `state`. */
   activityState: Record<string, unknown>;
+  /** The mode's private state shared by every table of the game, reset each game. */
+  shared: Record<string, unknown>;
 }
 
 /** A game mode. The engine calls these hooks; the mode never touches timers directly. */
@@ -86,4 +107,12 @@ export interface GameMode {
   onSuddenDeath?(ctx: ModeContext): void;
   /** Mode-specific public data for views. */
   view(ctx: ModeContext): Record<string, unknown>;
+  /** Optional: the fewest players a game needs (2 without it). */
+  minPlayers?: number;
+  /** Optional: whether the host may start the mode's final now (Groups during the circles). Sudden death waits while it is offered. */
+  finalOffered?(ctx: ModeContext): boolean;
+  /** Optional: the host starts the final now (called with the main table's context, playing or paused). */
+  onStartFinal?(ctx: ModeContext): void;
+  /** Optional: public data over every table (the projector's top line in Groups); called with the main table's context. */
+  overview?(ctx: ModeContext): Record<string, unknown>;
 }
