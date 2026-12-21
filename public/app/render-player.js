@@ -5,7 +5,7 @@
 // screen shows only their own score.
 import { AVATARS, avatarImg, trophyImg } from "./avatars.js";
 import { esc } from "./escape.js";
-import { renderCircle, circleMoments, nameClass, suddenLine } from "./render-circle.js";
+import { renderCircle, circleMoments, nameClass, suddenLine, finalLine, finalNames } from "./render-circle.js";
 import { ONE_RING_MAX, seatedPlayers } from "./circle-geometry.js";
 import { onBomb } from "./render-projector.js";
 import { podium, winnersOf, renderSummaryCard } from "./render-results.js";
@@ -31,6 +31,7 @@ import { renderFinale } from "./render-finale.js";
  *   examplesPrompt?: import("./tiles.js").PromptInfo | null,  // the prompt those examples answer
  *   examplesMs?: number | null,                   // motion.examplesElapsed(): how long the examples have shown (they fade)
  *   suddenAnnounce?: number | null,  // motion.suddenAnnounce(): sudden death's announcement, while it shows
+ *   finalAnnounce?: number | null,   // motion.finalAnnounce(): ms since Groups' final began (its announcement pops in)
  *   win?: import("./render-projector.js").WinMoment,
  *   finale?: { elapsedMs: number } | null,  // motion.finale(): the finale's clock on the results; null for its end picture
  *   pick?: import("./render-lobby.js").Pick | null,  // the emoji page's arrow swinging to a new pick
@@ -240,11 +241,18 @@ export function renderPlayer(view, ui) {
 }
 
 /**
- * Sudden death's announcement as a line in the status area, when the circle has two rings (with one
- * it shows under the bomb). @param {any} view @param {PlayerUi} ui
+ * Sudden death's (or Groups' final's) announcement as a line in the status area, when the circle has
+ * two rings (with one it shows under the bomb). @param {any} view @param {PlayerUi} ui
  */
 function suddenStatus(view, ui) {
-  return typeof ui.suddenAnnounce === "number" && seatedPlayers(view).length > ONE_RING_MAX ? suddenLine("p", "sd-line") : "";
+  if (seatedPlayers(view).length <= ONE_RING_MAX) return "";
+  return finalStatus(view) || (typeof ui.suddenAnnounce === "number" ? suddenLine("p", "sd-line") : "");
+}
+
+/** Groups' final's announcement as a line, with two rings only (with one it shows under the bomb). @param {any} view */
+function finalStatus(view) {
+  const finalists = seatedPlayers(view).length > ONE_RING_MAX ? finalNames(view) : null;
+  return finalists === null ? "" : finalLine("p", "final-line", finalists);
 }
 
 /**
@@ -364,7 +372,7 @@ function screen(view, ui) {
 
   if (!me.alive) {
     return `<main class="out">${paused}${corner(me)}${arena(view, ui)}`
-      + `<div class="outmsg"><h1>You're out</h1><p>Watch the rest of the game. You'll be back in the next one.</p></div></main>`;
+      + `<div class="outmsg"><h1>You're out</h1><p>Watch the rest of the game. You'll be back in the next one.</p>${finalStatus(view)}</div></main>`;
   }
 
   const cb = comebackMs(ui.comeback);

@@ -562,6 +562,8 @@ const JOIN_SOFT_MS = 500;
 /** The hidden fuse ticks every 1000 ms, down to 700 ms as the turn's tension rises to 1. */
 const HIDDEN_GAP_MS = 1000;
 const HIDDEN_GAP_FAST_MS = 700;
+/** Where the bell rings in game-start.mp3 (TURN_BELLS.startMs in src/engine/bells.ts): Groups' final rings it as its first turn starts. */
+const START_BELL_MS = 1320;
 
 /**
  * Decides when to play, on the projector only: explode() for each view whose lastEvent is
@@ -574,6 +576,10 @@ const HIDDEN_GAP_FAST_MS = 700;
  * Sudden death sound (its moment), the falling and rising notes HEART_DELAY_MS after the bang and the
  * chime, a join bell for a student new to the room in the lobby, and the award cards (finaleShown's
  * cards, or cardsShown without a finale).
+ * Groups adds: one shared tick at the calm rate while the circles play (view.tables), whatever each
+ * circle's fuse, silent while every circle waits for its bell; an explosion per explosion moment (two
+ * circles can go off in one broadcast); and on the final's moment the game start's sound, started so
+ * its bell rings as the changeover ends (startsInMs − START_BELL_MS later, at once if less), held by a pause.
  * @param {Sound} sound
  * @param {() => number} now
  */
@@ -597,12 +603,27 @@ export function createSoundDriver(sound, now) {
   /** A game has been seen since the lobby (so results are a game's end, not a refresh), and its cards have rung. */
   let sawGame = false;
   let cardsPlayed = false;
+  /** Groups' circles are playing: the ticks are the calm shared one. */
+  let circles = false;
+  /** Groups' final has begun and its start sound hasn't played; when it is due (null while paused). */
+  let finalPending = false;
+  /** @type {number | null} */ let finalStartAt = null;
+  const playFinalStart = () => {
+    finalPending = false;
+    finalStartAt = null;
+    sound.gameStart();
+  };
 
   return {
-    /** @param {{ code?: string, phase?: string, paused?: boolean, lastEvent?: string | null, bombRemainingMs?: number, startsInMs?: number, mode?: any, moments?: any[], players?: any[], results?: any }} view a projector view */
+    /** @param {{ code?: string, phase?: string, paused?: boolean, lastEvent?: string | null, bombRemainingMs?: number, startsInMs?: number, mode?: any, moments?: any[], players?: any[], results?: any, tables?: any[] }} view a projector view */
     view(view) {
       const was = running;
-      running = view.phase === "playing" && view.paused !== true && typeof view.startsInMs !== "number";
+      circles = Array.isArray(view.tables);
+      // During Groups' circles the top level has no fuse: the game runs while any circle's bomb burns.
+      const burning = circles
+        ? /** @type {any[]} */ (view.tables).some((t) => typeof t?.mode?.current === "string" && typeof t.startsInMs !== "number")
+        : typeof view.startsInMs !== "number";
+      running = view.phase === "playing" && view.paused !== true && burning;
       const newGame = view.phase === "playing" && (lastPhase === "lobby" || lastPhase === "results");
       const toLobby = view.phase === "lobby" && lastPhase !== undefined && lastPhase !== "lobby";
       if (view.phase === "lobby") {
@@ -637,6 +658,9 @@ export function createSoundDriver(sound, now) {
         fallAt = null;
         riseAt = null;
       }
+      // The final's start sound waits through a pause, and is dropped once the game is over.
+      if (view.phase !== "playing" && view.phase !== "paused") finalPending = false;
+      if (!finalPending || view.paused === true) finalStartAt = null;
       lastPhase = view.phase;
       if (!seen) {
         seen = true;
@@ -656,7 +680,9 @@ export function createSoundDriver(sound, now) {
       const moments = Array.isArray(view.moments) ? view.moments : [];
       const explosion = view.lastEvent === "explosion";
       if (explosion) {
-        sound.explode();
+        // One per bomb that went off (Groups' circles can have several), at least one.
+        const bangs = Math.max(1, moments.filter((m) => m?.kind === "explosion").length);
+        for (let i = 0; i < bangs; i++) sound.explode();
         nextHiddenTick = now() + HIDDEN_GAP_MS;
       }
       const everyone = view.mode && view.mode.round !== undefined && !Array.isArray(view.mode.seats);
@@ -665,9 +691,11 @@ export function createSoundDriver(sound, now) {
       let rise = false;
       let all = false;
       let sudden = false;
+      let final = false;
       for (const m of moments) {
         if (m?.kind === "word") word = true;
         else if (m?.kind === "sudden-death") sudden = true;
+        else if (m?.kind === "final") final = true;
         else if (m?.kind === "hearts") hearts = true;
         else if (m?.kind === "heart-up") rise = true;
         else if (m?.kind === "all-answered") all = true;
@@ -682,6 +710,13 @@ export function createSoundDriver(sound, now) {
       }
       if (all) sound.chime();
       if (sudden) sound.suddenDeath();
+      if (final) finalPending = true;
+      // The final's start sound, timed from this view's wait; after a pause, from the resumed view's.
+      if (finalPending && view.paused !== true && (final || finalStartAt === null)) {
+        const wait = typeof view.startsInMs === "number" ? view.startsInMs - START_BELL_MS : 0;
+        if (wait <= 0) playFinalStart();
+        else finalStartAt = now() + wait;
+      }
       // The bonus heart rises after its word's chime, the heart lost to a bang falls after the bang
       // (HEART_DELAY_MS, with their animations); a skip's or Sudden death's falls at once.
       if (rise) riseAt = now() + HEART_DELAY_MS;
@@ -741,6 +776,12 @@ export function createSoundDriver(sound, now) {
      * @param {number} [tension] 0..1, how far a hidden fuse's turn has gone
      */
     step(remainingMs, tension = 0) {
+      if (finalStartAt !== null && now() >= finalStartAt) playFinalStart();
+      // Groups' circles: one shared calm tick, whatever the page's countdown and tension say.
+      if (circles) {
+        remainingMs = null;
+        tension = 0;
+      }
       if (fallAt !== null && now() >= fallAt) {
         fallAt = null;
         sound.fall();

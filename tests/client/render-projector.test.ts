@@ -671,3 +671,77 @@ test("Groups in the lobby: Mode buttons in order, and the Start bomb counts to 1
   const ok = { mode: "groups", minPlayers: 12, groups: { circles: 3, finalAt: 8, lowered: false } };
   assert.equal(text(part(renderProjector(lobbyView(25, ok), ui()), "p-setup-line")), "3 groups · final at 8");
 });
+
+// ---- Groups: the final ----
+
+const finPlayer = (id: string, nickname: string) => ({ id, nickname, avatar: 1, lives: 1, alive: true, connected: true, spectator: false });
+const FINALISTS = [finPlayer("f1", "Emma"), finPlayer("f2", `<b>Sander</b>`), finPlayer("f3", "Nora"), finPlayer("f4", "Leah")];
+/** The projector in Groups' final: the finalists seated, the changeover's hold while startsInMs is on. */
+const finalView = (over: Record<string, unknown> = {}): any => ({
+  code: "ABCD", phase: "playing", paused: false, locked: false, theme: "workshop", players: FINALISTS, prompt: { text: "ar", type: "contains" },
+  mode: { seats: FINALISTS.map((p) => p.id), current: "f3", lastWord: null, phase: "final", groups: 3, stillIn: 4, finalAt: 4, finalists: ["f3", "f1", "f2", "f4"] },
+  suddenDeath: false, startsInMs: 3600, ...over,
+});
+
+test("the final's changeover: THE FINAL and the finalists' names under the bomb, escaped, in the final's order", () => {
+  const html = renderProjector(finalView(), ui());
+  const box = html.match(/<div class="final-announce[\s\S]*?<\/p><\/div>/)?.[0] ?? "";
+  assert.ok(box.includes(tiles("THE FINAL")), box);
+  assert.ok(box.includes('role="status"'));
+  assert.ok(box.includes("<p>Nora · Emma · &lt;b&gt;Sander&lt;/b&gt; · Leah</p>"), box);
+  assert.ok(!html.includes("<b>Sander</b>"), "escaped everywhere");
+  assert.ok(!/score|ghost points/i.test(html));
+});
+
+test("the final's announcement: a long list of names is drawn smaller, so it stays clear of the seats", () => {
+  assert.ok(renderProjector(finalView(), ui()).includes("<p>Nora"), "short names: the usual size");
+  const long = FINALISTS.map((p, i) => ({ ...p, nickname: "Abcdefghijklmno" + i }));
+  assert.ok(renderProjector(finalView({ players: long }), ui()).includes('<p class="long">Abcdefghijklmno2 · '));
+  assert.match(CSS, /\.final-announce p\.long \{/);
+});
+
+test("the final's announcement shows only while the changeover holds the first turn", () => {
+  assert.ok(!renderProjector(finalView({ startsInMs: undefined }), ui()).includes("final-announce"), "the turn has started");
+  assert.ok(!renderProjector(finalView({ startsInMs: 0 }), ui()).includes("final-announce"));
+  assert.ok(renderProjector(finalView({ paused: true }), ui()).includes("final-announce"), "a pause keeps it");
+  // Sudden death's bell wait in the final is Sudden death's, not the final's.
+  assert.ok(!renderProjector(finalView({ suddenDeath: true, startsInMs: 1830 }), ui()).includes("final-announce"));
+  // Classic's game-start wait has no announcement.
+  const plain = finalView({ startsInMs: 1320 });
+  plain.mode = { seats: plain.mode.seats, current: "f1", lastWord: null };
+  assert.ok(!renderProjector(plain, ui()).includes("final-announce"));
+});
+
+test("the final's announcement pops in from the moment's clock, and stands still without one", () => {
+  const live = renderProjector(finalView(), ui({ finalAnnounce: 120 }));
+  assert.match(live, /<div class="final-announce enter" style="animation-delay:-120ms" role="status">/);
+  const late = renderProjector(finalView(), ui({ finalAnnounce: 2000 }));
+  assert.match(late, /<div class="final-announce" role="status">/, "the pop-in is over");
+  assert.match(renderProjector(finalView(), ui()), /<div class="final-announce" role="status">/, "after a refresh: no pop-in");
+});
+
+test("the final: THE FINAL tag where SUDDEN DEATH sits; Sudden death's tag replaces it", () => {
+  const html = renderProjector(finalView({ startsInMs: undefined }), ui());
+  assert.ok(html.includes('<div class="sd-tag final-tag">THE FINAL</div>'), "tag");
+  assert.ok(!html.includes("SUDDEN DEATH"));
+  const sd = renderProjector(finalView({ startsInMs: undefined, suddenDeath: true }), ui());
+  assert.ok(sd.includes('<div class="sd-tag">SUDDEN DEATH</div>'));
+  assert.ok(!sd.includes("final-tag"));
+  // Classic and Random: no tag.
+  const plain = finalView({ startsInMs: undefined });
+  plain.mode = { seats: plain.mode.seats, current: "f1", lastWord: null };
+  assert.ok(!renderProjector(plain, ui()).includes("final-tag"));
+  assert.match(CSS, /\.final-tag \{/);
+  assert.match(CSS, /\.final-announce \{/);
+});
+
+test("the final with more than 20 (Start the final now): the announcement goes on the bottom line", () => {
+  const ps = Array.from({ length: 22 }, (_, i) => finPlayer("q" + i, i === 3 ? "<b>Q3</b>" : "Q" + i));
+  const v = finalView({ players: ps });
+  v.mode = { ...v.mode, seats: ps.map((p) => p.id), current: "q0", finalists: ps.map((p) => p.id) };
+  const html = renderProjector(v, ui());
+  const line = html.match(/<div class="p-examples big final-line" role="status">.*?<\/div>/)?.[0] ?? "";
+  assert.ok(line.startsWith('<div class="p-examples big final-line" role="status"><span class="final-word">THE FINAL</span> Q0 · Q1 · Q2 · &lt;b&gt;Q3&lt;/b&gt; · Q4'), line);
+  assert.ok(!html.includes("final-announce"), "not under the bomb: the inner ring is there");
+  assert.ok(!renderProjector(finalView({ players: ps, mode: v.mode, startsInMs: undefined }), ui()).includes("final-line"));
+});

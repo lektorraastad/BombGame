@@ -1008,3 +1008,45 @@ test("need-players reads as plain text", async () => {
   const { reasonText } = await import("../../public/app/render-player.js");
   assert.equal(reasonText("need-players"), "Groups needs at least 12 players");
 });
+
+// ---- Groups: the final ----
+
+test("the final's changeover: every laptop shows THE FINAL and the finalists' names, escaped", () => {
+  const ps = [
+    { id: "p1", nickname: "Mia", avatar: 5, lives: 1, alive: true, connected: true, spectator: false },
+    { id: "p2", nickname: `<i>Jon</i>`, avatar: 7, lives: 1, alive: true, connected: true, spectator: false },
+    { id: "p3", nickname: "Ola", avatar: 2, lives: 1, alive: true, connected: true, spectator: false },
+    { id: "g1", nickname: "Gus", avatar: 3, lives: 0, alive: false, connected: true, spectator: false },
+  ];
+  const mode = { seats: ["p2", "p1", "p3"], current: "p2", lastWord: null, phase: "final", groups: 2, stillIn: 3, finalAt: 4, finalists: ["p2", "p1", "p3"] };
+  const base = { players: ps, mode, startsInMs: 3000 };
+  const names = "<p>&lt;i&gt;Jon&lt;/i&gt; · Mia · Ola</p>";
+  const screens = {
+    starter: view(base, { id: "p2", nickname: "<i>Jon</i>", isOn: true, lives: 1 }),
+    waiting: view(base, { id: "p1", isOn: false, lives: 1 }),
+    ghost: view(base, { id: "g1", nickname: "Gus", alive: false, lives: 0, isOn: false, activity: { ghostPoints: 0, streak: 0, comebackAvailable: false, comebackOn: false, comebackStreak: 3 } }),
+    watcher: view(base, { id: "g1", nickname: "Gus", alive: false, lives: 0, isOn: false }),
+  };
+  for (const [who, v] of Object.entries(screens)) {
+    const html = renderPlayer(v, ui());
+    assert.ok(html.includes(tiles("THE FINAL")), who);
+    assert.ok(html.includes(names), `${who}: ${html}`);
+    assert.ok(!html.includes("<i>Jon</i>"), `${who}: escaped`);
+  }
+  const started = renderPlayer(view({ ...base, startsInMs: undefined }, { id: "p1", isOn: false, lives: 1 }), ui());
+  assert.ok(!started.includes("final-announce"), "gone once the first turn starts");
+  assert.match(renderPlayer(screens.waiting, ui({ finalAnnounce: 50 })), /<div class="final-announce enter" style="animation-delay:-50ms" role="status">/);
+});
+
+test("the final with more than 20: the laptop's announcement is a line in the status area", () => {
+  const ps = Array.from({ length: 22 }, (_, i) => ({ id: "p" + i, nickname: i === 2 ? "<i>N2</i>" : "N" + i, avatar: i, lives: 1, alive: true, connected: true, spectator: false }));
+  const mode = { seats: ps.map((p) => p.id), current: "p2", lastWord: null, phase: "final", finalists: ps.map((p) => p.id) };
+  const v = view({ players: ps, mode, startsInMs: 3000 }, { id: "p1", avatar: 1, isOn: false, lives: 1 });
+  const html = renderPlayer(v, ui());
+  assert.ok(html.includes('<p class="final-line" role="status"><span class="final-word">THE FINAL</span> N0 · N1 · &lt;i&gt;N2&lt;/i&gt; · N3'), html);
+  assert.ok(!html.includes("final-announce"));
+  assert.ok(!renderPlayer(view({ players: ps, mode }, { id: "p1", avatar: 1, isOn: false, lives: 1 }), ui()).includes("final-line"));
+  // A student who chose "Just watch" sees it too.
+  const watcher = renderPlayer(view({ players: ps, mode, startsInMs: 3000 }, { id: "p1", avatar: 1, isOn: false, alive: false, lives: 0 }), ui());
+  assert.ok(watcher.includes('<main class="out">') && watcher.includes('<span class="final-word">THE FINAL</span>'), watcher);
+});

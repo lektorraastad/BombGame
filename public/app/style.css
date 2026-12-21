@@ -2097,6 +2097,32 @@ p.sd-line { margin: 4px 0 0; font-weight: 600; color: var(--names); }
   }
 }
 
+/* ---- Groups' final: the tag and the changeover's announcement ---- */
+/* The tag: "THE FINAL" on the tile's colours, where Sudden death's tag sits (it replaces this one). */
+.final-tag { color: var(--tile-ink); background: var(--tile); border-color: var(--tile-edge); }
+/* The announcement: while the changeover holds the first turn, in the spotlight's place under the
+   bomb, THE FINAL on tiles and the finalists' names under it. */
+.final-announce {
+  position: absolute; left: 50%; top: calc(50% + var(--bomb-size) * 0.62); transform: translateX(-50%); z-index: 5;
+  display: flex; flex-direction: column; align-items: center; gap: 0.3em; font-size: 6.5cqh; width: max-content; max-width: 46cqw;
+}
+.arena .final-announce { font-size: 6cqh; max-width: 50cqw; }
+.final-announce .tiles { flex-wrap: nowrap; max-width: none; }
+/* With two rings (Start the final now with more than 20): one line, on the projector's bottom line or in a laptop's status area. */
+.final-line { text-align: center; }
+.p-examples.final-line { font-size: 3vh; max-width: 92vw; margin: 0 auto; }
+.final-line .final-word { font-family: var(--font-display); font-weight: 800; letter-spacing: 0.06em; color: var(--tile-ink); background: var(--tile); border-radius: 0.3em; padding: 0 0.3em; }
+p.final-line { margin: 4px 0 0; font-weight: 600; color: var(--names); }
+.final-announce p { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 0.5em; color: var(--names); text-align: center; line-height: 1.25; }
+.final-announce p.long { font-size: 0.36em; }
+@media (prefers-reduced-motion: no-preference) {
+  .final-announce.enter { animation: final-announce 600ms ease-out both; }
+  @keyframes final-announce {
+    0% { opacity: 0; transform: translateX(-50%) scale(0.8); } 60% { opacity: 1; transform: translateX(-50%) scale(1.06); }
+    100% { opacity: 1; transform: translateX(-50%) scale(1); }
+  }
+}
+
 /* ---- The host's four cards (the welcome, the Create screen, the host link card, Reconnect) ----
    Only the sizes and spacing differ from the join card; colours are the theme's. No hover effects:
    a pressed button sits down, and the focus ring is the site's. */

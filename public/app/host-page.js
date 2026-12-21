@@ -10,6 +10,7 @@ import { mountPanel } from "./panel-page.js";
 import { themeOf, stageColour } from "./theme.js";
 import { BOMB_CSS } from "./bomb.js";
 import { createMotion } from "./motion.js";
+import { finalNames } from "./render-circle.js";
 import { finaleCues } from "./finale.js";
 import { awardsShown } from "./render-results.js";
 import { cleanCode, codeSlots, firstScreen, joinLink } from "./join-form.js";
@@ -673,7 +674,7 @@ function draw(again = true) {
   const ui = {
     countdownMs, site: location.host, bomb, popElapsed: motion.popElapsed, ringAspect,
     word: motion.word(), refused: motion.refused(), hearts: motion.hearts(), heartUps: motion.heartUps(), sparks: motion.sparks(), win: motion.win(),
-    suddenAnnounce: motion.suddenAnnounce(),
+    suddenAnnounce: motion.suddenAnnounce(), finalAnnounce: motion.finalAnnounce(),
     finale: motion.finale(),
     examples: motion.examplesShown(shown) ? shown.examples : null,
     examplesPrompt: motion.examplesShown(shown) ? shown.examplesPrompt ?? null : null,
@@ -1021,7 +1022,8 @@ function showBar() {
   const bar = $("hostbar").querySelector(".host-bar");
   const now = Date.now();
   const paused = view?.phase === "paused" || view?.paused === true;
-  const announcing = motion.suddenAnnounce() !== null;
+  // Sudden death's announcement, or Groups' final's while the changeover holds the first turn.
+  const announcing = motion.suddenAnnounce() !== null || (view !== null && finalNames(view) !== null);
   const shown = bar !== null && barShown({
     now,
     movedAt,
@@ -1029,7 +1031,7 @@ function showBar() {
     // Only a keyboard focus keeps it: a clicked button keeps the focus too, and the bar would never hide.
     focused: bar.querySelector(":focus-visible") !== null,
     paused,
-    // The bar steps aside for Sudden death's announcement, and never sits on a big word.
+    // The bar steps aside for Sudden death's (or the final's) announcement, and never sits on a big word.
     announcing: announcing || bigWord !== null,
   });
   bar?.classList.toggle("hidden", !shown);
