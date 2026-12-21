@@ -19,7 +19,7 @@ Measured on 21 December 2026, before Groups was tried in a lesson.
 - With a full class, Groups takes about 9 minutes, Classic over 20.
 - With 15 students, Groups takes about 7 minutes (the final is at 5, a third of 15).
 - A student gets a turn about every 25 seconds in Groups, against about 1½ minutes in Classic with 25 to 30.
-- The circles take about 5 to 5½ minutes, then the final about 2 to 3.
+- The circles take about 5 to 5½ minutes, then the final about 1½ to 3 minutes.
 - Classic's numbers match what the For teachers page already says (about 15 minutes with 12 to 15, 20 to 25 with a full class), so real classes are probably a little slower than the computer players.
 
 **Where the numbers went:** the mode table on the For teachers page, the Groups paragraph in the README, and `booklet-changes.md`.

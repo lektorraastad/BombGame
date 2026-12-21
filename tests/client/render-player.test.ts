@@ -1085,6 +1085,19 @@ test("Groups laptop: through to the final, and watching another circle", () => {
   assert.ok(!plain.includes("through to the final") && !plain.includes("Watching group"));
 });
 
+test("Groups laptop: watching another circle, 'You can answer silently for points' shows once", () => {
+  const count = (html: string) => html.split("You can answer silently for points").length - 1;
+  const through = renderPlayer(groupsView({ through: true, watching: 2, canAnswerSilently: true }), ui());
+  assert.equal(count(through), 1, through);
+  assert.ok(through.includes("You're through to the final!") && through.includes("Watching group 2. You can answer silently for points."));
+  assert.ok(!through.includes("Wait for your turn"), "a student through to the final has no turn to wait for in that circle");
+  const ghost = renderPlayer(groupsView({ alive: false, isOn: false, watching: 2, activity: { ghostPoints: 3, comebackOn: false, comebackAvailable: false } }), ui());
+  assert.equal(count(ghost), 1, ghost);
+  // Without a watching note the usual hint stays; the bell's "Get ready…" always shows.
+  assert.equal(count(renderPlayer(groupsView({ canAnswerSilently: true }), ui())), 1);
+  assert.ok(renderPlayer(groupsView({ through: true, watching: 2, canAnswerSilently: true }, { startsInMs: 900 }), ui()).includes("Get ready…"));
+});
+
 test("Groups laptop: a ghost watching another circle sees its letters and the watching note", () => {
   const html = renderPlayer(
     groupsView({ alive: false, isOn: false, watching: 2, activity: { ghostPoints: 3, comebackOn: false, comebackAvailable: false } }, { prompt: { text: "ing", type: "contains" } }),

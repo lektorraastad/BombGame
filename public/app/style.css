@@ -2102,19 +2102,29 @@ p.sd-line { margin: 4px 0 0; font-weight: 600; color: var(--names); }
 .final-tag { color: var(--tile-ink); background: var(--tile); border-color: var(--tile-edge); }
 /* The announcement: while the changeover holds the first turn, in the spotlight's place under the
    bomb, THE FINAL on tiles and the finalists' names under it. */
+/* THE FINAL sits on the bomb (it has no letters while the changeover holds), and the names take the
+   spotlight's row under it, no wider than the spotlight (44% of the circle): a seat can sit straight
+   below the bomb, and two more beside that row, so the names wrap there in small type instead. */
 .final-announce {
   position: absolute; left: 50%; top: calc(50% + var(--bomb-size) * 0.62); transform: translateX(-50%); z-index: 5;
-  display: flex; flex-direction: column; align-items: center; gap: 0.3em; font-size: 6.5cqh; width: max-content; max-width: 46cqw;
+  font-size: 6.5cqh; width: 44cqw;
 }
-.arena .final-announce { font-size: 6cqh; max-width: 50cqw; }
-.final-announce .tiles { flex-wrap: nowrap; max-width: none; }
+.arena .final-announce { font-size: 6cqh; width: 40cqw; }
+.final-announce .tiles {
+  flex-wrap: nowrap; max-width: none; position: absolute; left: 50%; bottom: 100%;
+  transform: translate(-50%, calc(0.55em - var(--bomb-size) * 0.62));
+}
 /* With two rings (Start the final now with more than 20): one line, on the projector's bottom line or in a laptop's status area. */
 .final-line { text-align: center; }
 .p-examples.final-line { font-size: 3vh; max-width: 92vw; margin: 0 auto; }
 .final-line .final-word { font-family: var(--font-display); font-weight: 800; letter-spacing: 0.06em; color: var(--tile-ink); background: var(--tile); border-radius: 0.3em; padding: 0 0.3em; }
 p.final-line { margin: 4px 0 0; font-weight: 600; color: var(--names); }
-.final-announce p { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 0.5em; color: var(--names); text-align: center; line-height: 1.25; }
-.final-announce p.long { font-size: 0.36em; }
+.final-announce p { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 0.45em; color: var(--names); text-align: center; line-height: 1.2; }
+.final-announce p.long { font-size: 0.32em; }
+.final-announce p.longer { font-size: 0.27em; }
+.arena .final-announce p { font-size: 0.6em; }
+.arena .final-announce p.long { font-size: 0.42em; }
+.arena .final-announce p.longer { font-size: 0.3em; }
 @media (prefers-reduced-motion: no-preference) {
   .final-announce.enter { animation: final-announce 600ms ease-out both; }
   @keyframes final-announce {

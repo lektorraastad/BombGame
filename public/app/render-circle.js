@@ -15,8 +15,10 @@ export const THROUGH_TAG = "Through to the final";
 export const FINAL_TITLE = "THE FINAL";
 /** How long the final's announcement takes to pop in (style.css final-announce). */
 const FINAL_ENTER_MS = 600;
-/** Names longer than this all together (with their separators) are drawn smaller under the bomb, to fit one line. */
+/** Names longer than this all together (with their separators) are drawn smaller under the bomb, to fit about two lines. */
 const FINAL_NAMES_LONG = 72;
+/** Longer than this (Start the final now with up to 20), the names step down once more. */
+const FINAL_NAMES_LONGER = 200;
 
 /**
  * The finalists' names for the changeover's announcement, in the final's order: only while Groups'
@@ -338,7 +340,8 @@ export function renderCircle(view, opts) {
 function finalAnnounce(names, ms) {
   const enter = ms !== null && ms < FINAL_ENTER_MS ? ` enter" style="${late(ms)}` : "";
   const line = names.join(" · ");
-  const long = Array.from(line).length > FINAL_NAMES_LONG ? ` class="long"` : "";
+  const chars = Array.from(line).length;
+  const long = chars > FINAL_NAMES_LONGER ? ` class="long longer"` : chars > FINAL_NAMES_LONG ? ` class="long"` : "";
   return `<div class="final-announce${enter}" role="status">${tiles(FINAL_TITLE)}<p${long}>${names.map(esc).join(" · ")}</p></div>`;
 }
 

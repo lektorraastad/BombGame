@@ -698,6 +698,16 @@ test("the final's announcement: a long list of names is drawn smaller, so it sta
   const long = FINALISTS.map((p, i) => ({ ...p, nickname: "Abcdefghijklmno" + i }));
   assert.ok(renderProjector(finalView({ players: long }), ui()).includes('<p class="long">Abcdefghijklmno2 · '));
   assert.match(CSS, /\.final-announce p\.long \{/);
+  // Start the final now with up to 20: a very long list steps down once more.
+  const twenty = Array.from({ length: 20 }, (_, i) => finPlayer(`g${i}`, "Abcdefghijklmn" + String(i).padStart(2, "0")));
+  const many = finalView({ players: twenty, mode: { ...finalView().mode, seats: twenty.map((p) => p.id), current: "g0", finalists: twenty.map((p) => p.id) } });
+  assert.ok(renderProjector(many, ui()).includes('<p class="long longer">Abcdefghijklmn00 · '));
+  assert.match(CSS, /\.final-announce p\.longer \{/);
+});
+
+test("style.css: in the changeover THE FINAL sits on the bomb and the names wrap in the spotlight's row", () => {
+  assert.match(CSS, /\.final-announce \{[^}]*width: 44cqw;/);
+  assert.match(CSS, /\.final-announce \.tiles \{[^}]*position: absolute;[^}]*bottom: 100%;/);
 });
 
 test("the final's announcement shows only while the changeover holds the first turn", () => {

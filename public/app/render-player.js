@@ -408,11 +408,14 @@ function waitingScreen(view, ui, paused, letters) {
   // The sound upgrade: the turn waits for the game start's (or Sudden death's) bell. The box opens with it.
   const ready = typeof view.startsInMs === "number" ? (view.mode?.current === me.id && typeof me.id === "string" ? "Get ready: you start!" : "Get ready…") : null;
   const hint = ready ?? (me.canAnswerSilently ? "You can answer silently for points" : "Wait for your turn");
+  // Groups: watching another circle, the watching note says it (once); the bell's "Get ready…" still shows.
+  const watchingNote = typeof me.watching === "number" || typeof me.watching === "string";
+  const hintLine = watchingNote && ready === null ? "" : `<p class="hint">${hint}</p>`;
   // Random with "You're next!" on: only this student's own view says so (never the projector).
   const nextUp = me.next === true && me.alive !== false && !me.isOn ? `<p class="next-up">You're next!</p>` : "";
   const placeholder = ready ?? (me.canAnswerSilently ? ruleHint(view.prompt) ?? "Answer silently..." : "Wait for your turn");
   return `<main class="waiting${cb === null ? "" : " comeback"}">${comebackLook(cb, ui.comebackNeed)}${paused}${corner(me)}${arena(view, ui)}${comebackMoment(cb)}`
-    + `<div class="status">${turnLine(view)}${nextUp}<p class="hint">${hint}</p>${suddenStatus(view, ui)}${circleNotes(view)}</div>`
+    + `<div class="status">${turnLine(view)}${nextUp}${hintLine}${suddenStatus(view, ui)}${circleNotes(view)}</div>`
     + `${wordBox("calm", placeholder, boxHearts(me.lives, ui.maxLives, ui.heartBreak, ui.heartUp, cb === null), cb)}${resultLine(ui.lastResult, view.prompt)}${letters}</main>`;
 }
 
