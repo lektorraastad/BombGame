@@ -228,7 +228,9 @@ export class Room {
     const g = this.game;
     if (g) {
       g.lastWords.delete(gone.id);
-      const seat = this.memberTable(g, gone.id) ?? this.tableAt(g);
+      // The mode hears about it at the student's open table, else at the main one (never at a closed table).
+      const member = this.memberTable(g, gone.id);
+      const seat = member && !member.closed ? member : this.tableAt(g);
       for (const t of g.tables) {
         t.pendingWords.delete(gone.id);
         t.members = t.members.filter((id) => id !== gone.id);
@@ -753,9 +755,13 @@ export class Room {
     return id === undefined ? this.mainTableOf(g) : g.tables.find((t) => t.id === id);
   }
 
-  /** The table this student is seated at, open or closed; undefined if none. */
+  /**
+   * The table this student is seated at: their open one, else the last closed one (a student stays
+   * seated at every table they were seated at); undefined if none.
+   */
   private memberTable(g: Game, pid: PlayerId): Table | undefined {
-    return g.tables.find((t) => t.members.includes(pid));
+    const seated = g.tables.filter((t) => t.members.includes(pid));
+    return seated.find((t) => !t.closed) ?? seated[seated.length - 1];
   }
 
   /** A table's fuse left: the waiting fuse while its turn waits for the bell, frozen while paused. */
@@ -777,18 +783,20 @@ export class Room {
       armBomb: (ms, visible) => { if (this.live(g) && !t.closed) this.armBomb(g, t, ms, visible); },
       bombRemaining: () => (this.game === g ? this.remainingAt(t) : 0),
       player: (pid) => this.find(pid),
+      // A closed table's context is inert for anything tied to its bomb, letters or seats: no hearts,
+      // words, examples or comebacks there.
       revive: (pid, lives) => {
         const p = this.find(pid);
-        if (!this.live(g) || !p) return;
+        if (!this.live(g) || t.closed || !p) return;
         p.alive = true;
         p.knockedAt = null;
         p.lives = lives;
         this.changed();
       },
-      loseLife: (pid) => { if (this.live(g)) this.loseLife(g, t, pid); },
-      acceptWord: (pid, word) => { if (this.live(g)) this.acceptWord(g, t, pid, word); },
+      loseLife: (pid) => { if (this.live(g) && !t.closed) this.loseLife(g, t, pid); },
+      acceptWord: (pid, word) => { if (this.live(g) && !t.closed) this.acceptWord(g, t, pid, word); },
       explodedPrompt: (p) => {
-        if (!this.live(g)) return;
+        if (!this.live(g) || t.closed) return;
         // Sudden death: "Could have said" would never leave the screen with such short fuses.
         t.examples = this.settings.exampleAnswers === true && g.sudden !== "on"
           ? this.checker.examples(p, EXAMPLE_COUNT, () => this.deps.random())
@@ -799,11 +807,62 @@ export class Room {
       dontCount: () => { if (this.live(g)) t.promptCounted = false; },
       suddenDeath: () => this.game === g && g.sudden === "on",
       suddenBellMs: () => this.bells.suddenMs,
+      allAlive: () => this.list.filter((p) => p.role === "player" && p.alive && this.openTables(g).some((o) => o.members.includes(p.id))),
+      seat: (groups, opts) => (this.live(g) ? this.seat(g, groups, opts?.comebacks ?? true) : []),
+      closeTable: () => { if (this.live(g)) this.closeTable(g, t); },
+      watch: (pids, to) => { if (this.live(g)) this.watch(g, pids, to); },
+      holdTurn: (ms) => { if (this.live(g) && !t.closed) this.holdTurn(g, t, ms); },
+      // A read, like suddenDeath(): it holds on the results screen too (revive itself only acts in a live game).
+      comebackOk: (pid) =>
+        this.game === g && g.sudden !== "on" && t.comebacks && !t.closed && t.members.includes(pid) &&
+        !g.tables.some((o) => o.id !== t.id && o.watchers.includes(pid)),
       table: t.id,
       state: {},
       activityState: {},
       shared: g.shared,
     };
+  }
+
+  /**
+   * Closes every open table, clears every watch and seats each group at a new table (see ModeContext.seat).
+   * Unknown players are left out.
+   */
+  private seat(g: Game, groups: PlayerId[][], comebacks: boolean): ModeContext[] {
+    const lap = Math.max(1, ...g.tables.map((t) => t.lap));
+    for (const t of this.openTables(g)) this.closeTable(g, t);
+    for (const t of g.tables) t.watchers = [];
+    return groups.map((group) => {
+      const t = this.openTable(g, group.filter((pid) => this.find(pid)));
+      t.lap = lap;
+      t.comebacks = comebacks;
+      return t.ctx;
+    });
+  }
+
+  /**
+   * Closes a table: its open letters end without a report, its bomb, held turn and offline wait stop,
+   * and its accepted words are shown. Members stay seated (and in views); watchers stay too.
+   */
+  private closeTable(g: Game, t: Table): void {
+    if (t.closed) return;
+    this.closePrompt(g, t, null);
+    this.clearBomb(t);
+    this.clearAwayAt(t);
+    t.pausedRemaining = null;
+    t.typing.clear();
+    this.revealWords(g, t);
+    t.closed = true;
+  }
+
+  /** These players watch table `to` (and no other); a member of `to` just stops watching. Unknown or closed tables do nothing. */
+  private watch(g: Game, pids: PlayerId[], to: number): void {
+    const target = g.tables.find((t) => t.id === to);
+    if (!target || target.closed) return;
+    for (const pid of pids) {
+      if (!this.find(pid)) continue;
+      for (const t of g.tables) t.watchers = t.watchers.filter((id) => id !== pid);
+      if (!target.members.includes(pid)) target.watchers.push(pid);
+    }
   }
 
   /** Outside a running game (or at a closed table) this deals nothing and returns the last prompt. */

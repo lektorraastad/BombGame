@@ -34,7 +34,7 @@ Other fields:
 - `settings`: extra settings only this mode needs (see "Settings" in `docs/EXTENDING.md`). Read them with `ctx.settings.yourKey`.
 - `usedScope`: `"room"` means a word can be used once per game by the whole room, and `"player"` means each player can't repeat their own words.
 
-Keep the mode's own data (whose turn it is, round numbers and so on) in `ctx.state`. The engine empties it at the start of every game. Each table (one bomb and its circle) has its own context and its own `ctx.state`; `ctx.table` is the table's id (always 0 in a one-table mode), and `ctx.shared` holds data shared by every table of the game.
+Keep the mode's own data (whose turn it is, round numbers and so on) in `ctx.state`. The engine empties it at the start of every game. Each table (one bomb and its circle) has its own context and its own `ctx.state`; `ctx.table` is the table's id (always 0 in a one-table mode), and `ctx.shared` holds data shared by every table of the game. A mode with several bombs seats students at new tables with `ctx.seat(groups)` (it closes every open table first: their bombs, held turns and offline waits stop for good), and can close one table (`ctx.closeTable()`), let knocked-out students watch another table (`ctx.watch`), hold a table's next turn (`ctx.holdTurn`) and read everyone still in at an open table (`ctx.allAlive()`). A closed table's context does nothing to hearts, words or comebacks; `ctx.comebackOk(pid)` says whether a ghost may come back at this table. The test-only mode `tests/engine/two-tables.ts` shows the pattern.
 
 ### What `view()` may contain
 
