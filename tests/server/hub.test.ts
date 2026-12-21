@@ -2071,3 +2071,28 @@ test("Groups: the explosion that starts the final is an explosion, with the fina
     for (const m of v.moments) if (m.kind === "explosion") assert.equal(typeof m.table, "number");
   }
 });
+
+test("Groups: an explosion in circle 3 reaches circle 3's laptops only", async () => {
+  const { hub, clock } = makeGroupsHub();
+  const g = await groupsGame(hub);
+  await clock.advance(1000);
+  // Circles 1 and 2 pass the bomb, so their fuses are longer than circle 3's.
+  for (const i of [0, 1]) g.currentOf(i).send({ t: "submit", word: nextGWord() });
+  await tick();
+  const three = g.circles()[2];
+  const inThree = new Set(g.membersOf(2));
+  g.clearAll();
+  await clock.advance(three.bombRemainingMs!);
+  await tick();
+  for (const p of g.players) {
+    const v = p.views().at(-1);
+    const booms = v.moments.filter((m: { kind: string }) => m.kind === "explosion");
+    if (inThree.has(p)) {
+      assert.equal(v.lastEvent, "explosion", "circle 3's laptop sees its bomb go off");
+      assert.deepEqual(booms, [{ kind: "explosion" }]);
+    } else {
+      assert.notEqual(v.lastEvent, "explosion", "another circle's laptop doesn't");
+      assert.deepEqual(booms, []);
+    }
+  }
+});

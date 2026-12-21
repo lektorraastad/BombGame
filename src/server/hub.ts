@@ -301,6 +301,26 @@ function lastEventBetween(prev: Seen | null, next: Seen): LastEvent {
   return null;
 }
 
+/**
+ * A laptop's own share of the moments while Groups' circles play: an explosion only from its own
+ * table (the circle it plays in, or watches), never another circle's bomb. With one table shown
+ * every laptop gets everything, as before.
+ */
+function forTable(prev: Seen | null, next: Seen, table: number, lastEvent: LastEvent, moments: Moment[]): { lastEvent: LastEvent; moments: Moment[] } {
+  if (next.shown.length <= 1 || !moments.some((m) => m.kind === "explosion")) return { lastEvent, moments };
+  const mine = moments.some((m) => m.kind === "explosion" && m.table === table);
+  const kept: Moment[] = moments.flatMap((m): Moment[] => (m.kind !== "explosion" ? [m] : m.table === table ? [{ kind: "explosion" }] : []));
+  if (mine || lastEvent !== "explosion") return { lastEvent, moments: kept };
+  // Another circle's bomb: the laptop still hears of a word at its own table.
+  let own: LastEvent = null;
+  if (prev) {
+    const t = next.tables.get(table);
+    const was = before(prev, table);
+    if (t && ((t.lastWord !== null && t.lastWord !== was.lastWord) || [...t.answered].some((pid) => !was.answered.has(pid)))) own = "word";
+  }
+  return { lastEvent: own, moments: kept };
+}
+
 export class Hub {
   private readonly deps: EngineDeps;
   private readonly words: { checker: WordChecker; bank: PromptBank; blockedNames: string[]; rarity: Rarity };
@@ -838,8 +858,12 @@ export class Hub {
     let lastEvent: LastEvent = null;
     let moments: Moment[] = [];
     let ages = new Map<number, number>();
+    let prevSeen: Seen | null = hr.seen;
+    let nextSeen: Seen | null = null;
     try {
       const seen = seenOf(room);
+      prevSeen = hr.seen;
+      nextSeen = seen;
       lastEvent = lastEventBetween(hr.seen, seen);
       moments = momentsBetween(hr.seen, seen, hr.refused, hr.sparks);
       hr.seen = seen;
@@ -879,7 +903,11 @@ export class Hub {
         const pid = c.pid;
         text = viewText(() => {
           const v = playerView(room, pid);
-          return v ? withMoments(v, ages.get(room.tableOf(pid) ?? room.mainTable())) : null;
+          if (!v) return null;
+          const table = room.tableOf(pid) ?? room.mainTable();
+          const own = nextSeen ? forTable(prevSeen, nextSeen, table, lastEvent, moments) : { lastEvent, moments };
+          const age = ages.get(table);
+          return age !== undefined && !("bombRemainingMs" in v) ? { ...v, ...own, turnElapsedMs: age } : { ...v, ...own };
         });
       }
       if (text === null) continue;
