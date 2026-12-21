@@ -37,3 +37,17 @@ test("Words we played: where Copy words is", () => {
 test("Words we played: a click on a word shows it big", () => {
   assert.ok(page.includes("The button is on the bar at the top of the big screen and in the control panel. Click a word to show it big, for a quick class talk.</p>"));
 });
+
+test("Groups: a row in the modes table, between Random and Everyone at once", () => {
+  const rows = [...page.matchAll(/<tr><th scope="row">([^<]+)<\/th>/g)].map((m) => m[1]);
+  assert.deepEqual(rows, ["Classic", "Random", "Groups", "Everyone at once"]);
+  const row = page.match(/<tr><th scope="row">Groups<\/th>(.*?)<\/tr>/)?.[1] ?? "";
+  assert.ok(row.includes(`<td data-label="How it plays">The class plays in 2 to 4 circles, each with its own bomb, then one final circle.</td>`));
+  assert.ok(row.includes(`<td data-label="Good for">A full class who want the bomb going round. At least 12 students.</td>`));
+});
+
+test("Groups: short on time, and the quick fixes name Groups", () => {
+  assert.ok(page.includes("<p>Short on time in Groups? Click Start the final now, and Sudden death once the final is on.</p>"));
+  assert.ok(page.includes("In Classic, Random and Groups the bomb waits 5 seconds, then moves on and they lose a heart."));
+  assert.ok(page.includes("<p>Click Sudden death (Classic, Random and the final in Groups). In Groups, Start the final now ends the circles first."));
+});
