@@ -1,6 +1,6 @@
 # Groups mode: Claude Code's design
 
-Written on 21 December 2026, for Roy to approve. It builds Roy's approved design, `docs/groups/groups-mode.md` (the "chat design"), with its five mockups in `docs/groups/`. Built against commit `734205d`. Everything the chat design decides stays as it is; this document only adds how it is built, and my answers to its section 8.
+Written on 21 December 2026. **Approved by Roy on 21 December 2026**, with at least 5 students per circle. It builds Roy's approved design, `docs/groups/groups-mode.md` (the "chat design"), with its five mockups in `docs/groups/`. Built against commit `734205d`. Everything the chat design decides stays as it is; this document only adds how it is built, and my answers to its section 8.
 
 ## 1. What gets built
 
@@ -51,6 +51,6 @@ But in Groups a keystroke during the circles only changes the laptops of the typ
 
 As the chat design's §9: engine tests with the fake clock (the split, comebacks per circle, a circle down to 1, the trigger at 8 and 9 to 7, "Start the final now", pause during the changeover, both heart choices, kicks and offline skips), and Classic's, Random's and Everyone at once's tests unchanged and passing. The load test with 32 players in 4 circles, all typing. Pictures of every new screen in every theme with `scripts/screenshots.ts`. Game lengths measured with computer players for 15, 25 and 30 students, written into the texts only after measuring.
 
-## 7. Questions for Roy
+## 7. Roy's answers
 
-1. **Small circles when the teacher picks the number by hand.** "Groups: 4" with 13 students gives circles of 3. A comeback needs 3 still in, so such a circle has no comebacks after its first heart, and its students wait for the final sooner. My proposal: each circle has at least 5 students; a number that would give smaller circles is lowered at Start, and the setup line says so ("3 groups (too few for 4) · final at 5"). Auto never goes below 6 anyway.
+1. **Small circles when the teacher picks the number by hand (decided: at least 5 per circle).** The Groups setting stays Auto by default; a teacher only gets a fixed number by choosing 2, 3 or 4 under More settings. "Groups: 4" with 13 students gives circles of 3. A comeback needs 3 still in, so such a circle has no comebacks after its first heart, and its students wait for the final sooner. My proposal: each circle has at least 5 students; a number that would give smaller circles is lowered at Start, and the setup line says so ("3 groups (too few for 4) · final at 5"). Auto never goes below 6 anyway.
