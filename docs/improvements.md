@@ -123,3 +123,7 @@ The shared host link, the welcome and Create screens, Copy link, "Host a game", 
   - **The bar steps aside for the 3-second announcement with one ring too**, where it doesn't cover anything, and a Pause in those 3 seconds shows Resume only once the announcement ends (`barShown` in `public/app/host-bar.js`).
   - **Skip letters, a kick or an offline skip during the announcement** arms a plain 4 to 8 s fuse without the rest of the 3-second start freeze (`src/engine/modes/classic.ts`).
   - **Two cases without their own unit test** (both checked by the reviewer): pressed while paused, then a kick that leaves one player, then Resume; and the student on turn already offline when the button is pressed.
+- **The refinements, small issues left on 28 December 2026.** None of these can crash anything or show anything private.
+  - **The arrow's step outwards:** when a new turn interrupts a swing just as the arrow passes the fuse, its distance from the bomb can jump by up to 5 of the bomb's 120 units; its direction never jumps (`--out-from` in `public/app/bomb.js`).
+  - **A crowded laptop circle (20 students at 1366×768):** when nearly everyone's last word is very long, neighbouring word tiles can touch by up to about 12 px.
+  - **"Sound: on" and "Sound: off"** still change the width of their button in the game bar.
