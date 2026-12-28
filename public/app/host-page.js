@@ -56,6 +56,8 @@ const deps = () => ({
 
 // The shared host link (/host#secret): first thing, so the secret leaves the address bar at once.
 // The key it gives is kept like a remembered computer's; the secret itself is never kept.
+/** How long the card waits, hidden, for the host link's answer. */
+const LINK_WAIT_MS = 3000;
 /** True once this visit's link made this computer remembered (it held no key before): the welcome shows. */
 let justLinked = false;
 /** The link is being checked: the host link card says so until the answer is in. */
@@ -1294,7 +1296,21 @@ function cycleSound() {
 if (sessionStorage.getItem(HOST_CODE) && !hadKey) passcodeOpen = true; // it was made with the passcode
 render();
 paintCode();
-if (linkPending) $("linkerror").textContent = "Opening your host link…";
+/**
+ * What the page still waits for before it knows its card: the host link's answer, or whether the last room
+ * still runs. Until then host.html's card is hidden, so it never changes size or buttons under a click.
+ */
+const waitingFor = new Set();
+/** @param {string} what */
+function known(what) {
+  waitingFor.delete(what);
+  if (waitingFor.size === 0) document.querySelector(".host-card")?.classList.remove("checking");
+}
+if (linkPending) {
+  $("linkerror").textContent = "Opening your host link…";
+  waitingFor.add("link");
+  setTimeout(() => known("link"), LINK_WAIT_MS); // no answer yet: the card says that it is trying
+}
 linking.then((result) => {
   document.body.dataset.link = result; // for the tests: the answer is in
   if (linkPending) $("linkerror").textContent = "";
@@ -1304,6 +1320,7 @@ linking.then((result) => {
   } else if (linkMessage(result) !== "") {
     setStartError(linkMessage(result)); // "off" and "none" say nothing, and never clear another message
   }
+  known("link");
 });
 {
   const storedCode = sessionStorage.getItem(HOST_CODE);
@@ -1316,8 +1333,7 @@ linking.then((result) => {
     connect({ t: "host", code: storedCode, token: tabToken("bomb.token"), hostToken: storedToken });
   } else if (last) {
     // The tab closed while this computer's room was running: ask whether it still is, quietly.
-    const card = /** @type {HTMLElement} */ (document.querySelector(".host-card"));
-    card.classList.add("checking");
+    waitingFor.add("room");
     void checkRoom({
       room: last,
       token: tabToken("bomb.token"),
@@ -1329,7 +1345,8 @@ linking.then((result) => {
       setTimeout: (fn, ms) => setTimeout(fn, ms),
       clearTimeout: (h) => clearTimeout(h),
     }).then((found) => {
-      card.classList.remove("checking");
+      // The card shows with what the answer makes of it, all in this one go.
+      queueMicrotask(() => known("room"));
       // Something else started meanwhile (a click on a link, a room): the answer no longer matters.
       if (hosting || conn) return;
       if (found === "gone") return void forgetLastRoom(store, last.code);
@@ -1337,10 +1354,12 @@ linking.then((result) => {
       backRoom = found;
       backToken = last.hostToken;
       render();
+      known("room");
       $("back-btn").focus();
     });
   }
 }
+known(""); // nothing to wait for: the card shows now
 
 // Count the bomb down locally between views, and tick. 50 ms, so the last 3 s can tick 4 times a second.
 setInterval(() => {

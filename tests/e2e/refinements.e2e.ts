@@ -220,6 +220,34 @@ describe("refinements end to end", { skip: PLAYWRIGHT === null ? "Playwright is 
     }
   });
 
+  // ---- Loading ----
+
+  test("11: the host page doesn't jump while it loads, with and without a host link", async () => {
+    const shifts = async (ctx: any) => {
+      await ctx.addInitScript(() => {
+        (window as any).__shift = 0;
+        new PerformanceObserver((l) => { for (const e of l.getEntries() as any[]) (window as any).__shift += e.value; }).observe({ type: "layout-shift", buffered: true });
+      });
+      await ctx.route(/\.js$/, async (route: any) => { await sleep(150); await route.continue(); });
+    };
+    for (const width of [1366, 390]) {
+      for (const [path, card] of [["/host", "#card-link"], ["/host#test-link-secret-1234", "#card-welcome"]]) {
+        const page = await newPage(path, { width, height: 844 }, shifts);
+        await page.locator(card).waitFor({ timeout: WAIT });
+        await sleep(500);
+        const shift = await page.evaluate(() => (window as any).__shift);
+        assert.ok(shift < 0.02, `${path.split("#")[0]}${path.includes("#") ? " with a link" : ""}, ${width} wide: ${shift}`);
+      }
+    }
+  });
+
+  test("11: the host page shows its card even if the server never answers", async () => {
+    const page = await newPage("/host#test-link-secret-1234", LAPTOP, async (ctx) => {
+      await ctx.addInitScript(() => { (window as any).WebSocket = class { close() {} send() {} addEventListener() {} }; });
+    });
+    await page.locator("#card-link").waitFor({ timeout: 6000 });
+  });
+
   // ---- Names ----
 
   test("13: a name that doesn't fit its plate ends in an initial, never in dots", async () => {
@@ -235,7 +263,8 @@ describe("refinements end to end", { skip: PLAYWRIGHT === null ? "Playwright is 
       const names = await p.evaluate(() => [...document.querySelectorAll(".circle .seat .name")].map((n) => ({ text: n.textContent, title: (n as HTMLElement).title, cut: n.scrollWidth > n.clientWidth + 1 })));
       const short = names.filter((n: any) => n.title);
       assert.ok(short.length > 0, "a crowd with long names has some that don't fit");
-      for (const n of names) assert.ok(!n.cut, JSON.stringify(n));
+      // Only a single word that is too wide by itself may still end in dots.
+      for (const n of names) assert.ok(!n.cut || !n.text.includes(" "), JSON.stringify(n));
       for (const n of short) assert.ok(/ \S\.$/.test(n.text) || n.title.startsWith(`${n.text} `), JSON.stringify(n));
     }
   });

@@ -99,6 +99,8 @@ button:disabled { cursor: default; }
   content: ""; position: absolute; z-index: -1; inset: -120px -160px;
   background: radial-gradient(ellipse 46% 50% at 50% 52%, var(--stage-light), transparent);
 }
+/* The light comes with the drawing: on its own it would grow as the drawing arrives. */
+.join-show:empty::before { content: none; }
 :is(#join, .hostpage) .joinlogo { margin: 0 0 clamp(20px, 7.4vh, 52px); line-height: 0; }
 .joinlogo .logo { height: clamp(44px, 9.1vh, 64px); }
 .join-line { font-size: clamp(16px, 3.1vh, 22px); margin: 0; max-width: 21em; }
@@ -2265,11 +2267,25 @@ p.final-line { margin: 4px 0 0; font-weight: 600; color: var(--names); }
 .hostpage .remember.practice { margin: 0 0 clamp(10px, 2.4vh, 16px); font-size: clamp(15px, 2.6vh, 18px); }
 #card-create .host-links { justify-content: space-between; }
 /* "Back to room": the line reads in the names' colour, the room code in the spark colour. While the
-   page asks whether the room still runs (at most 3 s), the card is hidden, so no button changes under a click. */
+   page asks whether the room still runs, or the host link is checked (at most 3 s), the card is hidden, so
+   no button changes under a click. On a narrow window the drawing is under the card and waits with it. */
 #back-line { color: var(--names); }
 .back-code { color: var(--spark); font-family: var(--font-display); font-weight: 800; letter-spacing: 0.04em; }
 .back-count { white-space: nowrap; }
 .host-card.checking { visibility: hidden; }
+@media (max-width: 899px) {
+  .hostpage:has(> .host-card.checking) > .join-show { visibility: hidden; }
+}
+/* A wrong address (404.html). */
+.lostpage { min-height: 100vh; min-height: 100dvh; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; text-align: center; }
+.lostpage .logo-large { height: clamp(44px, 9vh, 64px); max-width: 100%; }
+.lostpage h1 { margin: clamp(8px, 3vh, 24px) 0 0; font-size: clamp(26px, 5vh, 38px); color: var(--names); }
+.lostpage p { margin: 0; font-size: clamp(17px, 2.8vh, 20px); color: var(--muted); }
+.lost-join {
+  margin-top: 8px; padding: 14px 34px 18px; border: 4px solid var(--tile-ink); border-radius: 14px; background: var(--spark); color: var(--tile-ink);
+  font-family: var(--font-display); font-weight: 800; font-size: 24px; text-decoration: none; box-shadow: inset 0 -6px 0 color-mix(in srgb, var(--spark) 68%, var(--tile-ink));
+}
+.lost-join:focus-visible { outline: 3px solid var(--names); outline-offset: 3px; }
 
 /* Copy link: beside the room code on the waiting screen and beside "Room ABCD" in the control panel. */
 .p-code-row { flex: none; position: relative; display: flex; justify-content: center; }

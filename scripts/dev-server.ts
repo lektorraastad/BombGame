@@ -234,9 +234,11 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
 }
 
 async function serveStatic(req: IncomingMessage, res: ServerResponse, pathname: string): Promise<void> {
-  const notFound = () => {
-    res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
-    res.end("Not found");
+  // Netlify answers a wrong address with 404.html, and so does this server.
+  const notFound = async () => {
+    const page = await readFile(join(PUBLIC, "404.html")).catch(() => "Not found");
+    res.writeHead(404, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+    res.end(req.method === "HEAD" ? undefined : page);
   };
   if (req.method !== "GET" && req.method !== "HEAD") {
     res.writeHead(405, { allow: "GET, HEAD" });
@@ -267,7 +269,7 @@ async function serveStatic(req: IncomingMessage, res: ServerResponse, pathname: 
     });
     res.end(req.method === "HEAD" ? undefined : body);
   } catch {
-    notFound();
+    await notFound();
   }
 }
 
