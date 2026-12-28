@@ -269,6 +269,7 @@ button:disabled { cursor: default; }
   color: var(--names); font-family: var(--font-display); font-weight: 800; margin-right: auto;
   min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.top .room { flex: none; white-space: nowrap; }
 .top .who.long-1 { font-size: 0.9em; }
 .top .who.long-2 { font-size: 0.8em; }
 .top .who.long-3 { font-size: 0.7em; }
@@ -398,7 +399,13 @@ main.lobby .result:empty { display: none; }
   max-width: 1100px; height: 100vh; height: 100dvh; display: flex; flex-direction: column; padding: 8px 16px 10px;
 }
 .gamepage:has(> main.turn-on, > main.waiting, > main.ghost, > main.out, > main.knocked) > .top { flex: none; margin-bottom: 2px; }
-.gamepage:has(> main.turn-on, > main.waiting, > main.ghost, > main.out, > main.knocked) > .banner { flex: none; }
+/* "Reconnecting..." and "Paused by the host" lie over the top line, so nothing under them moves. With both,
+   Paused goes under the other. */
+.gamepage:has(> main.turn-on, > main.waiting, > main.ghost, > main.out, > main.knocked) > .banner,
+.gamepage:has(> main.turn-on, > main.waiting, > main.ghost, > main.out, > main.knocked) > main > .banner {
+  position: fixed; z-index: 6; top: 6px; left: 50%; transform: translateX(-50%); margin: 0; padding: 5px 18px 6px; border-radius: 999px; white-space: nowrap;
+}
+.gamepage:has(> main.turn-on, > main.waiting, > main.ghost, > main.out, > main.knocked) > .banner ~ main > .banner { top: 46px; }
 main.turn-on, main.waiting, main.ghost, main.out, main.knocked {
   position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; text-align: center;
 }
@@ -465,10 +472,11 @@ main.turn-on, main.waiting, main.ghost, main.out, main.knocked {
   box-shadow: 0 0 0 calc(3px + 4px * var(--turn-pulse)) var(--spark),
     0 0 calc(18px + 26px * var(--turn-pulse)) calc(2px + 8px * var(--turn-pulse)) color-mix(in srgb, var(--spark) 55%, transparent);
 }
-main.turn-on .result, main.waiting .result, main.ghost .result { min-height: 1.4em; margin-top: 6px; font-size: 22px; }
+/* Its line keeps its height with or without words in it, so the text box above never moves. */
+main.turn-on .result, main.waiting .result, main.ghost .result { flex: none; box-sizing: border-box; height: 34px; min-height: 0; margin-top: 8px; }
 /* The result of your last word: a small label, by shape as well as colour (the tick or cross). */
 main.turn-on .result:not(:empty), main.waiting .result:not(:empty), main.ghost .result:not(:empty) {
-  display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; min-height: 0; font-size: 18px; border-radius: 999px; padding: 3px 14px 4px;
+  display: inline-flex; align-items: center; gap: 8px; font-size: 18px; white-space: nowrap; border-radius: 999px; padding: 3px 14px 4px;
   background: var(--panel); border: 2px solid var(--answered); color: var(--answered);
 }
 main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main.ghost .result.bad:not(:empty) { border-color: var(--refusal); color: var(--refusal); }
@@ -499,6 +507,11 @@ main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main
 .result .esc-hint {
   margin-left: 4px; padding-left: 10px; border-left: 2px solid color-mix(in srgb, var(--muted) 50%, transparent);
   color: var(--muted); font-size: 15px; font-weight: 500;
+}
+/* On a phone the longest message still fits on its one line; there is no Esc key to tell of. */
+@media (max-width: 560px) {
+  main:is(.turn-on, .waiting, .ghost) .result:not(:empty) { font-size: min(18px, 3.5vw); padding-inline: 9px; }
+  .result .esc-hint { display: none; }
 }
 /* The bonus letters as small tiles. */
 .letters { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px; margin-top: 10px; }

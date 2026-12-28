@@ -220,6 +220,52 @@ describe("refinements end to end", { skip: PLAYWRIGHT === null ? "Playwright is 
     }
   });
 
+  // ---- The student's screen ----
+
+  test("10: the text box stays put when a word is refused, the game is paused or the connection drops", async () => {
+    const r = await room();
+    const page = await joinPage(r.code, "Mia");
+    await bots(r.code, ["Jon", "Ada"]);
+    await r.cmd({ cmd: "settings", settings: SETTINGS });
+    await r.cmd({ cmd: "start" });
+    const place = () => page.evaluate(() => {
+      const b = document.querySelector("#word")!.getBoundingClientRect(), a = document.querySelector(".arena")!.getBoundingClientRect();
+      return [b.top, b.height, a.top, a.height].map(Math.round).join();
+    });
+    const notes = () => page.evaluate(() => [...document.querySelectorAll(".banner, .result:not(:empty)")].map((n) => {
+      const b = n.getBoundingClientRect(), w = document.querySelector("#word")!.getBoundingClientRect();
+      return { text: n.textContent, l: b.left, r: b.right, t: b.top, b: b.bottom, overBox: b.bottom > w.top && b.top < w.bottom, wide: b.left < 0 || b.right > innerWidth };
+    }));
+    await until("the first turn", () => !(r.view().startsInMs > 0));
+    for (const width of [1366, 390]) {
+      await page.setViewportSize({ width, height: 768 });
+      await page.locator("#word").waitFor({ timeout: WAIT });
+      await sleep(300);
+      const was = await place();
+      await page.fill("#word", "zzzzz");
+      await page.press("#word", "Enter");
+      await page.locator(".result.bad").waitFor({ timeout: WAIT });
+      assert.equal(await place(), was, `${width} wide, a refused word`);
+      await r.cmd({ cmd: "pause" });
+      await page.locator(".banner", { hasText: "Paused" }).waitFor({ timeout: WAIT });
+      assert.equal(await place(), was, `${width} wide, paused`);
+      for (const n of await notes()) assert.ok(!n.overBox && !n.wide, JSON.stringify(n));
+      await r.cmd({ cmd: "resume" });
+      await page.locator(".banner").waitFor({ state: "detached", timeout: WAIT });
+      await page.press("#word", "Escape");
+    }
+    // Paused and cut off at once: both messages can be read.
+    const was = await place();
+    await r.cmd({ cmd: "pause" });
+    await page.locator(".banner").waitFor({ timeout: WAIT });
+    const url = server.url;
+    await server.close();
+    await page.locator(".banner", { hasText: "Reconnecting" }).waitFor({ timeout: WAIT });
+    assert.equal(await place(), was, "cut off");
+    const [a, b] = (await notes()).filter((n: any) => /Paused|Reconnecting/.test(n.text));
+    assert.ok(a && b && (a.b <= b.t || b.b <= a.t), JSON.stringify([a, b, url]));
+  });
+
   // ---- The host's buttons ----
 
   const places = (page: any, box: string): Promise<Record<string, string>> => page.evaluate((sel: string) =>
