@@ -1151,17 +1151,29 @@ main.results { display: flex; flex-direction: column; align-items: center; text-
   background: var(--refusal); color: var(--tile-ink); font-weight: 600; padding: 6px 14px; border-radius: 10px;
 }
 
+/* A button that will ask a longer question ("Really end?") or answer "Copied" is as wide as its longest
+   text from the start: an unseen line of no height holds the width, so no button ever moves. */
+button[data-hold] { display: inline-grid; justify-items: center; }
+button[data-hold]::after { content: attr(data-hold); height: 0; overflow: hidden; visibility: hidden; }
+/* The question moves up a little and the hint fits under it, in the same button. */
+button.hinted span { transform: translateY(-0.36em); }
+button.hinted small { height: 0; line-height: 0; font-size: 0.68em; font-weight: 700; transform: translateY(-0.5em); }
+
 /* ---- The host bar (host-bar.js): bottom centre during a game, top centre after it ----
    It shows when the mouse moves and hides after HIDE_MS. Centred on the projector's box, so with
    the ⚙ overlay open it sits in the game's half. */
 .host-bar {
   position: fixed; z-index: 7; bottom: 1.6vh; left: 50%; transform: translateX(-50%);
-  display: flex; align-items: center; gap: 1vh; padding: 1.1vh 1.4vh; white-space: nowrap;
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 1vh; padding: 1.1vh 1.4vh; white-space: nowrap;
+  box-sizing: border-box; width: max-content; max-width: calc(100vw - 2vh);
   background: color-mix(in srgb, var(--panel) 92%, transparent); border: 0.2vh solid color-mix(in srgb, var(--muted) 55%, transparent);
   border-radius: 1.8vh; box-shadow: 0 0.6vh 2vh color-mix(in srgb, var(--stage) 60%, black);
 }
 .host-bar.top { bottom: auto; top: 1.6vh; }
-.overlay-open .host-bar { left: calc((100vw - var(--overlay-w)) / 2); }
+/* Never wider than the space beside the ⚙ overlay: the buttons go on two rows there when they must. */
+.overlay-open .host-bar { left: calc((100vw - var(--overlay-w)) / 2); max-width: calc(100vw - var(--overlay-w) - 2vh); }
+.overlay-open .host-bar button[data-more] { margin-left: 0; }
+.overlay-open .host-bar button[data-more]::before { content: none; }
 .host-bar button {
   width: auto; margin: 0; padding: 0.8vh 2.2vh 1.1vh; font-size: max(2.6vh, 16px); border-width: 0.3vh; border-radius: 1.2vh;
   box-shadow: inset 0 -0.5vh 0 var(--tile-edge);
@@ -1259,7 +1271,7 @@ body.bar-shown .p-examples { opacity: 0; }
 .ctl-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 6px 0 14px; border-bottom: 2px solid var(--muted); }
 .ctl-top .logo-small { height: 30px; }
 .ctl-group { margin: 14px 0 4px; font-size: 18px; color: var(--spark); }
-.ctl-room { font-size: 18px; color: var(--muted); }
+.ctl-room { display: inline-flex; align-items: center; gap: 4px; font-size: 18px; color: var(--muted); white-space: nowrap; }
 .ctl-room strong { color: var(--spark); font-family: var(--font-display); font-weight: 800; font-size: 24px; letter-spacing: 0.12em; margin-left: 4px; }
 .ctl-phase {
   font-family: var(--font-display); font-weight: 800; font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase;
@@ -1309,9 +1321,21 @@ body.bar-shown .p-examples { opacity: 0; }
 .ctl table { width: 100%; border-collapse: collapse; }
 .ctl th, .ctl td { text-align: left; padding: 5px 4px; border-bottom: 1px solid var(--muted); vertical-align: middle; }
 .ctl th { font-size: 13px; color: var(--muted); font-weight: 600; }
-.ctl td.name { overflow-wrap: anywhere; }
-.ctl td.state { font-size: 13px; color: var(--muted); }
-.ctl input.rename { width: 9em; font-size: 16px; padding: 4px 6px; border-width: 2px; box-shadow: none; }
+/* The numbers sit in the middle under their headings; the name takes the room that is left. */
+.ctl :is(th, td):not(:first-child):not(:last-child) { width: 1%; padding-inline: 10px; text-align: center; }
+.ctl td.name { position: relative; padding-left: 34px; overflow-wrap: anywhere; }
+.ctl td.name > .avatar { position: absolute; left: 4px; top: calc(50% - 12px); }
+.ctl .state { margin-left: 4px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.ctl td.acts { width: 1%; min-width: 130px; white-space: nowrap; text-align: right; }
+.ctl td.acts button + button { margin-left: 6px; }
+@container (max-width: 480px) {
+  .ctl :is(th, td):not(:first-child):not(:last-child) { padding-inline: 3px; }
+  .ctl td.name { padding-left: 32px; font-size: 14px; }
+  .ctl td.acts { min-width: 116px; }
+  .ctl td.acts button { padding-inline: 6px; }
+  .ctl td.acts button + button { margin-left: 4px; }
+}
+.ctl input.rename { width: min(9em, 100%); min-width: 0; box-sizing: border-box; font-size: 16px; padding: 4px 6px; border-width: 2px; box-shadow: none; }
 .ctl input[type="number"], .ctl select, .ctl input.rename { color: var(--tile-ink); }
 .ctl-form fieldset.settings, .ctl-form fieldset.look { border: 3px solid var(--muted); border-radius: 12px; margin: 18px 0 0; padding: 8px 14px 12px; background: var(--panel); }
 .ctl-form fieldset.settings:disabled .field { opacity: 0.5; }
@@ -2217,7 +2241,7 @@ p.final-line { margin: 4px 0 0; font-weight: 600; color: var(--names); }
 .seg:has(> :nth-child(4)) button { padding-inline: 6px; font-size: min(clamp(14px, 2.5vh, 18px), 4.05cqw); }
 @container (max-width: 380px) {
   .seg:has(> :nth-child(4)) { display: grid; grid-template-columns: 1fr 1fr; }
-  .seg:has(> :nth-child(4)) button { font-size: min(clamp(14px, 2.5vh, 16px), 5cqw); }
+  .seg:has(> :nth-child(4)) button { font-size: min(clamp(14px, 2.5vh, 16px), 4.6cqw); }
 }
 .seg button[aria-pressed="true"] { background: var(--tile); color: var(--tile-ink); box-shadow: inset 0 -4px 0 var(--tile-edge); }
 .seg button:active:not(:disabled) { transform: translateY(2px); }

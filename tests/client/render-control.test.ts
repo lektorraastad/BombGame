@@ -93,7 +93,7 @@ test("before a game the list shows only names: no Lives, Score or Ghost points, 
     assert.ok(!html.includes("4242") && !html.includes("7373"), "no numbers");
     assert.ok(list.includes("Mia") && list.includes("Rename") && list.includes("Kick"), "names with Rename and Kick");
     assert.equal((list.match(/<tr>/g) ?? []).length, 3, "a head row and one row per player");
-    assert.equal((list.match(/<td/g) ?? []).length, 3 * 2, "name, state and Kick for each player");
+    assert.equal((list.match(/<td/g) ?? []).length, 2 * 2, "name (with the state) and buttons for each player");
   }
   const v = view();
   v.players[0].connected = false;
@@ -396,9 +396,9 @@ test("the lobby says Practice room: not counted in a practice room, in the contr
 test("the control panel's Sudden death button: ready, armed, waiting, gone", () => {
   const playing = { ...view({}, "playing"), suddenDeathButton: "ready" };
   const ready = renderControl(playing, ui());
-  assert.match(ready, /<button type="button" class="sudden" data-cmd="suddenDeath">Sudden death<\/button>/);
+  assert.match(ready, /<button type="button" data-hold="Sudden death now\?" class="sudden" data-cmd="suddenDeath">Sudden death<\/button>/);
   assert.ok(ready.indexOf("Skip letters") < ready.indexOf("Sudden death") && ready.indexOf("Sudden death") < ready.indexOf("End game"));
-  assert.match(renderControl(playing, ui({ sdArmed: true })), /<button type="button" class="armed" data-cmd="suddenDeath">Sudden death now\?<\/button>/);
+  assert.match(renderControl(playing, ui({ sdArmed: true })), /<button type="button" data-hold="Sudden death now\?" class="armed" data-cmd="suddenDeath">Sudden death now\?<\/button>/);
   const paused = renderControl({ ...view({}, "paused"), suddenDeathButton: "waiting" }, ui());
   assert.match(paused, /<button type="button" class="sudden waiting" disabled>Sudden death on Resume<\/button>/);
   assert.ok(!renderControl({ ...view({}, "playing"), suddenDeathButton: null }, ui()).includes("Sudden death"));
@@ -408,7 +408,7 @@ test("the armed Sudden death button in the panel carries the time hint", () => {
   const v = view({}, "playing");
   v.suddenDeathButton = "ready";
   v.players = Array.from({ length: 15 }, (_, i) => ({ ...v.players[0], id: `p${i}`, alive: true, spectator: false }));
-  assert.match(renderControl(v, ui({ sdArmed: true })), /data-cmd="suddenDeath">Sudden death now\? About 3 min<\/button>/);
+  assert.match(renderControl(v, ui({ sdArmed: true })), /data-cmd="suddenDeath"><span>Sudden death now\?<\/span> <small>About 3 min<\/small><\/button>/);
   assert.match(renderControl(v, ui()), /class="sudden" data-cmd="suddenDeath">Sudden death<\/button>/);
 });
 
@@ -479,4 +479,28 @@ test("Groups' settings show in More settings", () => {
   const v = view({ mode: "groups" });
   const html = renderControl(v, ui());
   for (const key of ["groups", "finalHearts", "order"]) assert.ok(control(html, key), key);
+});
+
+test("one row a student: the name and what they are in one cell, Rename and Kick together in the last", () => {
+  const v = view({}, "playing");
+  v.players[0].connected = false;
+  const html = renderControl(v, ui());
+  const rows = [...html.matchAll(/<tr><td class="name">(.*?)<\/td>(.*?)<\/tr>/gs)];
+  assert.equal(rows.length, v.players.length);
+  assert.match(rows[0][1], /<span class="state">offline<\/span>$/);
+  for (const r of rows) {
+    assert.ok(!r[1].includes("<button"), "no button inside the name");
+    assert.match(r[2], /<td class="acts"><button[^>]*data-action="rename"[^>]*>Rename<\/button><button[^>]*data-action="kick"/);
+  }
+  // Asking "Really kick?" takes Rename's place too, so the row stays as wide.
+  const armed = renderControl(v, ui({ confirmKick: v.players[0].id }));
+  const first = armed.match(/<td class="acts">(.*?)<\/td>/s)![1];
+  assert.ok(first.includes("Really kick?") && !first.includes("Rename"));
+  // Renaming: the box in the name's place, Save and Cancel where the buttons were.
+  const ren = renderControl(v, ui({ renaming: v.players[0].id }));
+  assert.match(ren, /<td class="name">[^]*?<input class="rename"[^]*?<\/td>[^]*?<td class="acts"><button[^>]*data-action="rename-save"/);
+});
+
+test("Copy link is a small button beside the room code", () => {
+  assert.match(renderControl(view({}, "playing"), ui()), /<button type="button" class="small" data-hold="Copy link" data-copy-link>Copy link<\/button>/);
 });

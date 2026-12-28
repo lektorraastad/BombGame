@@ -4,7 +4,7 @@
 import { esc } from "./escape.js";
 import { avatarImg } from "./avatars.js";
 import { renderLogo } from "./logo.js";
-import { suddenDeathButton } from "./host-bar.js";
+import { cmdButton, endButton, pauseButton, suddenDeathButton } from "./host-bar.js";
 import { joinLink } from "./join-form.js";
 
 /** Fewer prompts than this for a band and type, and the panel warns that they will repeat. */
@@ -58,9 +58,6 @@ export function promptWarnings(counts, band, types) {
 /** @param {any} view */
 const running = (view) => view.phase === "playing" || view.phase === "paused";
 
-/** @param {string} cmd @param {string} label @param {string} [cls] */
-const cmdButton = (cmd, label, cls = "") => `<button type="button"${cls ? ` class="${cls}"` : ""} data-cmd="${cmd}">${label}</button>`;
-
 /**
  * The top bar, then two columns: settings on the left, the prompt line and the players on the
  * right. On a narrow window (and in the overlay) the columns stack. style.css decides.
@@ -100,11 +97,11 @@ function top(view, ui) {
   const lock = view.locked ? cmdButton("unlock", "Unlock room") : cmdButton("lock", "Lock room");
   if (view.phase === "lobby") btns.push(cmdButton("start", "▶ Start game", "spark-button"), lock);
   else if (running(view)) {
-    btns.push(view.paused ? cmdButton("resume", "▶ Resume") : cmdButton("pause", "❚❚ Pause"));
+    btns.push(pauseButton(Boolean(view.paused)));
     btns.push(cmdButton("skip", "Skip letters"));
     const sd = suddenDeathButton(view, ui.sdArmed === true);
     if (sd) btns.push(sd);
-    btns.push(ui.endArmed ? cmdButton("end", "Really end?", "armed") : cmdButton("end", "End game"));
+    btns.push(endButton(ui.endArmed === true));
     btns.push(lock);
   } else if (view.phase === "results") {
     btns.push(cmdButton("playAgain", "Play again"));
@@ -116,7 +113,7 @@ function top(view, ui) {
   const tag = `<span class="ctl-phase">${PHASE_LABEL[view.phase] ?? ""}</span>`;
   // The overlay sits on the projector, which shows its own logo, under its own "Control" header.
   const logo = ui.overlay ? "" : renderLogo("small");
-  return `<header class="ctl-top">${logo}<span class="ctl-room">Room <strong>${esc(view.code)}</strong> <button type="button" data-copy-link>${ui.linkCopied ? "Copied" : "Copy link"}</button></span>${tag}<div class="ctl-buttons">${btns.join("")}</div></header>`;
+  return `<header class="ctl-top">${logo}<span class="ctl-room">Room <strong>${esc(view.code)}</strong> <button type="button" class="small" data-hold="Copy link" data-copy-link>${ui.linkCopied ? "Copied" : "Copy link"}</button></span>${tag}<div class="ctl-buttons">${btns.join("")}</div></header>`;
 }
 
 /**
@@ -166,17 +163,21 @@ function status(view) {
 function players(view, ui) {
   const numbers = view.phase !== "lobby";
   const priv = !ui.overlay;
-  const head = `<tr><th>Name</th>${numbers ? `<th>Lives</th>${priv ? "<th>Score</th><th>Ghost points</th>" : ""}` : ""}<th></th><th></th></tr>`;
+  const head = `<tr><th>Name</th>${numbers ? `<th>Lives</th>${priv ? "<th>Score</th><th>Ghost points</th>" : ""}` : ""}<th></th></tr>`;
   const row = (/** @type {any} */ p) => {
       const id = esc(p.id);
-      const name = ui.renaming === p.id
-        ? `<input class="rename" data-pid="${id}" type="text" maxlength="16" value="${esc(p.nickname)}" aria-label="New nickname"> <button type="button" data-action="rename-save" data-pid="${id}">Save</button> <button type="button" data-action="rename-cancel">Cancel</button>`
-        : `${esc(p.nickname)} <button type="button" class="small row-action" data-action="rename" data-pid="${id}">Rename</button>`;
+      const renaming = ui.renaming === p.id;
       const state = !p.connected ? "offline" : p.spectator ? "next game" : !p.alive && view.phase !== "lobby" ? "out" : "";
+      const name = renaming
+        ? `<input class="rename" data-pid="${id}" type="text" maxlength="16" value="${esc(p.nickname)}" aria-label="New nickname">`
+        : `${esc(p.nickname)}${state ? ` <span class="state">${state}</span>` : ""}`;
+      // The row's buttons share the last cell. "Really kick?" takes Rename's place too, so nothing moves.
       const armed = ui.confirmKick === p.id;
-      const kick = `<button type="button" class="small row-action kick${armed ? " armed" : ""}" data-action="kick" data-pid="${id}">${armed ? "Really kick?" : "Kick"}</button>`;
+      const acts = renaming
+        ? `<button type="button" class="small" data-action="rename-save" data-pid="${id}">Save</button><button type="button" class="small" data-action="rename-cancel">Cancel</button>`
+        : `${armed ? "" : `<button type="button" class="small row-action" data-action="rename" data-pid="${id}">Rename</button>`}<button type="button" class="small row-action kick${armed ? " armed" : ""}" data-action="kick" data-pid="${id}">${armed ? "Really kick?" : "Kick"}</button>`;
       const cols = !numbers ? "" : `<td>${esc(p.lives)}</td>${priv ? `<td>${esc(p.score)}</td><td>${esc(p.ghostPoints)}</td>` : ""}`;
-      return `<tr><td class="name">${avatarImg(p.avatar)} ${name}</td>${cols}<td class="state">${state}</td><td>${kick}</td></tr>`;
+      return `<tr><td class="name">${avatarImg(p.avatar)} ${name}</td>${cols}<td class="acts">${acts}</td></tr>`;
   };
   const table = (/** @type {any[]} */ list) => `<table>${head}${list.map(row).join("")}</table>`;
   // During Groups' circles each circle is its own list (a closed circle still lists its seats).

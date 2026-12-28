@@ -1128,3 +1128,9 @@ test("other modes' laptops never show the Groups notes", () => {
   const html = renderPlayer(view(), ui());
   assert.ok(!html.includes("through to the final") && !html.includes("Watching group"));
 });
+
+test("Sudden death's and the final's refusals have words of their own", () => {
+  assert.equal(reasonText("already-on"), "Sudden death is already on");
+  assert.equal(reasonText("not-running"), "The game isn't running right now");
+  assert.equal(reasonText("not-allowed"), "That can't start right now");
+});

@@ -220,6 +220,72 @@ describe("refinements end to end", { skip: PLAYWRIGHT === null ? "Playwright is 
     }
   });
 
+  // ---- The host's buttons ----
+
+  const places = (page: any, box: string): Promise<Record<string, string>> => page.evaluate((sel: string) =>
+    Object.fromEntries([...document.querySelectorAll(`${sel} button`)].map((b, i) => {
+      const r = b.getBoundingClientRect();
+      return [`${i} ${(b as HTMLElement).dataset.cmd ?? b.textContent}`, [r.left, r.top, r.width, r.height].map(Math.round).join()];
+    })), box);
+
+  test("5, 9 and 16: the bar fits, no button moves when one asks, and End game leads to Play again", async () => {
+    const r = await room();
+    await bots(r.code, [...CLASS_15, "Lukas", "Thea"]);
+    await r.cmd({ cmd: "settings", settings: SETTINGS });
+    await r.cmd({ cmd: "start" });
+    await until("the first turn", () => !(r.view().startsInMs > 0));
+    const { host } = r;
+    const bar = host.locator("#hostbar .host-bar");
+    await host.mouse.move(300, 300);
+    const control = await newPage("/control", { width: 390, height: 844 });
+    await control.fill("#code", r.code);
+    await control.fill("#passcode", "test");
+    await control.click("#controlbtn");
+    await control.locator(".ctl").waitFor({ timeout: WAIT });
+    const ask = async (page: any, box: string, cmd: string, words: string) => {
+      // The host's bar hides when the mouse rests: move it, and let the bar slide in.
+      if (page === host) { await page.mouse.move(320, 320); await page.mouse.move(300, 300); await sleep(400); }
+      const was = await places(page, box);
+      await page.locator(`${box} button[data-cmd="${cmd}"]`).click();
+      await page.locator(`${box} button[data-cmd="${cmd}"].armed`, { hasText: words }).waitFor({ timeout: WAIT });
+      assert.deepEqual(await places(page, box), was, `${cmd} in ${box}`);
+      await page.locator(`${box} button[data-cmd="${cmd}"]:not(.armed)`).waitFor({ timeout: WAIT });
+    };
+    await ask(host, "#hostbar", "suddenDeath", "Sudden death now?");
+    await ask(host, "#hostbar", "end", "Really end?");
+    for (const width of [390, 480]) {
+      await control.setViewportSize({ width, height: 844 });
+      await ask(control, ".ctl-buttons", "suddenDeath", "Sudden death now?");
+      await ask(control, ".ctl-buttons", "end", "Really end?");
+      const facts = await control.evaluate(() => ({ scroll: document.documentElement.scrollWidth, rows: [...document.querySelectorAll(".ctl-players tr:not(:first-child)")].map((t) => Math.round(t.getBoundingClientRect().height)), link: document.querySelector("[data-copy-link]")!.getBoundingClientRect().width }));
+      assert.ok(facts.scroll <= width, `${width} wide: ${facts.scroll}`);
+      assert.ok(facts.link < 110, "Copy link is small");
+      assert.ok(Math.max(...facts.rows) - Math.min(...facts.rows) <= (width === 480 ? 1 : 14), `${width} wide, rows ${facts.rows}`);
+    }
+    // Kick: the row keeps its height and its numbers their places.
+    const cells = () => control.evaluate(() => [...document.querySelectorAll(".ctl-players tr:nth-child(3) td")].map((t) => { const b = t.getBoundingClientRect(); return [b.left, b.width, b.height].map(Math.round).join(); }));
+    const was = await cells();
+    await control.locator(".ctl-players tr:nth-child(3) button.kick").click({ force: true });
+    await control.locator("button.kick.armed").waitFor({ timeout: WAIT });
+    assert.deepEqual(await cells(), was);
+    // With the settings panel open the bar stays in what is left of the window.
+    for (const width of [1366, 1280]) {
+      await host.setViewportSize({ width, height: 720 });
+      await host.mouse.move(300 + width / 100, 300);
+      if (width === 1366) await bar.locator("[data-more]").click();
+      await host.locator("#overlay .ctl").waitFor({ timeout: WAIT });
+      await sleep(400);
+      const box = await bar.boundingBox();
+      const overlay = await host.locator("#overlay").boundingBox();
+      assert.ok(box.x >= 0 && box.x + box.width <= overlay.x, `${width} wide: ${JSON.stringify(box)} beside ${overlay.x}`);
+    }
+    await host.click("#overlayclose");
+    await host.mouse.move(280, 280);
+    await host.locator('#hostbar button[data-cmd="end"]').click();
+    await host.locator('#hostbar button[data-cmd="end"].armed').press("Enter");
+    await host.locator('#hostbar button[data-cmd="playAgain"]:focus').waitFor({ timeout: WAIT });
+  });
+
   test("3: Groups with 27 keeps every seat clear of its neighbours", async () => {
     const r = await room({ width: 1920, height: 1080 });
     const players = await bots(r.code, [...CLASS_15, "Lukas", "Kari", "Per", "Ida", "Jakob", "Maximilian Olsen", "Noah", "Amalie", "Elias", "Hedda", "Tobias", "Selma", "Christoffer H"]);

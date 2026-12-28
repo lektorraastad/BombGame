@@ -23,6 +23,8 @@ export function mountPanel(root, opts) {
   /** @type {any} */ let kickTimer = null;
   // End game: the first click arms it ("Really end?"), a second click within END_CONFIRM_MS ends.
   let endArmed = false;
+  // End game was sent from this panel, until the results show: the focus then goes on to Play again.
+  let endedHere = false;
   // Sudden death: the same two clicks ("Sudden death now?"), because it can't be undone.
   let sdArmed = false;
   /** @type {string | null} */
@@ -83,6 +85,7 @@ export function mountPanel(root, opts) {
    */
   function focusAgain(el) {
     const d = el.dataset;
+    if (d.cmd === "end") return ['button[data-cmd="end"]', ...(endedHere ? ['button[data-cmd="playAgain"]'] : [])];
     if (d.preset) return [`button[data-preset="${d.preset}"]`];
     if (d.cmd) return [`button[data-cmd="${d.cmd}"]`, ...(PARTNER[d.cmd] ? [`button[data-cmd="${PARTNER[d.cmd]}"]`] : [])];
     if (el.hasAttribute("data-copy-words")) return ["button[data-copy-words]"];
@@ -167,6 +170,7 @@ export function mountPanel(root, opts) {
     endTimer = null;
     if (endArmed) {
       endArmed = false;
+      endedHere = true;
       send({ t: "cmd", cmd: "end" });
     } else {
       endArmed = true;
@@ -309,6 +313,7 @@ export function mountPanel(root, opts) {
       document.querySelector('meta[name="theme-color"]')?.setAttribute("content", stageColour(themeOf(v)));
       if (renaming && !v.players.some((/** @type {any} */ p) => p.id === renaming)) renaming = null;
       draw();
+      if (!(v.phase === "playing" || v.phase === "paused")) endedHere = false;
     },
     /** A result or error from the server. @param {{ ok?: boolean, reason?: string }} msg */
     setResult(msg) {

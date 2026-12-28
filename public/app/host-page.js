@@ -919,6 +919,8 @@ let movedAt = Date.now();
 /** End game was clicked once: the next click ends it. */
 let endArmed = false;
 /** @type {any} */ let endTimer = null;
+/** End game was sent from this bar, until the results show: the focus then goes on to Play again. */
+let endedHere = false;
 
 function disarmEnd() {
   if (endTimer !== null) clearTimeout(endTimer);
@@ -1006,9 +1008,10 @@ function drawBar(shown) {
     const at = buttons().indexOf(/** @type {any} */ (document.activeElement));
     barHtml = html;
     $("hostbar").innerHTML = html;
-    const to = barFocusAfter(before, at, keys());
+    const to = barFocusAfter(before, at, keys(), endedHere);
     if (to >= 0) buttons()[to]?.focus();
   }
+  if (shown?.phase !== "playing" && shown?.phase !== "paused") endedHere = false;
   showBar();
 }
 
@@ -1064,7 +1067,7 @@ $("hostbar").addEventListener("click", (ev) => {
     // One stray click never ends a game: the first arms it ("Really end?"), the second sends.
     if (endArmed) {
       disarmEnd();
-      send({ t: "cmd", cmd: "end" });
+      endedHere = send({ t: "cmd", cmd: "end" });
     } else {
       endArmed = true;
       endTimer = setTimeout(() => {
