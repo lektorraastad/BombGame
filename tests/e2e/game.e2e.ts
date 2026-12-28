@@ -88,7 +88,8 @@ async function nameFacts(page: any, circleSel: string): Promise<{ name: string; 
       const range = document.createRange();
       range.selectNodeContents(el);
       const lines = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top / 4))).size;
-      return { name: el.textContent ?? "", size: parseFloat(getComputedStyle(el).fontSize), lines, cut: el.scrollWidth > el.clientWidth + 0.5 };
+      // A name shortened to fit ("Aleksandra") has its whole text as a title.
+      return { name: el.getAttribute("title") || (el.textContent ?? ""), size: parseFloat(getComputedStyle(el).fontSize), lines, cut: el.scrollWidth > el.clientWidth + 0.5 };
     }),
   circleSel);
 }

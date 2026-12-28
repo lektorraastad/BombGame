@@ -115,19 +115,34 @@ export function nameClass(nickname) {
 const SHORT_NAME_MAX = 10;
 /** Seats whose middles are closer than this in height (% of the circle's height) can meet side by side: about two seat sizes. */
 const SAME_HEIGHT = { oneRing: 9, twoRings: 6 };
+/** The same beside a short name on one ring: only its emoji and name can be met, not a past word as wide as the seat. */
+const SAME_HEIGHT_SHORT = 7;
 /** Room kept clear between two seats, in % of the circle's width. */
 const SEAT_GAP = 0.5;
 
-/** About how wide a short name is, in seat ems: its plate's padding, and this much a letter (Rubik 800, with room to spare). */
+/** A short name's plate: its padding, in seat ems. */
 const SHORT_PAD = 0.9;
-const SHORT_LETTER = 0.66;
+
+/** About how wide a name's letters are in Rubik 800, in ems, never less than they are. @param {string} name */
+function lettersWide(name) {
+  let em = 0;
+  for (const c of name) {
+    if (/[iljI.' ]/.test(c)) em += 0.35;
+    else if (/[frt-]/.test(c)) em += 0.5;
+    else if (/[mwMWæÆ]/.test(c)) em += 1;
+    else if (/[a-zß-ÿ]/.test(c)) em += 0.67;
+    else if (/[A-Z0-9_À-Þ]/.test(c)) em += 0.76;
+    else em += 1.3; // an emoji, or an alphabet the font doesn't have
+  }
+  return em;
+}
 
 /**
  * How wide each seat may be, as a CSS length, so a long name never meets a seat beside it at a similar
  * height (the top and bottom of the oval). Both seats are centred on their places. Beside another long
  * name each gets the horizontal distance between their middles; beside a short one the long name gets
  * all the short one leaves (twice the distance, less the short seat: --seat-rest is what a seat needs
- * beside its name). Less a small gap each time, and the tightest neighbour counts. Every other seat gets
+ * beside its name, and --seat-gaps the part of that which is empty at its two ends). Less a small gap each time, and the tightest neighbour counts. Every other seat gets
  * null (no limit), a short name always: a long name shrinks first, and only one in a tight spot is then
  * shortened (fit-names.js) or cut with "…".
  * @param {unknown[]} nicknames the seated players' nicknames, in seat order
@@ -146,11 +161,15 @@ export function seatRooms(nicknames) {
     pos.forEach((b, j) => {
       if (j === i || Math.abs(a.top - b.top) >= near) return;
       const dist = Math.abs(a.left - b.left);
-      if (letters[j] > SHORT_NAME_MAX) besideLong = Math.min(besideLong, dist - SEAT_GAP);
+      const short = letters[j] <= SHORT_NAME_MAX;
+      if (!short) besideLong = Math.min(besideLong, dist - SEAT_GAP);
       // Further off than two seats are ever wide: no limit to write.
-      else if (dist < 30) limits.push(`calc(${(2 * (dist - SEAT_GAP)).toFixed(2)}cqw - (var(--seat-rest) + ${(SHORT_PAD + letters[j] * SHORT_LETTER).toFixed(2)}) * var(--seat-em))`);
+      else if (dist < 30 && Math.abs(a.top - b.top) < Math.min(near, SAME_HEIGHT_SHORT)) {
+        const name = typeof nicknames[j] === "string" ? /** @type {string} */ (nicknames[j]) : "";
+        limits.push(`calc(${(2 * (dist - SEAT_GAP)).toFixed(2)}cqw - (var(--seat-rest) - 2 * var(--seat-gaps) + ${(SHORT_PAD + lettersWide(name)).toFixed(2)}) * var(--seat-em))`);
+      }
     });
-    if (Number.isFinite(besideLong)) limits.unshift(`${Math.max(0, besideLong).toFixed(2)}cqw`);
+    if (Number.isFinite(besideLong)) limits.unshift(`calc(${Math.max(0, besideLong).toFixed(2)}cqw + var(--seat-gaps) * var(--seat-em))`);
     return limits.length === 0 ? null : limits.length === 1 ? limits[0] : `min(${limits.join(", ")})`;
   });
 }

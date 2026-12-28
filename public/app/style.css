@@ -677,8 +677,8 @@ main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main
 /* The seat's width beside its name, in seat ems: the emoji and three column gaps (two-ring seats:
    1.9em and 0.25em; one ring: 0.2em gaps, and a 1.5em emoji in a game; a laptop's two-ring seat has
    the name under the emoji, with only the outer gaps). */
-.circle .seat { --seat-em: 1em; --seat-rest: 2.65; }
-.circle .seat:not(.small) { --seat-rest: 2.5; }
+.circle .seat { --seat-em: 1em; --seat-rest: 2.65; --seat-gaps: 0.5; } /* --seat-gaps: the two outer ones, with nothing in them */
+.circle .seat:not(.small) { --seat-rest: 2.5; --seat-gaps: 0.4; }
 main:not(.p-lobby) .circle .seat:not(.small) { --seat-rest: 2.1; }
 .circle.compact .seat.small { --seat-rest: 0.5; }
 .circle .seat .name.long-1 { --nm: 0.9em; }
@@ -783,6 +783,8 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
    runs into its neighbours. */
 .circle .seat.on { font-size: calc(var(--seat-size) * 1.12); z-index: 2; }
 .circle .seat.small.on { font-size: calc(var(--seat-size) * 0.84); } /* 1.05 x the two-ring seat */
+/* A long name in a tight spot keeps its size on its turn, so it isn't cut more just then. */
+.circle .seat.on[style*="--room"] .name { font-size: calc(var(--nm, 1em) / 1.12); }
 .circle .seat.on .name { background: var(--turn); color: var(--turn-ink); box-shadow: 0 0 0 0.14em var(--plate); }
 /* Knocked out: greyed, with a dashed outline on the name. */
 .circle .seat.out .avatar { filter: grayscale(1); opacity: 0.5; }

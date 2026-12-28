@@ -243,8 +243,8 @@ test("CSS: nothing in the finale runs forever, so the end picture is still (the 
 test("two long names side by side at the top keep the game's room in the finale ring", () => {
   const html = renderFinale(results(15, { 5: 1, 6: 2, 7: 3 }, { 0: "Aleksandra Berg", 1: "Kristian Johnsen" }), { elapsedMs: null, compact: false });
   const s = seats(html);
-  assert.match(s[0].style, /--room:(min\()?[\d.]+cqw/);
-  assert.match(s[1].style, /--room:(min\()?[\d.]+cqw/);
+  assert.match(s[0].style, /--room:(min\()?calc\([\d.]+cqw/);
+  assert.match(s[1].style, /--room:(min\()?calc\([\d.]+cqw/);
   assert.doesNotMatch(s[2].style, /--room/);
 });
 

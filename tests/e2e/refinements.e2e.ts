@@ -279,7 +279,8 @@ describe("refinements end to end", { skip: PLAYWRIGHT === null ? "Playwright is 
     await r.cmd({ cmd: "start" });
     const place = () => page.evaluate(() => {
       const b = document.querySelector("#word")!.getBoundingClientRect(), a = document.querySelector(".arena")!.getBoundingClientRect();
-      return [b.top, b.height, a.top, a.height].map(Math.round).join();
+      // On a phone the hint above the box may take one line or two, so there only the box itself is held to its place.
+      return (innerWidth > 560 ? [b.top, b.height, a.top, a.height] : [b.top, b.height]).map(Math.round).join();
     });
     const notes = () => page.evaluate(() => [...document.querySelectorAll(".banner, .result:not(:empty)")].map((n) => {
       const b = n.getBoundingClientRect(), w = document.querySelector("#word")!.getBoundingClientRect();
