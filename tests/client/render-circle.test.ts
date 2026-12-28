@@ -4,7 +4,7 @@ import { shortAttr } from "../../public/app/fit-names.js";
 import { readFileSync } from "node:fs";
 import { renderCircle, spotlightText, circleMoments, nameClass, seatRooms } from "../../public/app/render-circle.js";
 import { seatPosition, screenAngle } from "../../public/app/circle-geometry.js";
-import { renderBomb, type BombState } from "../../public/app/bomb.js";
+import { arrowAt, renderBomb, type BombState } from "../../public/app/bomb.js";
 import { avatarImg } from "../../public/app/avatars.js";
 import { matchedTiles, matchedText, tiles } from "../../public/app/tiles.js";
 import { esc } from "../../public/app/escape.js";
@@ -809,4 +809,20 @@ test("seatButtons: a player id with a quote is escaped", () => {
   const view = { phase: "lobby", players: [player(`x"y`)], mode: null };
   const html = draw(view, { seatButtons: true });
   assert.ok(html.includes(`data-seat="${esc(`x"y`)}"`) && !html.includes(`data-seat="x"y"`));
+});
+
+test("a swing that interrupts one to the inner ring starts where that one was drawn (two rings, an oval)", () => {
+  // 24 seats: seat 1 is on the inner ring. The first swing went there from the seat straight across.
+  const ps = Array.from({ length: 24 }, (_, i) => player(`p${i}`));
+  const angle = (i: number) => seatPosition(i, 24).angle;
+  const html = (arrow: any, on: string) => draw(classic(ps, on), { aspect: 16 / 9, bomb: { ...BOMB, arrow } });
+  const num = (s: string, name: string) => Number(new RegExp(`--${name}:(-?[\\d.]+)deg`).exec(s)![1]);
+  for (let to = 1; to < 24; to += 2) {
+    const first = { from: angle((to + 12) % 24), to: angle(to), elapsedMs: 200 };
+    const drawn = html(first, `p${to}`);
+    const at = arrowAt({ from: num(drawn, "from"), to: num(drawn, "to"), elapsedMs: 200 });
+    const next = html({ from: arrowAt(first), to: angle((to + 4) % 24), elapsedMs: 0, was: first }, `p${(to + 4) % 24}`);
+    const jump = Math.abs((((num(next, "from") - at) % 360) + 540) % 360 - 180);
+    assert.ok(jump < 1, `seat ${to}: the arrow jumps ${jump.toFixed(1)} degrees`);
+  }
 });

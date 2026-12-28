@@ -21,7 +21,7 @@ import { chooseCard, modeLine, createSetupLine, linkMessage } from "./host-cards
 import { createPlayers, loadBotWords } from "./demo-players.js";
 import { rememberRoom, readLastRoom, forgetLastRoom, checkRoom, backLineHtml } from "./host-return.js";
 import { renderBigWord, bigWordStays } from "./big-word.js";
-import { renderHostBar, barShown, barFocusAfter, barWords, hintStarts, hintVisible, END_CONFIRM_MS, stillArmed } from "./host-bar.js";
+import { renderHostBar, barShown, barFocusAfter, ignoreHeldKeys, barWords, hintStarts, hintVisible, END_CONFIRM_MS, stillArmed } from "./host-bar.js";
 
 const HOST_TOKEN = "bomb.hostToken";
 const HOST_CODE = "bomb.hostCode";
@@ -1063,6 +1063,7 @@ for (const type of ["pointermove", "pointerdown", "keydown"]) {
 }
 setInterval(showBar, 250);
 
+ignoreHeldKeys($("hostbar"));
 $("hostbar").addEventListener("click", (ev) => {
   const el = /** @type {HTMLElement} */ (ev.target).closest("button");
   if (!el) return;
@@ -1301,10 +1302,15 @@ paintCode();
  * still runs. Until then host.html's card is hidden, so it never changes size or buttons under a click.
  */
 const waitingFor = new Set();
+/** The button that gets the focus when the card shows (a hidden one can't take it), or "". */
+let focusWhenShown = "";
 /** @param {string} what */
 function known(what) {
   waitingFor.delete(what);
-  if (waitingFor.size === 0) document.querySelector(".host-card")?.classList.remove("checking");
+  if (waitingFor.size > 0) return;
+  document.querySelector(".host-card")?.classList.remove("checking");
+  if (focusWhenShown) $(focusWhenShown).focus();
+  focusWhenShown = "";
 }
 if (linkPending) {
   $("linkerror").textContent = "Opening your host link…";
@@ -1354,8 +1360,8 @@ linking.then((result) => {
       backRoom = found;
       backToken = last.hostToken;
       render();
+      focusWhenShown = "back-btn";
       known("room");
-      $("back-btn").focus();
     });
   }
 }

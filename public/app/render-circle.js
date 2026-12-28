@@ -411,11 +411,15 @@ function onScreen(opts, seated, current) {
   const to = screenAngle(bomb.arrow.to, aspect, ring);
   // The start stays within half a turn of the target, so the swing still goes the short way round. A swing
   // that interrupted another starts where that one was on this screen.
+  const ringAt = (/** @type {number} */ angle) => {
+    const seat = seated.findIndex((_, k) => Math.abs(((seatPosition(k, seated.length).angle - angle) % 360 + 540) % 360 - 180) < 0.5);
+    return seat < 0 ? 0 : seatPosition(seat, seated.length).ring;
+  };
   const start = (/** @type {import("./bomb.js").ArrowSwing} */ a, /** @type {number} */ target) => {
     /** @type {number} */
     let at;
     if (a.was) {
-      const wasTo = screenAngle(a.was.to, aspect, 0);
+      const wasTo = screenAngle(a.was.to, aspect, ringAt(a.was.to));
       at = arrowAt({ from: start(a.was, wasTo), to: wasTo, elapsedMs: a.was.elapsedMs });
     } else at = screenAngle(a.from, aspect, 0);
     return target + (((at - target) % 360) + 540) % 360 - 180;

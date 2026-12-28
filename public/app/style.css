@@ -1352,6 +1352,13 @@ body.bar-shown .p-examples { opacity: 0; }
   .ctl td.acts button { padding-inline: 6px; }
   .ctl td.acts button + button { margin-left: 4px; }
 }
+/* A phone: Rename above Kick, so the names keep the room. */
+@container (max-width: 400px) {
+  .ctl td.name { padding-left: 30px; }
+  .ctl td.acts { min-width: 84px; height: 70px; box-sizing: border-box; padding-right: 0; }
+  .ctl td.acts button { display: block; width: 100%; font-size: 12px; padding-inline: 3px; }
+  .ctl td.acts button + button { margin: 4px 0 0; }
+}
 .ctl input.rename { width: min(9em, 100%); min-width: 0; box-sizing: border-box; font-size: 16px; padding: 4px 6px; border-width: 2px; box-shadow: none; }
 .ctl input[type="number"], .ctl select, .ctl input.rename { color: var(--tile-ink); }
 .ctl-form fieldset.settings, .ctl-form fieldset.look { border: 3px solid var(--muted); border-radius: 12px; margin: 18px 0 0; padding: 8px 14px 12px; background: var(--panel); }

@@ -76,7 +76,7 @@ export const cmdButton = (cmd, label, cls = "", hold = "") =>
   `<button type="button"${hold ? ` data-hold="${esc(hold)}"` : ""}${cls ? ` class="${cls}"` : ""} data-cmd="${esc(cmd)}">${esc(label)}</button>`;
 
 /** Pause, or Resume in its place. @param {boolean} paused */
-export const pauseButton = (paused) => (paused ? cmdButton("resume", "▶ Resume", "", "❚❚ Pause") : cmdButton("pause", "❚❚ Pause", "", "❚❚ Pause"));
+export const pauseButton = (paused) => (paused ? cmdButton("resume", "▶ Resume", "", "▶ Resume") : cmdButton("pause", "❚❚ Pause", "", "▶ Resume"));
 
 /** End game, which asks "Really end?" first. @param {boolean} armed */
 export const endButton = (armed) => cmdButton("end", armed ? "Really end?" : "End game", armed ? "armed" : "", "Really end?");
@@ -96,6 +96,17 @@ export function barFocusAfter(before, at, after, ended = false) {
   if (ended && before[at] === "end" && after.includes("playAgain")) return after.indexOf("playAgain");
   if (before.length === after.length && before.every((k, i) => i === at || k === after[i])) return at;
   return after.indexOf(before[at]);
+}
+
+/**
+ * Enter or the space bar held down on a button: only its first press counts. Held on End game it would
+ * otherwise ask, end the game and then press Play again, past the results.
+ * @param {HTMLElement} box
+ */
+export function ignoreHeldKeys(box) {
+  box.addEventListener("keydown", (ev) => {
+    if (ev.repeat && (ev.key === "Enter" || ev.key === " ") && /** @type {HTMLElement} */ (ev.target).closest("button")) ev.preventDefault();
+  });
 }
 
 /**

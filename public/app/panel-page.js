@@ -3,7 +3,7 @@
 import { renderControl, kickClick } from "./render-control.js";
 import { reasonText } from "./render-player.js";
 import { themeOf, stageColour } from "./theme.js";
-import { END_CONFIRM_MS, stillArmed } from "./host-bar.js";
+import { END_CONFIRM_MS, ignoreHeldKeys, stillArmed } from "./host-bar.js";
 import { joinLink } from "./join-form.js";
 
 const KICK_CONFIRM_MS = 3000;
@@ -156,12 +156,12 @@ export function mountPanel(root, opts) {
     }, refused);
   }
 
-  /** @param {object} msg */
+  /** @param {object} msg @returns {boolean} whether it was sent */
   function send(msg) {
-    if (!opts.send(msg)) {
-      message = "Not connected. Try again in a moment";
-      draw();
-    }
+    if (opts.send(msg)) return true;
+    message = "Not connected. Try again in a moment";
+    draw();
+    return false;
   }
 
   /** End game: arm on the first click, end on the second. Disarms after END_CONFIRM_MS. */
@@ -170,8 +170,7 @@ export function mountPanel(root, opts) {
     endTimer = null;
     if (endArmed) {
       endArmed = false;
-      endedHere = true;
-      send({ t: "cmd", cmd: "end" });
+      endedHere = send({ t: "cmd", cmd: "end" });
     } else {
       endArmed = true;
       endTimer = setTimeout(() => {
@@ -257,6 +256,7 @@ export function mountPanel(root, opts) {
     }
   });
 
+  ignoreHeldKeys(root);
   root.addEventListener("keydown", (ev) => {
     const box = /** @type {HTMLElement} */ (ev.target);
     if (box.classList.contains("rename")) {

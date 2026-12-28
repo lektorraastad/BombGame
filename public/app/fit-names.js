@@ -38,7 +38,7 @@ export function shortAttr(nickname) {
  */
 export function fitNames(root) {
   const names = /** @type {HTMLElement[]} */ ([...root.querySelectorAll(".seat .name, .name[data-short]")]);
-  const cut = (/** @type {HTMLElement[]} */ list) => list.filter((n) => n.scrollWidth > n.clientWidth + 1);
+  const cut = (/** @type {HTMLElement[]} */ list) => list.filter((n) => n.scrollWidth > n.clientWidth);
   const tooWide = cut(names);
   for (const el of tooWide) {
     el.title = el.textContent ?? "";

@@ -158,7 +158,7 @@ test("a button that asks holds the room of its longest text from the start, arme
     const html = renderHostBar(v, { ...ui, ...over });
     assert.match(html, /data-hold="Sudden death now\?"[^>]*data-cmd="suddenDeath"/);
     assert.match(html, /data-hold="Really end\?"[^>]*data-cmd="end"/);
-    assert.match(html, /data-hold="❚❚ Pause"[^>]*data-cmd="pause"/);
+    assert.match(html, /data-hold="▶ Resume"[^>]*data-cmd="pause"/);
   }
   for (const armed of [false, true]) assert.match(suddenDeathButton({ suddenDeathButton: "final" }, armed), /data-hold="Start the final now\?"/);
   assert.match(CSS, /button\[data-hold\]::after \{[^}]*content: attr\(data-hold\);[^}]*height: 0;[^}]*visibility: hidden;/);

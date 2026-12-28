@@ -177,6 +177,8 @@ function players(view, ui) {
         ? `<button type="button" class="small" data-action="rename-save" data-pid="${id}">Save</button><button type="button" class="small" data-action="rename-cancel">Cancel</button>`
         : `${armed ? "" : `<button type="button" class="small row-action" data-action="rename" data-pid="${id}">Rename</button>`}<button type="button" class="small row-action kick${armed ? " armed" : ""}" data-action="kick" data-pid="${id}">${armed ? "Really kick?" : "Kick"}</button>`;
       const cols = !numbers ? "" : `<td>${esc(p.lives)}</td>${priv ? `<td>${esc(p.score)}</td><td>${esc(p.ghostPoints)}</td>` : ""}`;
+      // While renaming, the box takes the numbers' place too: on a phone there is no room beside them.
+      if (renaming) return `<tr><td class="name" colspan="${!numbers ? 1 : priv ? 4 : 2}">${avatarImg(p.avatar)} ${name}</td><td class="acts">${acts}</td></tr>`;
       return `<tr><td class="name">${avatarImg(p.avatar)} ${name}</td>${cols}<td class="acts">${acts}</td></tr>`;
   };
   const table = (/** @type {any[]} */ list) => `<table>${head}${list.map(row).join("")}</table>`;

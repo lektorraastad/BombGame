@@ -358,12 +358,33 @@ describe("refinements end to end", { skip: PLAYWRIGHT === null ? "Playwright is 
       assert.ok(facts.link < 110, "Copy link is small");
       assert.ok(Math.max(...facts.rows) - Math.min(...facts.rows) <= (width === 480 ? 1 : 14), `${width} wide, rows ${facts.rows}`);
     }
+    // On a small phone a name breaks only between its words, and the box for a new name has room.
+    await control.setViewportSize({ width: 360, height: 780 });
+    const small = await control.evaluate(() => {
+      const cell = [...document.querySelectorAll(".ctl-players td.name")].find((c) => c.textContent!.includes("Kristian Johnsen"))!;
+      const text = [...cell.childNodes].find((c) => c.nodeType === 3 && c.textContent!.trim() !== "") ?? [...cell.querySelectorAll("*")].find((e) => e.children.length === 0 && e.textContent!.includes("Kristian"))!.firstChild!;
+      const at = text.textContent!.indexOf("Kristian");
+      const range = document.createRange();
+      range.setStart(text, at);
+      range.setEnd(text, at + 8);
+      return { lines: range.getClientRects().length, scroll: document.documentElement.scrollWidth, rows: [...document.querySelectorAll(".ctl-players tr:not(:first-child)")].map((t) => Math.round(t.getBoundingClientRect().height)) };
+    });
+    assert.equal(small.lines, 1, "Kristian is in one piece");
+    assert.ok(small.scroll <= 360 && Math.max(...small.rows) <= 80 && Math.max(...small.rows) - Math.min(...small.rows) <= 1, JSON.stringify(small));
+    await control.locator(".ctl-players tr:nth-child(3) button[data-action=rename]").click({ force: true });
+    const nameBox = await control.locator("input.rename").boundingBox();
+    assert.ok(nameBox.width >= 130, `the box for a new name is ${nameBox.width} px`);
+    await control.locator("button[data-action=rename-cancel]").click();
     // Kick: the row keeps its height and its numbers their places.
     const cells = () => control.evaluate(() => [...document.querySelectorAll(".ctl-players tr:nth-child(3) td")].map((t) => { const b = t.getBoundingClientRect(); return [b.left, b.width, b.height].map(Math.round).join(); }));
-    const was = await cells();
-    await control.locator(".ctl-players tr:nth-child(3) button.kick").click({ force: true });
-    await control.locator("button.kick.armed").waitFor({ timeout: WAIT });
-    assert.deepEqual(await cells(), was);
+    for (const width of [360, 480]) {
+      await control.setViewportSize({ width, height: 844 });
+      await control.locator("button.kick.armed").waitFor({ state: "detached", timeout: WAIT });
+      const was = await cells();
+      await control.locator(".ctl-players tr:nth-child(3) button.kick").click({ force: true });
+      await control.locator("button.kick.armed").waitFor({ timeout: WAIT });
+      assert.deepEqual(await cells(), was);
+    }
     // With the settings panel open the bar stays in what is left of the window.
     for (const width of [1366, 1280]) {
       await host.setViewportSize({ width, height: 720 });
@@ -380,6 +401,13 @@ describe("refinements end to end", { skip: PLAYWRIGHT === null ? "Playwright is 
     await host.locator('#hostbar button[data-cmd="end"]').click();
     await host.locator('#hostbar button[data-cmd="end"].armed').press("Enter");
     await host.locator('#hostbar button[data-cmd="playAgain"]:focus').waitFor({ timeout: WAIT });
+    // Enter still held down from End game never starts the next game.
+    const pressed = await host.evaluate(() => {
+      const b = document.activeElement!;
+const [held, fresh] = [true, false].map((repeat) => b.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat, bubbles: true, cancelable: true })));
+      return { held, fresh };
+    });
+    assert.deepEqual(pressed, { held: false, fresh: true });
   });
 
   test("3: Groups with 27 keeps every seat clear of its neighbours", async () => {

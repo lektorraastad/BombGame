@@ -498,7 +498,7 @@ test("one row a student: the name and what they are in one cell, Rename and Kick
   assert.ok(first.includes("Really kick?") && !first.includes("Rename"));
   // Renaming: the box in the name's place, Save and Cancel where the buttons were.
   const ren = renderControl(v, ui({ renaming: v.players[0].id }));
-  assert.match(ren, /<td class="name">[^]*?<input class="rename"[^]*?<\/td>[^]*?<td class="acts"><button[^>]*data-action="rename-save"/);
+  assert.match(ren, /<td class="name" colspan="4">[^]*?<input class="rename"[^]*?<\/td>[^]*?<td class="acts"><button[^>]*data-action="rename-save"/);
 });
 
 test("Copy link is a small button beside the room code", () => {
