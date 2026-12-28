@@ -24,7 +24,10 @@ const RINGS = [
  *   circle box; angle in degrees, 0 = straight up, clockwise
  */
 export function seatPosition(i, n) {
-  const angle = (360 * i) / Math.max(1, n);
+  // Two rings with an odd number: the last seat and the first are both on the outer ring, side by side
+  // with half the usual gap. One inner place is left empty, so every outer gap is equally wide.
+  const places = n > ONE_RING_MAX && n % 2 === 1 ? n + 1 : Math.max(1, n);
+  const angle = (360 * i) / places;
   /** @type {0 | 1} */
   const ring = n > ONE_RING_MAX && i % 2 === 1 ? 1 : 0;
   const [rx, ry] = RINGS[ring];

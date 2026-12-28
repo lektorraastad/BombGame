@@ -117,32 +117,45 @@ const SAME_HEIGHT = { oneRing: 9, twoRings: 6 };
 /** Room kept clear between two seats, in % of the circle's width. */
 const SEAT_GAP = 0.5;
 
+/** About how wide a short name is, in seat ems: its plate's padding, and this much a letter (Rubik 800, with room to spare). */
+const SHORT_PAD = 0.9;
+const SHORT_LETTER = 0.66;
+
 /**
- * How wide each seat may be, in % of the circle's width, so two long names never meet: a seat whose
- * long name has another long name beside it at a similar height (the top and bottom of the oval)
- * gets the horizontal distance between their middles, less a small gap. Both seats are centred on
- * their places, so two seats each that wide just clear each other. Every other seat gets null (no
- * limit): a long name shrinks first, and only a long name in a tight spot is then cut with "…".
+ * How wide each seat may be, as a CSS length, so a long name never meets a seat beside it at a similar
+ * height (the top and bottom of the oval). Both seats are centred on their places. Beside another long
+ * name each gets the horizontal distance between their middles; beside a short one the long name gets
+ * all the short one leaves (twice the distance, less the short seat: --seat-rest is what a seat needs
+ * beside its name). Less a small gap each time, and the tightest neighbour counts. Every other seat gets
+ * null (no limit), a short name always: a long name shrinks first, and only one in a tight spot is then
+ * shortened (fit-names.js) or cut with "…".
  * @param {unknown[]} nicknames the seated players' nicknames, in seat order
- * @returns {(number | null)[]}
+ * @returns {(string | null)[]}
  */
 export function seatRooms(nicknames) {
   const n = nicknames.length;
-  const long = nicknames.map((nick) => typeof nick === "string" && Array.from(nick).length > SHORT_NAME_MAX);
+  const letters = nicknames.map((nick) => (typeof nick === "string" ? Array.from(nick).length : 0));
   const pos = nicknames.map((_, i) => seatPosition(i, n));
   const near = n > ONE_RING_MAX ? SAME_HEIGHT.twoRings : SAME_HEIGHT.oneRing;
   return pos.map((a, i) => {
-    if (!long[i]) return null;
-    let room = Infinity;
+    if (letters[i] <= SHORT_NAME_MAX) return null;
+    let besideLong = Infinity;
+    /** @type {string[]} */
+    const limits = [];
     pos.forEach((b, j) => {
-      if (j !== i && long[j] && Math.abs(a.top - b.top) < near) room = Math.min(room, Math.abs(a.left - b.left) - SEAT_GAP);
+      if (j === i || Math.abs(a.top - b.top) >= near) return;
+      const dist = Math.abs(a.left - b.left);
+      if (letters[j] > SHORT_NAME_MAX) besideLong = Math.min(besideLong, dist - SEAT_GAP);
+      // Further off than two seats are ever wide: no limit to write.
+      else if (dist < 30) limits.push(`calc(${(2 * (dist - SEAT_GAP)).toFixed(2)}cqw - (var(--seat-rest) + ${(SHORT_PAD + letters[j] * SHORT_LETTER).toFixed(2)}) * var(--seat-em))`);
     });
-    return Number.isFinite(room) ? Math.max(0, room) : null;
+    if (Number.isFinite(besideLong)) limits.unshift(`${Math.max(0, besideLong).toFixed(2)}cqw`);
+    return limits.length === 0 ? null : limits.length === 1 ? limits[0] : `min(${limits.join(", ")})`;
   });
 }
 
-/** A seat's room as an inline style declaration, or nothing. @param {number | null} room */
-export const roomStyle = (room) => (room === null ? "" : `;--room:${room.toFixed(2)}cqw`);
+/** A seat's room as an inline style declaration, or nothing. @param {string | null} room */
+export const roomStyle = (room) => (room === null ? "" : `;--room:${room}`);
 
 /** @param {unknown} n */
 const hearts = (n) => "❤".repeat(Math.max(0, Math.min(Math.floor(Number(n)) || 0, 10)));

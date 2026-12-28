@@ -19,10 +19,10 @@ A round of small repairs to a game that is live and used in lessons. Every scree
 1. **The Join button can be tapped in a narrow window.** Under 900 px the glow behind the logo lay on top of the form. The form lies above the glow, as on the host page.
 2. **The Mode row on Create a room fits its words.** Four buttons on one row where they fit; two rows of two on a narrower card. No word leaves its button.
 3. **Groups, a circle of nine:** the two bottom seats stand further apart, and each is limited in width, so neither covers the other.
-4. **Classic with about 30:** a long name beside a short one at the top or bottom takes only the width the short one leaves. (Before, only two long names side by side were limited.)
+4. **Classic with about 30:** a long name beside a short one at the top or bottom takes only the width the short one leaves. (Before, only two long names side by side were limited.) With an odd number above 20, the first and last seat also stood half as far apart as the others; now all the outer seats are equally spaced.
 5. **The game bar stays in the window with the ⚙ panel open.** It is never wider than the space beside the panel; its buttons go on two rows where they must.
-6. **Phone:** the page never slides sideways. The letters at the bottom go on two rows, and long words stay in the circle's width.
-7. **A laptop at 150% zoom with 15 students:** past words get smaller sooner in a low window, so they don't cover names.
+6. **Phone:** the page never slides sideways. The letters at the bottom go on two rows, and nobody's seat hangs off the side: with more than 9 students each seat is a small column, and past words are left to the projector.
+7. **A laptop at 150% zoom with 15 students:** past words no longer cover names. In a window that low they would be too small to read, so with more than 10 students they are left to the projector; with fewer they get smaller sooner.
 8. **Pressing Sudden death when it is already on** (the bar and the control window can both be open) says "Sudden death is already on". The final's refusals get their own words too, instead of "Something went wrong".
 
 ## Jumps

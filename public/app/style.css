@@ -149,8 +149,11 @@ button:disabled { cursor: default; }
 }
 
 /* The form, on one panel. */
+/* Positioned, with a z-index: it lies above the glow behind the drawing (.join-show::before). Under 900px
+   the card is moved first (order: -1) and a grid paints in that order, so without it the glow would lie
+   over the button and take its taps. */
 .join-card {
-  width: 100%; max-width: 480px; justify-self: start; container-type: inline-size;
+  position: relative; z-index: 1; width: 100%; max-width: 480px; justify-self: start; container-type: inline-size;
   background: var(--panel); border: 2px solid color-mix(in srgb, var(--muted) 40%, transparent);
   border-radius: 22px; padding: clamp(18px, 3.7vh, 26px) 30px clamp(20px, 4.3vh, 30px);
 }
@@ -211,15 +214,16 @@ button:disabled { cursor: default; }
 @media (hover: hover) and (pointer: fine) {
   :is(#join #joinbtn, .hostpage .spark-button) { transition: transform 150ms ease-out; }
   :is(#join #joinbtn, .hostpage .spark-button):hover:not(:active) { transform: translateY(-3px); }
+  /* The lifted button leaves 3px under it: this strip still belongs to it, so a mouse resting on the
+     bottom edge doesn't fall off and make it bob up and down. (7px: its 4px border comes first.) */
+  :is(#join #joinbtn, .hostpage .spark-button) { position: relative; }
+  :is(#join #joinbtn, .hostpage .spark-button):hover:not(:active)::after { content: ""; position: absolute; left: -4px; right: -4px; top: 100%; height: 7px; }
 }
 /* Errors under the button, in today's words; no space kept for one until there is one. */
 #join #joinerror, .hostpage .error { min-height: 0; margin: 0; font-size: clamp(16px, 2.6vh, 18px); }
 :is(#join #joinerror, .hostpage .error):not(:empty) { margin-top: 12px; }
 
 /* The host's card: the "For teachers" tag, the Remember me tick box, and the links under the button. */
-/* Positioned, so it lies above the glow behind the example (.join-show::before), which reaches under its left edge. */
-/* The z-index too: in the stacked layout the card is moved first (order: -1), and a grid paints in that order, so without it the example's glow would lie over the card and take its clicks. */
-.host-card { position: relative; z-index: 1; }
 .host-tag {
   display: inline-block; margin: 0 0 clamp(10px, 2.3vh, 16px); padding: 4px 14px 5px; border-radius: 999px;
   background: var(--tile); color: var(--tile-ink); font-family: var(--font-display); font-weight: 800;
@@ -497,10 +501,10 @@ main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main
   color: var(--muted); font-size: 15px; font-weight: 500;
 }
 /* The bonus letters as small tiles. */
-.letters { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 10px; }
+.letters { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px; margin-top: 10px; }
 .letters-k { color: var(--muted); font-size: 15px; white-space: nowrap; }
 .letters-k .heart { color: var(--lives); }
-.letters-v { display: inline-flex; gap: 3px; }
+.letters-v { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 3px; }
 .lt {
   width: 21px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; font-family: var(--font-display);
   font-weight: 800; font-size: 13px; color: var(--muted); border: 2px solid color-mix(in srgb, var(--muted) 45%, transparent);
@@ -524,6 +528,29 @@ main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main
 .circle.compact .seat { max-width: none; }
 .circle.compact .seat .last-word { max-width: none; }
 .circle.compact .seat .last-word .tiles { flex-wrap: nowrap; max-width: none; }
+/* A phone held upright: the oval may be taller than wide, sized by its width, and with more than 8 on it
+   every seat is a narrow column (the emoji over the name), so nobody hangs off the side of the screen. */
+@container (max-width: 560px) {
+  .arena .circle.compact:not(:has(.seat.small)) { height: min(100cqh, 145cqw); --bomb-size: 34cqw; }
+  .arena .circle.compact:not(:has(> .seat:nth-child(21))) { --seat-size: min(14px, 3.7cqw); }
+  .arena .circle.compact:has(> .seat:nth-child(17)):not(:has(> .seat:nth-child(21))) { --seat-size: min(12px, 3.1cqw); }
+  .circle.compact:has(> .seat:nth-child(10)) .seat > :is(.avatar, .name, .lives, .away) { grid-column: 2 / 4; justify-self: center; }
+  .circle.compact:has(> .seat:nth-child(10)) .seat > .avatar { grid-row: 1; }
+  .circle.compact:has(> .seat:nth-child(10)) .seat > .name { grid-row: 2; --room: 20cqw; --seat-rest: 0; }
+  .circle.compact:has(> .seat:nth-child(10)) .seat > .lives { grid-row: 3; }
+  .circle.compact:has(> .seat:nth-child(10)) .seat > .away { grid-row: 4; }
+  .circle.compact:has(> .seat:nth-child(10)) .seat > .typing { grid-row: 5; }
+  /* No room for everyone's last word there: they are left to the projector, as with two rings. */
+  .circle.compact:has(> .seat:nth-child(10)) .seat > .last-word { display: none; }
+  .circle.compact:has(> .seat:nth-child(10)) .seat .answered { grid-column: 2 / 4; grid-row: 1; left: calc(50% + 0.35em); }
+  .circle.compact .seat:not(.small) .last-word { --cap: 20cqw; }
+}
+/* A low window (a laptop at 150% zoom): the names go a little under their usual smallest, and with more
+   than 10 on the circle the last words, too small to read by then, are left to the projector. */
+@container (max-height: 360px) {
+  .arena .circle.compact:not(:has(> .seat:nth-child(19))) { --seat-size: min(14px, max(12.5px, 4.2cqh)); }
+  .circle.compact:has(> .seat:nth-child(11)) .seat > .last-word { display: none; }
+}
 /* More than 20 seats (two rings) on a laptop: no room for every last word, so they are left to the
    projector. The student's own box, the prompt and the current player's typing matter most here. */
 .circle.compact .seat.small .last-word { display: none; }
@@ -622,8 +649,8 @@ main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main
    for 16 ordinary letters, such as "Kristian Johnsen" (about 8.8em in Rubik 800). The step and its
    floor are in --nm, so the font size comes from one place: the finale starts the top three's shrink
    from it, and its rule hiding their names wins over it. */
-/* Beside another long name at the top or bottom of the oval a seat may be only --room wide (in cqw,
-   from render-circle.js's seatRooms): the name then gets what is left after the emoji and the gaps
+/* Beside another seat at the top or bottom of the oval a long name's seat may be only --room wide
+   (from render-circle.js's seatRooms): the name then gets what is left after the emoji and the gaps
    beside it (--seat-rest seat ems) and its own padding, and is cut with "…" there. --seat-em is the
    seat's em in px, so the name can use it. */
 .circle .seat .name {
@@ -682,7 +709,9 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
 .circle .seat:not(.small) .last-word {
   --n: 8; --cap: 6.4em; margin-top: 0.04em; font-size: min(0.72em, calc(var(--cap) / (1.064 * var(--n))));
 }
-.circle.compact .seat:not(.small) .last-word { --cap: 9em; }
+/* Never wider than a share of the circle's height either: in a low window (a laptop at 150% zoom) the names
+   stop at 14px while the seats keep closing in, so the past words give way. */
+.circle.compact .seat:not(.small) .last-word { --cap: min(9em, 27cqh); }
 .circle .seat:not(.small) .last-word:has(.tiles > :nth-child(9)) { --n: 9; }
 .circle .seat:not(.small) .last-word:has(.tiles > :nth-child(10)) { --n: 10; }
 .circle .seat:not(.small) .last-word:has(.tiles > :nth-child(11)) { --n: 11; }
@@ -864,15 +893,18 @@ main.p-groups.groups-2 .g-table .p-ring .circle:not(:has(> .seat:nth-child(11)))
 main.p-groups.groups-3 .g-table .p-ring .circle:not(:has(> .seat:nth-child(11))) { --seat-size: min(3.7cqh, 5.45cqw); --bomb-size: min(31cqh, 45cqw); }
 main.p-groups.groups-4 .g-table .p-ring .circle:not(:has(> .seat:nth-child(11))) { --seat-size: min(6.5cqh, 3.75cqw); --bomb-size: min(44cqh, 26cqw); }
 main.p-groups.groups-2 .g-table .p-ring .circle:has(> .seat:nth-child(11)) { --seat-size: min(3.2cqh, 3.2cqw); --bomb-size: min(34cqh, 33cqw); }
-/* Three circles of 10 or more (only a hand-picked 3, with 28 or more students): the narrow ovals crowd
+/* Three circles of 9 or more (25 or more students): the narrow ovals crowd
    their top and bottom seats, so the oval takes the box's whole height and a little more width, the
    emoji and last word are a little smaller, and the names stay at about 25.5px. */
-main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(10)) { width: 88cqw; height: 100cqh; --seat-size: min(2.73cqh, 4.95cqw); --bomb-size: min(25cqh, 40cqw); }
-main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(10)) .seat .avatar { width: 1.5em; height: 1.5em; }
-main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(10)) .seat .last-word { font-size: 0.72em; }
-/* With 11 the two bottom seats sit side by side, closer than a seat is wide: each moves out a little. */
-main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(11)):not(:has(> .seat:nth-child(12))) > .seat:nth-child(6) { margin-left: 0.8em; }
-main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(11)):not(:has(> .seat:nth-child(12))) > .seat:nth-child(7) { margin-left: -0.8em; }
+main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(9)) { width: 88cqw; height: 100cqh; --seat-size: min(2.73cqh, 4.95cqw); --bomb-size: min(25cqh, 40cqw); }
+main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(9)) .seat .avatar { width: 1.5em; height: 1.5em; }
+main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(9)) .seat .last-word { font-size: 0.72em; }
+/* With 9 and with 11 the two bottom seats sit side by side, closer than a seat is wide: each moves out a little,
+   and its name gets the room that makes (--seat-rest, 2.1 less twice the move). */
+main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(11)):not(:has(> .seat:nth-child(12))) > .seat:nth-child(6) { margin-left: 0.8em; --seat-rest: 0.5; }
+main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(11)):not(:has(> .seat:nth-child(12))) > .seat:nth-child(7) { margin-left: -0.8em; --seat-rest: 0.5; }
+main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(9)):not(:has(> .seat:nth-child(10))) > .seat:nth-child(5) { margin-left: 1.1em; --seat-rest: -0.1; }
+main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(9)):not(:has(> .seat:nth-child(10))) > .seat:nth-child(6) { margin-left: -1.1em; --seat-rest: -0.1; }
 main.p-groups.groups-4 .g-table .p-ring .circle:has(> .seat:nth-child(11)) { --seat-size: min(5.5cqh, 3.2cqw); --bomb-size: min(40cqh, 23cqw); }
 main.p-groups.groups-2 .g-table .p-ring .circle:has(> .seat:nth-child(17)) { --seat-size: min(2.75cqh, 2.7cqw); }
 main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(17)) { --seat-size: min(2.7cqh, 4cqw); }
@@ -2180,6 +2212,12 @@ p.final-line { margin: 4px 0 0; font-weight: 600; color: var(--names); }
 .seg button {
   flex: 1 1 auto; width: auto; min-width: 0; margin: 0; padding: clamp(5px, 1.2vh, 9px) 8px; border: 0; border-radius: 10px; background: none;
   color: var(--names); font-size: clamp(14px, 2.5vh, 18px); white-space: nowrap; box-shadow: none;
+}
+/* Four modes don't fit one row of the card at this size: a little smaller, and two rows of two on a narrow card. */
+.seg:has(> :nth-child(4)) button { padding-inline: 6px; font-size: min(clamp(14px, 2.5vh, 18px), 4.05cqw); }
+@container (max-width: 380px) {
+  .seg:has(> :nth-child(4)) { display: grid; grid-template-columns: 1fr 1fr; }
+  .seg:has(> :nth-child(4)) button { font-size: min(clamp(14px, 2.5vh, 16px), 5cqw); }
 }
 .seg button[aria-pressed="true"] { background: var(--tile); color: var(--tile-ink); box-shadow: inset 0 -4px 0 var(--tile-edge); }
 .seg button:active:not(:disabled) { transform: translateY(2px); }

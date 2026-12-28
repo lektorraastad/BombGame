@@ -59,6 +59,16 @@ test("more than 20 seats alternate between the outer and the inner ring", () => 
   assert.ok(Math.abs(innerRight.left - 80) < 1e-9);
 });
 
+test("two rings with an odd number: the last seat and the first don't share the outer ring side by side", () => {
+  for (const n of [21, 23, 25, 27, 29, 31]) {
+    const outer = Array.from({ length: n }, (_, i) => seatPosition(i, n)).filter((s) => s.ring === 0);
+    assert.equal(outer[0].angle, 0, "the first seat stays straight up");
+    const step = outer[1].angle - outer[0].angle;
+    for (let k = 1; k < outer.length; k++) assert.ok(Math.abs(outer[k].angle - outer[k - 1].angle - step) < 1e-9);
+    assert.ok(Math.abs(360 - outer.at(-1)!.angle - step) < 1e-9, `${n}: the last gap is as wide as the others`);
+  }
+});
+
 test("seatedPlayers: Classic seats in seat order, otherwise players without spectators", () => {
   const players = [player("a"), player("b"), player("s", { spectator: true }), player("c")];
   const classic = { players, mode: { seats: ["c", "a", "gone"], current: "a" } };

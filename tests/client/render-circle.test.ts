@@ -711,19 +711,28 @@ test("seatRooms: a long name beside another long name at a similar height gets t
   const names = ["Aleksandra Berg", "Kristian Johnsen", "Ingrid", "Ola", "Jonas", "Emil", "Aisha", "Christoffersenno", "Maximilian Olsen", "Filip", "Ella", "Oskar", "Maja", "Henrik", "Leah"];
   const rooms = seatRooms(names);
   const n = names.length;
-  // Seats 0 and 1 at the top: the horizontal distance between them, less a small gap.
   const gap = (i: number, j: number) => Math.abs(seatPosition(i, n).left - seatPosition(j, n).left);
-  assert.ok(Math.abs(rooms[0]! - (gap(0, 1) - 0.5)) < 1e-9, `seat 0: ${rooms[0]}`);
-  assert.ok(Math.abs(rooms[1]! - (gap(0, 1) - 0.5)) < 1e-9, `seat 1: ${rooms[1]}`);
-  // Seats 7 and 8 at the bottom, side by side.
-  assert.ok(Math.abs(rooms[7]! - (gap(7, 8) - 0.5)) < 1e-9, `seat 7: ${rooms[7]}`);
-  assert.ok(Math.abs(rooms[8]! - (gap(7, 8) - 0.5)) < 1e-9, `seat 8: ${rooms[8]}`);
-  // A short name, and a long name with only short names (or far-off long names) beside it: no limit.
+  // Seats 0 and 1 at the top, 7 and 8 at the bottom: the horizontal distance between them, less a small gap.
+  for (const [i, j] of [[0, 1], [1, 0], [7, 8], [8, 7]]) assert.ok(rooms[i]!.includes(`${(gap(i, j) - 0.5).toFixed(2)}cqw`), `seat ${i}: ${rooms[i]}`);
+  // A short name is never limited; nor is a long name with nobody near its height beside it.
   for (const i of [2, 3, 4, 5, 6, 9, 14]) assert.equal(rooms[i], null, `seat ${i}`);
   // Long names far apart in height (one at the top, one down the side): no limit.
   assert.deepEqual(seatRooms(["Aleksandra Berg", "Ola", "Kristian Johnsen", "Ingrid", "Jonas", "Emil"]), [null, null, null, null, null, null]);
   // Non-strings count as short.
-  assert.deepEqual(seatRooms([null, 5, "Kristian Johnsen"] as any), [null, null, null]);
+  assert.deepEqual(seatRooms([null, 5, "Kristian Johnsen"] as any)[0], null);
+});
+
+test("seatRooms: a long name beside a short one gets what the short one leaves; the short one is never limited", () => {
+  const names = Array.from({ length: 20 }, () => "Ola");
+  names[0] = "Mohammed Mahmoud";
+  const rooms = seatRooms(names);
+  const dist = Math.abs(seatPosition(0, 20).left - seatPosition(1, 20).left);
+  // Twice the distance (both seats are centred) less the short seat: its emoji and gaps, its padding, its letters.
+  assert.ok(rooms[0]!.includes(`calc(${(2 * dist - 1).toFixed(2)}cqw - (var(--seat-rest) + ${(0.9 + 3 * 0.66).toFixed(2)}) * var(--seat-em))`), String(rooms[0]));
+  assert.deepEqual(rooms.slice(1), Array(19).fill(null));
+  // Beside a long name and a short one: the tighter of the two.
+  names[1] = "Kristian Johnsen";
+  assert.match(seatRooms(names)[0]!, /^min\(.*cqw, calc\(.*\)\)$/);
 });
 
 test("a seat with a tight long name carries its room as --room in % of the circle's width", () => {
@@ -731,7 +740,7 @@ test("a seat with a tight long name carries its room as --room in % of the circl
     .map((nick, i) => player(`p${i}`, { nickname: nick }));
   const s = seats(draw(classic(ps, "p3")));
   const room = seatRooms(ps.map((p) => p.nickname as string))[0]!;
-  assert.match(s[0].style, new RegExp(`--room:${room.toFixed(2)}cqw`));
+  assert.ok(s[0].style.includes(`--room:${room}`), s[0].style);
   assert.match(s[1].style, /--room:/);
   assert.doesNotMatch(s[2].style, /--room/);
   // The name's width follows it: the room less the emoji and gaps beside the name, and its padding.
