@@ -3,7 +3,7 @@
 // draw says how long ago the arrow started swinging, the bomb exploded or a player joined, and the
 // bomb file turns that into a negative animation-delay. Pure: the clock is passed in.
 import { arrowAngle } from "./circle-geometry.js";
-import { ARROW_SWING_MS, EXPLOSION_MS, TENSION_FULL_MS, tensionProgress } from "./bomb.js";
+import { ARROW_SWING_MS, arrowAt, EXPLOSION_MS, TENSION_FULL_MS, tensionProgress } from "./bomb.js";
 import { FINALE } from "./finale.js";
 
 /** How long a newly joined player's pop lasts. */
@@ -62,6 +62,8 @@ export function createMotion(now) {
   let to = null;
   let from = 0;
   let swingAt = -Infinity;
+  /** The swing this one interrupted, as it stood then. @type {import("./bomb.js").ArrowSwing | null} */
+  let swingWas = null;
   let explodedAt = -Infinity;
   /** The prompt the fuse belongs to, and the time it had when first seen. */
   let fuseKey = "";
@@ -167,9 +169,11 @@ export function createMotion(now) {
 
       // The arrow. The first view after a load or refresh never swings, and neither does one after
       // a stretch without an arrow, except a game's first arrow (from the lobby or the results): it
-      // swings in half a turn clockwise, so the class sees who starts. Otherwise it swings from the
-      // old angle the short way round.
+      // swings in half a turn clockwise, so the class sees who starts. Otherwise it swings from
+      // where it is (part-way there, if the last swing isn't over) the short way round.
       const angle = arrowAngle(v);
+      const swingBefore = swingWas;
+      if (angle !== to) swingWas = null;
       if (angle === null) {
         to = null;
       } else if (to === null && !first && v?.phase === "playing" && (prev?.phase === "lobby" || prev?.phase === "results")) {
@@ -181,7 +185,10 @@ export function createMotion(now) {
         from = angle;
         swingAt = -Infinity;
       } else if (angle !== to) {
-        const d = (((angle - to) % 360) + 360) % 360; // 0 to 359.9…, clockwise
+        const elapsedMs = now() - swingAt;
+        if (elapsedMs < ARROW_SWING_MS) swingWas = { from, to, elapsedMs, ...(swingBefore ? { was: swingBefore } : {}) };
+        const at = arrowAt({ from, to, elapsedMs });
+        const d = (((angle - at) % 360) + 360) % 360; // 0 to 359.9…, clockwise
         const turn = d > 180 ? d - 360 : d; // -179.9… to 180: half a turn goes clockwise
         from = angle - turn;
         to = angle;
@@ -294,7 +301,7 @@ export function createMotion(now) {
       const t = now();
       return {
         lit,
-        arrow: to === null ? null : { from, to, elapsedMs: swingAt === -Infinity ? ARROW_SWING_MS : t - swingAt },
+        arrow: to === null ? null : { from, to, elapsedMs: swingAt === -Infinity ? ARROW_SWING_MS : t - swingAt, ...(swingWas && swinging() ? { was: swingWas } : {}) },
         countdownMs,
         fuse: countdownMs === null || fuseKey === "" ? null : { totalMs: fuseTotal, elapsedMs: Math.max(0, fuseTotal - countdownMs) },
         explosion: exploding() ? { elapsedMs: t - explodedAt } : null,

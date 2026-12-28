@@ -11,6 +11,7 @@ import { themeOf, stageColour } from "./theme.js";
 import { BOMB_CSS } from "./bomb.js";
 import { createMotion } from "./motion.js";
 import { finalNames } from "./render-circle.js";
+import { fitNames } from "./fit-names.js";
 import { finaleCues } from "./finale.js";
 import { awardsShown } from "./render-results.js";
 import { cleanCode, codeSlots, firstScreen, joinLink } from "./join-form.js";
@@ -702,6 +703,7 @@ function draw(again = true) {
   try {
     paint(wallFit.maxWords);
     if (shown.phase === "results" && shown.results?.step === "words") fitWall(paint, Array.isArray(shown.results.words) ? shown.results.words : []);
+    fitNames($("projector"));
     const input = /** @type {HTMLInputElement | null} */ ($("projector").querySelector("[data-name-input]"));
     if (input && nameBox) {
       if (nameText !== null) input.value = nameText;

@@ -3,11 +3,12 @@ import { createConnection } from "./net.js";
 import { createCountdown, URGENT_MS } from "./countdown.js";
 import { renderPlayer, reasonText, wordTiles } from "./render-player.js";
 import { themeOf, stageColour } from "./theme.js";
-import { BOMB_CSS, ARROW_SWING_MS } from "./bomb.js";
+import { BOMB_CSS, ARROW_SWING_MS, arrowAt } from "./bomb.js";
 import { AVATARS } from "./avatars.js";
 import { seatOf } from "./emoji-ring.js";
 import { isMe } from "./render-lobby.js";
 import { createMotion } from "./motion.js";
+import { fitNames } from "./fit-names.js";
 import { createKnockoutMoments, OUT_LEAD_MS } from "./knockout-moments.js";
 import { initialJoin, saveJoin, clearJoin, terminalError, joinStatusText, submitOutcome, rememberKick, wasKicked, KICKED_TEXT, promptKey, putBack, sendingExpired } from "./session.js";
 import { safeStore, readHostKey } from "./host-memory.js";
@@ -131,7 +132,9 @@ function noteAvatar(v) {
     pickSwing = null;
     return;
   }
-  const d = (((to.angle - from.angle) % 360) + 360) % 360; // 0 to 359.9…, clockwise
+  // From where the arrow is: part-way there, if the last swing isn't over.
+  const at = pickSwing ? arrowAt({ ...pickSwing, elapsedMs: Date.now() - pickSwing.at }) : from.angle;
+  const d = (((to.angle - at) % 360) + 360) % 360; // 0 to 359.9…, clockwise
   const turn = d > 180 ? d - 360 : d; // -179.9… to 180: half a turn goes clockwise
   pickSwing = { from: to.angle - turn, to: to.angle, at: Date.now() };
   // The swing is a CSS animation (a negative delay set by this draw), so one draw starts it and one
@@ -408,6 +411,7 @@ function draw(again = true) {
       /** @type {HTMLElement | null} */ (root.querySelector(`button[data-avatar="${Number(pickFocus)}"]`))?.focus();
     }
   }
+  fitNames(root);
   // Endless animations (the ghost's stars, the out button's pulse) are drawn anew on each view: their
   // delay from the clock keeps them going smoothly instead of starting over.
   for (const el of root.querySelectorAll("[data-clock]")) {

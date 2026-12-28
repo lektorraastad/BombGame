@@ -220,6 +220,26 @@ describe("refinements end to end", { skip: PLAYWRIGHT === null ? "Playwright is 
     }
   });
 
+  // ---- Names ----
+
+  test("13: a name that doesn't fit its plate ends in an initial, never in dots", async () => {
+    const r = await room({ width: 1280, height: 720 });
+    const long = ["Aleksandra Wiśni", "Kristian Johnsen", "Maximilian Bergh", "Margrethe Hansen"];
+    const page = await joinPage(r.code, long[0], { width: 1280, height: 720 });
+    await bots(r.code, [...long.slice(1), ...["Ola", "Emil", "Ada", "Per", "Mats", "Nora", "Thea", "Ida", "Ella", "Lea", "Filip"].flatMap((n, i) => (i % 3 ? [n] : [n, `Emmanuelle ${n}`])), "Ingeborg Solvang"]);
+    await r.cmd({ cmd: "settings", settings: SETTINGS });
+    await r.cmd({ cmd: "start" });
+    for (const p of [r.host, page]) {
+      await p.locator(".circle .seat").nth(5).waitFor({ timeout: WAIT });
+      await sleep(400);
+      const names = await p.evaluate(() => [...document.querySelectorAll(".circle .seat .name")].map((n) => ({ text: n.textContent, title: (n as HTMLElement).title, cut: n.scrollWidth > n.clientWidth + 1 })));
+      const short = names.filter((n: any) => n.title);
+      assert.ok(short.length > 0, "a crowd with long names has some that don't fit");
+      for (const n of names) assert.ok(!n.cut, JSON.stringify(n));
+      for (const n of short) assert.ok(/ \S\.$/.test(n.text) || n.title.startsWith(`${n.text} `), JSON.stringify(n));
+    }
+  });
+
   // ---- The student's screen ----
 
   test("10: the text box stays put when a word is refused, the game is paused or the connection drops", async () => {

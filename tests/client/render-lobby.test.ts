@@ -83,7 +83,7 @@ test("60 buttons in ring order: mine pressed, others' taken and disabled", () =>
 
 test("the arrow: still at my seat, or the swing given", () => {
   const angle = seatOf(5)!.angle;
-  assert.ok(renderPicker(view()).includes(`<g class="bomb-arrow" style="--to:${Math.round(angle * 10) / 10}deg">`), "still, at my seat");
+  assert.ok(renderPicker(view()).includes(`<g class="bomb-arrow" style="--to:${Math.round(angle * 10) / 10}deg`) && !renderPicker(view()).includes("bomb-arrow swing"), "still, at my seat");
   assert.ok(renderPicker(view(), { from: 10, to: 20, elapsedMs: 100 }).includes("bomb-arrow"));
   assert.notEqual(renderPicker(view()), renderPicker(view(), { from: 10, to: angle, elapsedMs: 100 }));
 });

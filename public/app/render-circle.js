@@ -3,7 +3,8 @@
 // tiles.js). Sizes come from style.css (--seat-size on .circle), so the same markup works on the
 // projector and, with "compact", on a laptop.
 import { esc } from "./escape.js";
-import { renderBomb } from "./bomb.js";
+import { shortAttr } from "./fit-names.js";
+import { arrowAt, renderBomb } from "./bomb.js";
 import { avatarImg } from "./avatars.js";
 import { seatPosition, seatedPlayers, screenAngle, ONE_RING_MAX } from "./circle-geometry.js";
 import { tiles, matchedTiles, matchedText, promptLabel, shortestFirst } from "./tiles.js";
@@ -305,8 +306,8 @@ export function renderCircle(view, opts) {
       const answered = p.answered ? `<span class="answered" aria-label="answered">✓</span>` : "";
       const nameShakes = refused && !typingShown;
       const name = nameShakes && refusedMs !== null
-        ? `<span class="${nameClass(p.nickname)} shake" style="${late(refusedMs)}">${esc(p.nickname)}</span>`
-        : `<span class="${nameClass(p.nickname)}">${esc(p.nickname)}</span>`;
+        ? `<span class="${nameClass(p.nickname)} shake"${shortAttr(p.nickname)} style="${late(refusedMs)}">${esc(p.nickname)}</span>`
+        : `<span class="${nameClass(p.nickname)}"${shortAttr(p.nickname)}>${esc(p.nickname)}</span>`;
       const under = isThrough
         ? `<span class="through-tag">${THROUGH_TAG}</span>`
         : word(view, p, spot, refused && typingShown ? refusedMs : null, land, opts.pastWords === "text");
@@ -389,7 +390,17 @@ function onScreen(opts, seated, current) {
   const i = seated.findIndex((p) => p.id === current);
   const ring = i < 0 ? 0 : seatPosition(i, seated.length).ring;
   const to = screenAngle(bomb.arrow.to, aspect, ring);
-  // The start stays within half a turn of the target, so the swing still goes the short way round.
-  const from = to + (((screenAngle(bomb.arrow.from, aspect, 0) - to) % 360) + 540) % 360 - 180;
+  // The start stays within half a turn of the target, so the swing still goes the short way round. A swing
+  // that interrupted another starts where that one was on this screen.
+  const start = (/** @type {import("./bomb.js").ArrowSwing} */ a, /** @type {number} */ target) => {
+    /** @type {number} */
+    let at;
+    if (a.was) {
+      const wasTo = screenAngle(a.was.to, aspect, 0);
+      at = arrowAt({ from: start(a.was, wasTo), to: wasTo, elapsedMs: a.was.elapsedMs });
+    } else at = screenAngle(a.from, aspect, 0);
+    return target + (((at - target) % 360) + 540) % 360 - 180;
+  };
+  const from = start(bomb.arrow, to);
   return { ...bomb, arrow: { ...bomb.arrow, from, to } };
 }

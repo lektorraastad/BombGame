@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { shortAttr } from "../../public/app/fit-names.js";
 import { readFileSync } from "node:fs";
 import { renderCircle, spotlightText, circleMoments, nameClass, seatRooms } from "../../public/app/render-circle.js";
 import { seatPosition, screenAngle } from "../../public/app/circle-geometry.js";
@@ -47,7 +48,7 @@ test("seat shows avatar, escaped 16-char name, hearts, matched last word", () =>
   assert.ok(!html.includes("<script>"));
   const [a] = seats(html);
   assert.ok(a.inner.includes(avatarImg(7)));
-  assert.ok(a.inner.includes(`<span class="name long-3">${esc(name)}</span>`), "the whole name, escaped");
+  assert.ok(a.inner.includes(`<span class="name long-3"${shortAttr(name)}>${esc(name)}</span>`), "the whole name, escaped");
   assert.ok(a.inner.includes(`<span class="lives">❤❤</span>`));
   assert.ok(a.inner.includes(`<span class="last-word">${matchedTiles("station", lastWord.prompt)}</span>`));
   assert.equal((a.inner.match(/tile matched/g) ?? []).length, 2);
@@ -190,11 +191,11 @@ test("nameClass steps by length: 10 → name, 11 → long-1, 14 → long-2, 16 �
 
 test("a seat's name carries its length class", () => {
   const html = draw(classic([player("a", { nickname: "Kristian Johnsen" }), player("b", { nickname: "Ola" })], "b"));
-  assert.ok(html.includes('<span class="name long-3">Kristian Johnsen</span>'), html);
+  assert.ok(html.includes('<span class="name long-3" data-short="Kristian J.">Kristian Johnsen</span>'), html);
   assert.ok(html.includes('<span class="name">Ola</span>'));
   // The refused shake keeps it too.
   const shaken = draw(classic([player("a", { nickname: "Kristian Johnsen" }), player("b")], "a"), { refused: { pid: "a", elapsedMs: 10 } });
-  assert.ok(shaken.includes('<span class="name long-3 shake" style="animation-delay:-10ms">Kristian Johnsen</span>'), shaken);
+  assert.ok(shaken.includes('<span class="name long-3 shake" data-short="Kristian J." style="animation-delay:-10ms">Kristian Johnsen</span>'), shaken);
 });
 
 test("style.css: seat names stay on one line, shrink by length and are cut with … last", () => {
@@ -249,7 +250,7 @@ test("on an oval (aspect given), the arrow is turned to where the current seat r
   const many = Array.from({ length: 30 }, (_, i) => player(`p${i}`));
   const inner = seatPosition(1, 30);
   const two = draw(classic(many, "p1"), { bomb: { ...BOMB, arrow: { from: inner.angle, to: inner.angle, elapsedMs: 600 } }, aspect: 16 / 9 });
-  assert.ok(two.includes(`--to:${deg(screenAngle(inner.angle, 16 / 9, 1))}"`));
+  assert.ok(two.includes(`--to:${deg(screenAngle(inner.angle, 16 / 9, 1))}`) && !two.includes("bomb-arrow swing"));
   // No aspect (not measured yet, or a test): the arrow as the tracker gave it.
   assert.ok(draw(classic(ps, "p1"), { bomb }).includes("--from:0deg;--to:45deg;"));
   for (const bad of [Number.NaN, -1, 0, "2"]) assert.ok(draw(classic(ps, "p1"), { bomb, aspect: bad }).includes("--from:0deg;--to:45deg;"), String(bad));

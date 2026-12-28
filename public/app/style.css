@@ -1605,7 +1605,7 @@ main:not(.p-lobby) .finale .seat:not(.small) { --av: 1.5em; }
 .finale .glow-in { stop-color: var(--spark); stop-opacity: 0.38; }
 .finale .glow-out { stop-color: var(--spark); stop-opacity: 0; }
 /* The bomb has gone. */
-.finale .circle-centre { opacity: 0; scale: 0; }
+.finale .circle-centre { opacity: 0; }
 /* Everyone but the top three is dim; knocked-out students stay greyer. */
 .finale .seat.dim > .avatar, .finale .seat.dim > .name, .finale .seat.dim > .lives { opacity: 0.36; filter: grayscale(var(--g, 0.6)); }
 .finale .seat.out > .avatar { --o0: 0.5; --g0: 1; --g: 1; }
@@ -1744,8 +1744,8 @@ main:not(.p-lobby) .finale .seat:not(.small) { --av: 1.5em; }
   @keyframes fin-flick { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(0.88, 1.14); } }
   .finale .flame-out { transform-box: fill-box; transform-origin: 50% 100%; animation: fin-flame-out 260ms ease-in var(--f1) both; }
   @keyframes fin-flame-out { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(0.2); } }
-  .finale .circle-centre { animation: fin-bomb-out 320ms ease-in var(--b) both; }
-  @keyframes fin-bomb-out { from { opacity: 1; scale: 1; } to { opacity: 0; scale: 0; } }
+  .finale .circle-centre { animation: fin-bomb-out 320ms ease-out var(--b) both; }
+  @keyframes fin-bomb-out { from { opacity: 1; scale: 1; } to { opacity: 0; scale: 0.94; } }
 
   /* As the flame passes (--p, --d): every seat hops; the others dim; the top three grow, light up,
      get their place tile and a ring pulses out. */

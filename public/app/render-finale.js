@@ -8,6 +8,7 @@
 // picture: every delay is far in the past. style.css ("The finale") holds the end states, and the
 // movement only with motion allowed.
 import { esc } from "./escape.js";
+import { shortAttr } from "./fit-names.js";
 import { renderBomb } from "./bomb.js";
 import { avatarImg } from "./avatars.js";
 import { tiles } from "./tiles.js";
@@ -216,7 +217,7 @@ export function renderFinale(view, opts) {
       }
       const data = place ? ` data-place="${place}"` : "";
       const lives = `<span class="lives">${p.alive ? hearts(p.lives) : "out"}</span>`;
-      return `<div class="${cls}"${data} style="${style}">${avatarImg(p.avatar)}<span class="${nameClass(p.nickname)}">${esc(p.nickname)}</span>${lives}${tile}</div>`;
+      return `<div class="${cls}"${data} style="${style}">${avatarImg(p.avatar)}<span class="${nameClass(p.nickname)}"${shortAttr(p.nickname)}>${esc(p.nickname)}</span>${lives}${tile}</div>`;
     })
     .join("");
 
