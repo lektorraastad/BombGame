@@ -27,15 +27,15 @@ A round of small repairs to a game that is live and used in lessons. Every scree
 
 ## Jumps
 
-9. **No button moves when one asks "Are you sure?".** A button that asks keeps the room its longer text needs from the start: Sudden death, Start the final now, End game and Kick.
-10. **Nothing pushes the laptop's screen about during a game.** The place for "✗ not a word" keeps one height, empty or full. "Paused by the host" and "Reconnecting..." float at the top, over the circle's edge, and push nothing.
-11. **The host page doesn't assemble itself in steps.** The drawing's place is held from the start, the card is shown once it is known which one it is, and the pages ask for their script files at once.
+9. **No button moves when one asks "Are you sure?".** A button that asks keeps the room its longer text needs from the start: Sudden death, Start the final now, End game and Kick. So that Sudden death isn't very wide, its time hint ("About 3 min") now sits small under the question.
+10. **Nothing pushes the laptop's screen about during a game.** The place for "✗ not a word" keeps one height, empty or full. "Paused by the host" and "Reconnecting..." float at the top, over the top line, and push nothing.
+11. **The host page doesn't assemble itself in steps.** The drawing's place is held from the start, the card is shown once it is known which one it is (after 3 seconds in any case), and the pages ask for their script files at once.
 
 ## Polish
 
 12. **The control window:** Copy link is small, beside the room code; each student is one even row, with Rename in line; the columns have clear headings.
-13. **A long name that doesn't fit is shortened to the last word's initial** ("Aleksandra W.") before it is cut with "…". The full name shows wherever there is room, and when the mouse rests on it.
-14. **The bomb's arrow is slightly further out when it points up and to the right**, so it doesn't lie on the fuse.
+13. **A long name that doesn't fit is shortened to the last word's initial** ("Aleksandra W.") before it is cut with "…", and where even that is too wide, to the name without it ("Aleksandra"). A single long word is still cut. The full name shows wherever there is room, and when the mouse rests on it.
+14. **The bomb's arrow is slightly further out when it points up and to the right**, so it doesn't cover the bomb's cap. It still crosses the fuse there: the two point the same way, and further out it would cover the flame.
 15. **A page for wrong addresses,** in the game's look, with a "Join a game" button.
 16. **After End game the keyboard focus goes to Play again,** on the bar and in the control window.
 17. **The Join button doesn't shiver** when the mouse rests on its bottom edge: the lift stays, the area that counts as "on the button" doesn't move.
