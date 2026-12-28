@@ -2896,7 +2896,8 @@ describe("bomb game end to end", { skip: HAVE_PLAYWRIGHT ? false : "Playwright i
     await wsPlayer(code, "Ben");
     const start = host.locator("#projector [data-start]:not([disabled])");
     await start.waitFor({ timeout: WAIT });
-    const box = await start.boundingBox();
+    // Measured in one step: a redraw between finding the button and measuring it would leave nothing to measure.
+    const box = await host.evaluate(() => { const b = document.querySelector("#projector [data-start]")!.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height }; });
     await host.mouse.move(box.x + box.width / 2, box.y + box.height * 0.3);
     await host.waitForTimeout(400);
     // Every 40 ms for about 3 s while 6 more students join (each join redraws the lobby).
