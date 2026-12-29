@@ -96,7 +96,7 @@ Roy is a teacher, not a developer. Explain things in plain language, keep messag
 - **How we've built things so far:** test-first (watch each test fail before writing the code), a written design approved by Roy before any building, then a plan, then implementation with review. Keep that up.
 
 ## Where the game stands
-- **The refinements: built, not live yet** (28 December 2026, on the branch `claude/sleepy-einstein-005ehi`). Waiting for Roy to try them on a deploy preview.
+- **The refinements: live** (merged into `main` on 29 December 2026 from the branch `claude/sleepy-einstein-005ehi`, without a pull request: Roy chose to skip the deploy preview, so he had not tried them himself before they went live). Small known points are in `docs/improvements.md`.
 - **Groups: live** (merged into `main` on 21 December 2026, PR lektorraastad/BombGame#31, after Roy tried it on its deploy preview; a fix there made a laptop show only its own circle's explosion). Small known points are listed in the pull request.
 - **The wordfire.no batch: live** (merged into `main` on 15 December 2026, PR lektorraastad/BombGame#30, built as one draft pull request in parts A to E).
 - **The sound upgrade: live** (merged into `main` on 14 December 2026, PR lektorraastad/BombGame#29, after Roy tried it on its deploy preview). Every sound is 15% quieter than at first (`LEVEL_GAIN` Normal 0.85, Quiet 0.28), Roy's choice on 14 December. Small known points are listed in the pull request.
