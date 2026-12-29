@@ -99,6 +99,8 @@ button:disabled { cursor: default; }
   content: ""; position: absolute; z-index: -1; inset: -120px -160px;
   background: radial-gradient(ellipse 46% 50% at 50% 52%, var(--stage-light), transparent);
 }
+/* The light comes with the drawing: on its own it would grow as the drawing arrives. */
+.join-show:empty::before { content: none; }
 :is(#join, .hostpage) .joinlogo { margin: 0 0 clamp(20px, 7.4vh, 52px); line-height: 0; }
 .joinlogo .logo { height: clamp(44px, 9.1vh, 64px); }
 .join-line { font-size: clamp(16px, 3.1vh, 22px); margin: 0; max-width: 21em; }
@@ -149,8 +151,11 @@ button:disabled { cursor: default; }
 }
 
 /* The form, on one panel. */
+/* Positioned, with a z-index: it lies above the glow behind the drawing (.join-show::before). Under 900px
+   the card is moved first (order: -1) and a grid paints in that order, so without it the glow would lie
+   over the button and take its taps. */
 .join-card {
-  width: 100%; max-width: 480px; justify-self: start; container-type: inline-size;
+  position: relative; z-index: 1; width: 100%; max-width: 480px; justify-self: start; container-type: inline-size;
   background: var(--panel); border: 2px solid color-mix(in srgb, var(--muted) 40%, transparent);
   border-radius: 22px; padding: clamp(18px, 3.7vh, 26px) 30px clamp(20px, 4.3vh, 30px);
 }
@@ -211,15 +216,16 @@ button:disabled { cursor: default; }
 @media (hover: hover) and (pointer: fine) {
   :is(#join #joinbtn, .hostpage .spark-button) { transition: transform 150ms ease-out; }
   :is(#join #joinbtn, .hostpage .spark-button):hover:not(:active) { transform: translateY(-3px); }
+  /* The lifted button leaves 3px under it: this strip still belongs to it, so a mouse resting on the
+     bottom edge doesn't fall off and make it bob up and down. (7px: its 4px border comes first.) */
+  :is(#join #joinbtn, .hostpage .spark-button) { position: relative; }
+  :is(#join #joinbtn, .hostpage .spark-button):hover:not(:active)::after { content: ""; position: absolute; left: -4px; right: -4px; top: 100%; height: 7px; }
 }
 /* Errors under the button, in today's words; no space kept for one until there is one. */
 #join #joinerror, .hostpage .error { min-height: 0; margin: 0; font-size: clamp(16px, 2.6vh, 18px); }
 :is(#join #joinerror, .hostpage .error):not(:empty) { margin-top: 12px; }
 
 /* The host's card: the "For teachers" tag, the Remember me tick box, and the links under the button. */
-/* Positioned, so it lies above the glow behind the example (.join-show::before), which reaches under its left edge. */
-/* The z-index too: in the stacked layout the card is moved first (order: -1), and a grid paints in that order, so without it the example's glow would lie over the card and take its clicks. */
-.host-card { position: relative; z-index: 1; }
 .host-tag {
   display: inline-block; margin: 0 0 clamp(10px, 2.3vh, 16px); padding: 4px 14px 5px; border-radius: 999px;
   background: var(--tile); color: var(--tile-ink); font-family: var(--font-display); font-weight: 800;
@@ -265,6 +271,7 @@ button:disabled { cursor: default; }
   color: var(--names); font-family: var(--font-display); font-weight: 800; margin-right: auto;
   min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.top .room { flex: none; white-space: nowrap; }
 .top .who.long-1 { font-size: 0.9em; }
 .top .who.long-2 { font-size: 0.8em; }
 .top .who.long-3 { font-size: 0.7em; }
@@ -394,7 +401,13 @@ main.lobby .result:empty { display: none; }
   max-width: 1100px; height: 100vh; height: 100dvh; display: flex; flex-direction: column; padding: 8px 16px 10px;
 }
 .gamepage:has(> main.turn-on, > main.waiting, > main.ghost, > main.out, > main.knocked) > .top { flex: none; margin-bottom: 2px; }
-.gamepage:has(> main.turn-on, > main.waiting, > main.ghost, > main.out, > main.knocked) > .banner { flex: none; }
+/* "Reconnecting..." and "Paused by the host" lie over the top line, so nothing under them moves. With both,
+   Paused goes under the other. */
+.gamepage:has(> main.turn-on, > main.waiting, > main.ghost, > main.out, > main.knocked) > .banner,
+.gamepage:has(> main.turn-on, > main.waiting, > main.ghost, > main.out, > main.knocked) > main > .banner {
+  position: fixed; z-index: 6; top: 6px; left: 50%; transform: translateX(-50%); margin: 0; padding: 5px 18px 6px; border-radius: 999px; white-space: nowrap;
+}
+.gamepage:has(> main.turn-on, > main.waiting, > main.ghost, > main.out, > main.knocked) > .banner ~ main > .banner { top: 46px; }
 main.turn-on, main.waiting, main.ghost, main.out, main.knocked {
   position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; text-align: center;
 }
@@ -461,10 +474,11 @@ main.turn-on, main.waiting, main.ghost, main.out, main.knocked {
   box-shadow: 0 0 0 calc(3px + 4px * var(--turn-pulse)) var(--spark),
     0 0 calc(18px + 26px * var(--turn-pulse)) calc(2px + 8px * var(--turn-pulse)) color-mix(in srgb, var(--spark) 55%, transparent);
 }
-main.turn-on .result, main.waiting .result, main.ghost .result { min-height: 1.4em; margin-top: 6px; font-size: 22px; }
+/* Its line keeps its height with or without words in it, so the text box above never moves. */
+main.turn-on .result, main.waiting .result, main.ghost .result { flex: none; box-sizing: border-box; height: 34px; min-height: 0; margin-top: 8px; }
 /* The result of your last word: a small label, by shape as well as colour (the tick or cross). */
 main.turn-on .result:not(:empty), main.waiting .result:not(:empty), main.ghost .result:not(:empty) {
-  display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; min-height: 0; font-size: 18px; border-radius: 999px; padding: 3px 14px 4px;
+  display: inline-flex; align-items: center; gap: 8px; font-size: 18px; white-space: nowrap; border-radius: 999px; padding: 3px 14px 4px;
   background: var(--panel); border: 2px solid var(--answered); color: var(--answered);
 }
 main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main.ghost .result.bad:not(:empty) { border-color: var(--refusal); color: var(--refusal); }
@@ -496,11 +510,16 @@ main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main
   margin-left: 4px; padding-left: 10px; border-left: 2px solid color-mix(in srgb, var(--muted) 50%, transparent);
   color: var(--muted); font-size: 15px; font-weight: 500;
 }
+/* On a phone the longest message still fits on its one line; there is no Esc key to tell of. */
+@media (max-width: 560px) {
+  main:is(.turn-on, .waiting, .ghost) .result:not(:empty) { font-size: min(18px, 3.5vw); padding-inline: 9px; }
+  .result .esc-hint { display: none; }
+}
 /* The bonus letters as small tiles. */
-.letters { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 10px; }
+.letters { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px; margin-top: 10px; }
 .letters-k { color: var(--muted); font-size: 15px; white-space: nowrap; }
 .letters-k .heart { color: var(--lives); }
-.letters-v { display: inline-flex; gap: 3px; }
+.letters-v { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 3px; }
 .lt {
   width: 21px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; font-family: var(--font-display);
   font-weight: 800; font-size: 13px; color: var(--muted); border: 2px solid color-mix(in srgb, var(--muted) 45%, transparent);
@@ -524,6 +543,29 @@ main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main
 .circle.compact .seat { max-width: none; }
 .circle.compact .seat .last-word { max-width: none; }
 .circle.compact .seat .last-word .tiles { flex-wrap: nowrap; max-width: none; }
+/* A phone held upright: the oval may be taller than wide, sized by its width, and with more than 8 on it
+   every seat is a narrow column (the emoji over the name), so nobody hangs off the side of the screen. */
+@container (max-width: 560px) {
+  .arena .circle.compact:not(:has(.seat.small)) { height: min(100cqh, 145cqw); --bomb-size: 34cqw; }
+  .arena .circle.compact:not(:has(> .seat:nth-child(21))) { --seat-size: min(14px, 3.7cqw); }
+  .arena .circle.compact:has(> .seat:nth-child(17)):not(:has(> .seat:nth-child(21))) { --seat-size: min(12px, 3.1cqw); }
+  .circle.compact:has(> .seat:nth-child(10)) .seat > :is(.avatar, .name, .lives, .away) { grid-column: 2 / 4; justify-self: center; }
+  .circle.compact:has(> .seat:nth-child(10)) .seat > .avatar { grid-row: 1; }
+  .circle.compact:has(> .seat:nth-child(10)) .seat > .name { grid-row: 2; --room: 20cqw; --seat-rest: 0; }
+  .circle.compact:has(> .seat:nth-child(10)) .seat > .lives { grid-row: 3; }
+  .circle.compact:has(> .seat:nth-child(10)) .seat > .away { grid-row: 4; }
+  .circle.compact:has(> .seat:nth-child(10)) .seat > .typing { grid-row: 5; }
+  /* No room for everyone's last word there: they are left to the projector, as with two rings. */
+  .circle.compact:has(> .seat:nth-child(10)) .seat > .last-word { display: none; }
+  .circle.compact:has(> .seat:nth-child(10)) .seat .answered { grid-column: 2 / 4; grid-row: 1; left: calc(50% + 0.35em); }
+  .circle.compact .seat:not(.small) .last-word { --cap: 20cqw; }
+}
+/* A low window (a laptop at 150% zoom): the names go a little under their usual smallest, and with more
+   than 10 on the circle the last words, too small to read by then, are left to the projector. */
+@container (max-height: 360px) {
+  .arena .circle.compact:not(:has(> .seat:nth-child(19))) { --seat-size: min(14px, max(12.5px, 4.2cqh)); }
+  .circle.compact:has(> .seat:nth-child(11)) .seat > .last-word { display: none; }
+}
 /* More than 20 seats (two rings) on a laptop: no room for every last word, so they are left to the
    projector. The student's own box, the prompt and the current player's typing matter most here. */
 .circle.compact .seat.small .last-word { display: none; }
@@ -622,8 +664,8 @@ main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main
    for 16 ordinary letters, such as "Kristian Johnsen" (about 8.8em in Rubik 800). The step and its
    floor are in --nm, so the font size comes from one place: the finale starts the top three's shrink
    from it, and its rule hiding their names wins over it. */
-/* Beside another long name at the top or bottom of the oval a seat may be only --room wide (in cqw,
-   from render-circle.js's seatRooms): the name then gets what is left after the emoji and the gaps
+/* Beside another seat at the top or bottom of the oval a long name's seat may be only --room wide
+   (from render-circle.js's seatRooms): the name then gets what is left after the emoji and the gaps
    beside it (--seat-rest seat ems) and its own padding, and is cut with "…" there. --seat-em is the
    seat's em in px, so the name can use it. */
 .circle .seat .name {
@@ -635,8 +677,8 @@ main.turn-on .result.bad:not(:empty), main.waiting .result.bad:not(:empty), main
 /* The seat's width beside its name, in seat ems: the emoji and three column gaps (two-ring seats:
    1.9em and 0.25em; one ring: 0.2em gaps, and a 1.5em emoji in a game; a laptop's two-ring seat has
    the name under the emoji, with only the outer gaps). */
-.circle .seat { --seat-em: 1em; --seat-rest: 2.65; }
-.circle .seat:not(.small) { --seat-rest: 2.5; }
+.circle .seat { --seat-em: 1em; --seat-rest: 2.65; --seat-gaps: 0.5; } /* --seat-gaps: the two outer ones, with nothing in them */
+.circle .seat:not(.small) { --seat-rest: 2.5; --seat-gaps: 0.4; }
 main:not(.p-lobby) .circle .seat:not(.small) { --seat-rest: 2.1; }
 .circle.compact .seat.small { --seat-rest: 0.5; }
 .circle .seat .name.long-1 { --nm: 0.9em; }
@@ -682,7 +724,9 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
 .circle .seat:not(.small) .last-word {
   --n: 8; --cap: 6.4em; margin-top: 0.04em; font-size: min(0.72em, calc(var(--cap) / (1.064 * var(--n))));
 }
-.circle.compact .seat:not(.small) .last-word { --cap: 9em; }
+/* Never wider than a share of the circle's height either: in a low window (a laptop at 150% zoom) the names
+   stop at 14px while the seats keep closing in, so the past words give way. */
+.circle.compact .seat:not(.small) .last-word { --cap: min(9em, 27cqh); }
 .circle .seat:not(.small) .last-word:has(.tiles > :nth-child(9)) { --n: 9; }
 .circle .seat:not(.small) .last-word:has(.tiles > :nth-child(10)) { --n: 10; }
 .circle .seat:not(.small) .last-word:has(.tiles > :nth-child(11)) { --n: 11; }
@@ -739,6 +783,8 @@ main:not(.p-lobby) .circle .seat:not(.small) .answered { left: 0.8em; }
    runs into its neighbours. */
 .circle .seat.on { font-size: calc(var(--seat-size) * 1.12); z-index: 2; }
 .circle .seat.small.on { font-size: calc(var(--seat-size) * 0.84); } /* 1.05 x the two-ring seat */
+/* A long name in a tight spot keeps its size on its turn, so it isn't cut more just then. */
+.circle .seat.on[style*="--room"] .name { font-size: calc(var(--nm, 1em) / 1.12); }
 .circle .seat.on .name { background: var(--turn); color: var(--turn-ink); box-shadow: 0 0 0 0.14em var(--plate); }
 /* Knocked out: greyed, with a dashed outline on the name. */
 .circle .seat.out .avatar { filter: grayscale(1); opacity: 0.5; }
@@ -864,15 +910,18 @@ main.p-groups.groups-2 .g-table .p-ring .circle:not(:has(> .seat:nth-child(11)))
 main.p-groups.groups-3 .g-table .p-ring .circle:not(:has(> .seat:nth-child(11))) { --seat-size: min(3.7cqh, 5.45cqw); --bomb-size: min(31cqh, 45cqw); }
 main.p-groups.groups-4 .g-table .p-ring .circle:not(:has(> .seat:nth-child(11))) { --seat-size: min(6.5cqh, 3.75cqw); --bomb-size: min(44cqh, 26cqw); }
 main.p-groups.groups-2 .g-table .p-ring .circle:has(> .seat:nth-child(11)) { --seat-size: min(3.2cqh, 3.2cqw); --bomb-size: min(34cqh, 33cqw); }
-/* Three circles of 10 or more (only a hand-picked 3, with 28 or more students): the narrow ovals crowd
+/* Three circles of 9 or more (25 or more students): the narrow ovals crowd
    their top and bottom seats, so the oval takes the box's whole height and a little more width, the
    emoji and last word are a little smaller, and the names stay at about 25.5px. */
-main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(10)) { width: 88cqw; height: 100cqh; --seat-size: min(2.73cqh, 4.95cqw); --bomb-size: min(25cqh, 40cqw); }
-main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(10)) .seat .avatar { width: 1.5em; height: 1.5em; }
-main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(10)) .seat .last-word { font-size: 0.72em; }
-/* With 11 the two bottom seats sit side by side, closer than a seat is wide: each moves out a little. */
-main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(11)):not(:has(> .seat:nth-child(12))) > .seat:nth-child(6) { margin-left: 0.8em; }
-main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(11)):not(:has(> .seat:nth-child(12))) > .seat:nth-child(7) { margin-left: -0.8em; }
+main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(9)) { width: 88cqw; height: 100cqh; --seat-size: min(2.73cqh, 4.95cqw); --bomb-size: min(25cqh, 40cqw); }
+main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(9)) .seat .avatar { width: 1.5em; height: 1.5em; }
+main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(9)) .seat .last-word { font-size: 0.72em; }
+/* With 9 and with 11 the two bottom seats sit side by side, closer than a seat is wide: each moves out a little,
+   and its name gets the room that makes (--seat-rest, 2.1 less twice the move). */
+main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(11)):not(:has(> .seat:nth-child(12))) > .seat:nth-child(6) { margin-left: 0.8em; --seat-rest: 0.5; }
+main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(11)):not(:has(> .seat:nth-child(12))) > .seat:nth-child(7) { margin-left: -0.8em; --seat-rest: 0.5; }
+main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(9)):not(:has(> .seat:nth-child(10))) > .seat:nth-child(5) { margin-left: 1.1em; --seat-rest: -0.1; }
+main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(9)):not(:has(> .seat:nth-child(10))) > .seat:nth-child(6) { margin-left: -1.1em; --seat-rest: -0.1; }
 main.p-groups.groups-4 .g-table .p-ring .circle:has(> .seat:nth-child(11)) { --seat-size: min(5.5cqh, 3.2cqw); --bomb-size: min(40cqh, 23cqw); }
 main.p-groups.groups-2 .g-table .p-ring .circle:has(> .seat:nth-child(17)) { --seat-size: min(2.75cqh, 2.7cqw); }
 main.p-groups.groups-3 .g-table .p-ring .circle:has(> .seat:nth-child(17)) { --seat-size: min(2.7cqh, 4cqw); }
@@ -1119,17 +1168,29 @@ main.results { display: flex; flex-direction: column; align-items: center; text-
   background: var(--refusal); color: var(--tile-ink); font-weight: 600; padding: 6px 14px; border-radius: 10px;
 }
 
+/* A button that will ask a longer question ("Really end?") or answer "Copied" is as wide as its longest
+   text from the start: an unseen line of no height holds the width, so no button ever moves. */
+button[data-hold] { display: inline-grid; justify-items: center; }
+button[data-hold]::after { content: attr(data-hold); height: 0; overflow: hidden; visibility: hidden; }
+/* The question moves up a little and the hint fits under it, in the same button. */
+button.hinted span { transform: translateY(-0.36em); }
+button.hinted small { height: 0; line-height: 0; font-size: 0.68em; font-weight: 700; transform: translateY(-0.5em); }
+
 /* ---- The host bar (host-bar.js): bottom centre during a game, top centre after it ----
    It shows when the mouse moves and hides after HIDE_MS. Centred on the projector's box, so with
    the ⚙ overlay open it sits in the game's half. */
 .host-bar {
   position: fixed; z-index: 7; bottom: 1.6vh; left: 50%; transform: translateX(-50%);
-  display: flex; align-items: center; gap: 1vh; padding: 1.1vh 1.4vh; white-space: nowrap;
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 1vh; padding: 1.1vh 1.4vh; white-space: nowrap;
+  box-sizing: border-box; width: max-content; max-width: calc(100vw - 2vh);
   background: color-mix(in srgb, var(--panel) 92%, transparent); border: 0.2vh solid color-mix(in srgb, var(--muted) 55%, transparent);
   border-radius: 1.8vh; box-shadow: 0 0.6vh 2vh color-mix(in srgb, var(--stage) 60%, black);
 }
 .host-bar.top { bottom: auto; top: 1.6vh; }
-.overlay-open .host-bar { left: calc((100vw - var(--overlay-w)) / 2); }
+/* Never wider than the space beside the ⚙ overlay: the buttons go on two rows there when they must. */
+.overlay-open .host-bar { left: calc((100vw - var(--overlay-w)) / 2); max-width: calc(100vw - var(--overlay-w) - 2vh); }
+.overlay-open .host-bar button[data-more] { margin-left: 0; }
+.overlay-open .host-bar button[data-more]::before { content: none; }
 .host-bar button {
   width: auto; margin: 0; padding: 0.8vh 2.2vh 1.1vh; font-size: max(2.6vh, 16px); border-width: 0.3vh; border-radius: 1.2vh;
   box-shadow: inset 0 -0.5vh 0 var(--tile-edge);
@@ -1227,7 +1288,7 @@ body.bar-shown .p-examples { opacity: 0; }
 .ctl-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 6px 0 14px; border-bottom: 2px solid var(--muted); }
 .ctl-top .logo-small { height: 30px; }
 .ctl-group { margin: 14px 0 4px; font-size: 18px; color: var(--spark); }
-.ctl-room { font-size: 18px; color: var(--muted); }
+.ctl-room { display: inline-flex; align-items: center; gap: 4px; font-size: 18px; color: var(--muted); white-space: nowrap; }
 .ctl-room strong { color: var(--spark); font-family: var(--font-display); font-weight: 800; font-size: 24px; letter-spacing: 0.12em; margin-left: 4px; }
 .ctl-phase {
   font-family: var(--font-display); font-weight: 800; font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase;
@@ -1277,9 +1338,28 @@ body.bar-shown .p-examples { opacity: 0; }
 .ctl table { width: 100%; border-collapse: collapse; }
 .ctl th, .ctl td { text-align: left; padding: 5px 4px; border-bottom: 1px solid var(--muted); vertical-align: middle; }
 .ctl th { font-size: 13px; color: var(--muted); font-weight: 600; }
-.ctl td.name { overflow-wrap: anywhere; }
-.ctl td.state { font-size: 13px; color: var(--muted); }
-.ctl input.rename { width: 9em; font-size: 16px; padding: 4px 6px; border-width: 2px; box-shadow: none; }
+/* The numbers sit in the middle under their headings; the name takes the room that is left. */
+.ctl :is(th, td):not(:first-child):not(:last-child) { width: 1%; padding-inline: 10px; text-align: center; }
+.ctl td.name { position: relative; padding-left: 34px; overflow-wrap: anywhere; }
+.ctl td.name > .avatar { position: absolute; left: 4px; top: calc(50% - 12px); }
+.ctl .state { margin-left: 4px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.ctl td.acts { width: 1%; min-width: 130px; white-space: nowrap; text-align: right; }
+.ctl td.acts button + button { margin-left: 6px; }
+@container (max-width: 480px) {
+  .ctl :is(th, td):not(:first-child):not(:last-child) { padding-inline: 3px; }
+  .ctl td.name { padding-left: 32px; font-size: 14px; }
+  .ctl td.acts { min-width: 116px; }
+  .ctl td.acts button { padding-inline: 6px; }
+  .ctl td.acts button + button { margin-left: 4px; }
+}
+/* A phone: Rename above Kick, so the names keep the room. */
+@container (max-width: 400px) {
+  .ctl td.name { padding-left: 30px; }
+  .ctl td.acts { min-width: 84px; height: 70px; box-sizing: border-box; padding-right: 0; }
+  .ctl td.acts button { display: block; width: 100%; font-size: 12px; padding-inline: 3px; }
+  .ctl td.acts button + button { margin: 4px 0 0; }
+}
+.ctl input.rename { width: min(9em, 100%); min-width: 0; box-sizing: border-box; font-size: 16px; padding: 4px 6px; border-width: 2px; box-shadow: none; }
 .ctl input[type="number"], .ctl select, .ctl input.rename { color: var(--tile-ink); }
 .ctl-form fieldset.settings, .ctl-form fieldset.look { border: 3px solid var(--muted); border-radius: 12px; margin: 18px 0 0; padding: 8px 14px 12px; background: var(--panel); }
 .ctl-form fieldset.settings:disabled .field { opacity: 0.5; }
@@ -1536,7 +1616,7 @@ main:not(.p-lobby) .finale .seat:not(.small) { --av: 1.5em; }
 .finale .glow-in { stop-color: var(--spark); stop-opacity: 0.38; }
 .finale .glow-out { stop-color: var(--spark); stop-opacity: 0; }
 /* The bomb has gone. */
-.finale .circle-centre { opacity: 0; scale: 0; }
+.finale .circle-centre { opacity: 0; }
 /* Everyone but the top three is dim; knocked-out students stay greyer. */
 .finale .seat.dim > .avatar, .finale .seat.dim > .name, .finale .seat.dim > .lives { opacity: 0.36; filter: grayscale(var(--g, 0.6)); }
 .finale .seat.out > .avatar { --o0: 0.5; --g0: 1; --g: 1; }
@@ -1675,8 +1755,8 @@ main:not(.p-lobby) .finale .seat:not(.small) { --av: 1.5em; }
   @keyframes fin-flick { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(0.88, 1.14); } }
   .finale .flame-out { transform-box: fill-box; transform-origin: 50% 100%; animation: fin-flame-out 260ms ease-in var(--f1) both; }
   @keyframes fin-flame-out { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(0.2); } }
-  .finale .circle-centre { animation: fin-bomb-out 320ms ease-in var(--b) both; }
-  @keyframes fin-bomb-out { from { opacity: 1; scale: 1; } to { opacity: 0; scale: 0; } }
+  .finale .circle-centre { animation: fin-bomb-out 320ms ease-out var(--b) both; }
+  @keyframes fin-bomb-out { from { opacity: 1; scale: 1; } to { opacity: 0; scale: 0.94; } }
 
   /* As the flame passes (--p, --d): every seat hops; the others dim; the top three grow, light up,
      get their place tile and a ring pulses out. */
@@ -2181,6 +2261,12 @@ p.final-line { margin: 4px 0 0; font-weight: 600; color: var(--names); }
   flex: 1 1 auto; width: auto; min-width: 0; margin: 0; padding: clamp(5px, 1.2vh, 9px) 8px; border: 0; border-radius: 10px; background: none;
   color: var(--names); font-size: clamp(14px, 2.5vh, 18px); white-space: nowrap; box-shadow: none;
 }
+/* Four modes don't fit one row of the card at this size: a little smaller, and two rows of two on a narrow card. */
+.seg:has(> :nth-child(4)) button { padding-inline: 6px; font-size: min(clamp(14px, 2.5vh, 18px), 4.05cqw); }
+@container (max-width: 380px) {
+  .seg:has(> :nth-child(4)) { display: grid; grid-template-columns: 1fr 1fr; }
+  .seg:has(> :nth-child(4)) button { font-size: min(clamp(14px, 2.5vh, 16px), 4.6cqw); }
+}
 .seg button[aria-pressed="true"] { background: var(--tile); color: var(--tile-ink); box-shadow: inset 0 -4px 0 var(--tile-edge); }
 .seg button:active:not(:disabled) { transform: translateY(2px); }
 .seg-line { margin: 6px 0 0; color: var(--muted); font-size: clamp(13px, 2.2vh, 16px); line-height: 1.35; }
@@ -2190,11 +2276,25 @@ p.final-line { margin: 4px 0 0; font-weight: 600; color: var(--names); }
 .hostpage .remember.practice { margin: 0 0 clamp(10px, 2.4vh, 16px); font-size: clamp(15px, 2.6vh, 18px); }
 #card-create .host-links { justify-content: space-between; }
 /* "Back to room": the line reads in the names' colour, the room code in the spark colour. While the
-   page asks whether the room still runs (at most 3 s), the card is hidden, so no button changes under a click. */
+   page asks whether the room still runs, or the host link is checked (at most 3 s), the card is hidden, so
+   no button changes under a click. On a narrow window the drawing is under the card and waits with it. */
 #back-line { color: var(--names); }
 .back-code { color: var(--spark); font-family: var(--font-display); font-weight: 800; letter-spacing: 0.04em; }
 .back-count { white-space: nowrap; }
 .host-card.checking { visibility: hidden; }
+@media (max-width: 899px) {
+  .hostpage:has(> .host-card.checking) > .join-show { visibility: hidden; }
+}
+/* A wrong address (404.html). */
+.lostpage { min-height: 100vh; min-height: 100dvh; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; text-align: center; }
+.lostpage .logo-large { height: clamp(44px, 9vh, 64px); max-width: 100%; }
+.lostpage h1 { margin: clamp(8px, 3vh, 24px) 0 0; font-size: clamp(26px, 5vh, 38px); color: var(--names); }
+.lostpage p { margin: 0; font-size: clamp(17px, 2.8vh, 20px); color: var(--muted); }
+.lost-join {
+  margin-top: 8px; padding: 14px 34px 18px; border: 4px solid var(--tile-ink); border-radius: 14px; background: var(--spark); color: var(--tile-ink);
+  font-family: var(--font-display); font-weight: 800; font-size: 24px; text-decoration: none; box-shadow: inset 0 -6px 0 color-mix(in srgb, var(--spark) 68%, var(--tile-ink));
+}
+.lost-join:focus-visible { outline: 3px solid var(--names); outline-offset: 3px; }
 
 /* Copy link: beside the room code on the waiting screen and beside "Room ABCD" in the control panel. */
 .p-code-row { flex: none; position: relative; display: flex; justify-content: center; }

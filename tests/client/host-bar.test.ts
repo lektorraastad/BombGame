@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { stillArmed, suddenDeathButton, suddenHint, stillIn, barFocusAfter, barShown, setupLine, renderHostBar, hintStarts, hintVisible, HIDE_MS, END_CONFIRM_MS, HINT_MS } from "../../public/app/host-bar.js";
 
+const CSS = readFileSync(new URL("../../public/app/style.css", import.meta.url), "utf8");
 const setup = (over: Record<string, unknown> = {}): any => ({ mode: "classic", preset: "gentle", band: "easy", startLives: 3, timerStyle: "hidden", fuseMin: 15, fuseMax: 40, turnTime: 0, roundTime: 0, ...over });
 const base = { now: 10000, movedAt: 10000, hovered: false, focused: false, paused: false };
 
@@ -119,14 +121,14 @@ test("renderHostBar is empty in the lobby and escapes the sound text", () => {
 
 test("the Sudden death button sits between Skip letters and End game when ready", () => {
   const html = renderHostBar(view("playing", { suddenDeathButton: "ready" }), ui);
-  assert.match(html, /<button type="button" class="sudden" data-cmd="suddenDeath">Sudden death<\/button>/);
+  assert.match(html, /<button type="button" data-hold="Sudden death now\?" class="sudden" data-cmd="suddenDeath">Sudden death<\/button>/);
   const [skip, sd, end] = order(html, ["Skip letters", "Sudden death", "End game"]);
   assert.ok(skip < sd && sd < end);
 });
 
 test("the armed Sudden death button asks Sudden death now? with class armed", () => {
   const html = renderHostBar(view("playing", { suddenDeathButton: "ready" }), { ...ui, sdArmed: true });
-  assert.match(html, /<button type="button" class="armed" data-cmd="suddenDeath">Sudden death now\?<\/button>/);
+  assert.match(html, /<button type="button" data-hold="Sudden death now\?" class="armed" data-cmd="suddenDeath">Sudden death now\?<\/button>/);
 });
 
 test("pressed while paused: a disabled Sudden death on Resume that sends nothing", () => {
@@ -148,6 +150,25 @@ test("the bar keeps the focus in its place when a button changes its label (Paus
 
 test("when Sudden death leaves the bar, the focus doesn't land on End game (two presses would end the game)", () => {
   assert.equal(barFocusAfter(["pause", "skip", "suddenDeath", "end", "more", "sound"], 2, ["pause", "skip", "end", "more", "sound"]), -1);
+});
+
+test("a button that asks holds the room of its longest text from the start, armed or not", () => {
+  const v = view("playing", { suddenDeathButton: "ready", players: crowd(15) });
+  for (const over of [{}, { endArmed: true, sdArmed: true }]) {
+    const html = renderHostBar(v, { ...ui, ...over });
+    assert.match(html, /data-hold="Sudden death now\?"[^>]*data-cmd="suddenDeath"/);
+    assert.match(html, /data-hold="Really end\?"[^>]*data-cmd="end"/);
+    assert.match(html, /data-hold="▶ Resume"[^>]*data-cmd="pause"/);
+  }
+  for (const armed of [false, true]) assert.match(suddenDeathButton({ suddenDeathButton: "final" }, armed), /data-hold="Start the final now\?"/);
+  assert.match(CSS, /button\[data-hold\]::after \{[^}]*content: attr\(data-hold\);[^}]*height: 0;[^}]*visibility: hidden;/);
+});
+
+test("after the host ends the game on this bar, the focus goes from End game to Play again", () => {
+  const playing = ["pause", "skip", "end", "more", "sound"], results = ["playAgain", "showWords", "copy", "more", "sound"];
+  assert.equal(barFocusAfter(playing, 2, results, true), 0);
+  assert.equal(barFocusAfter(playing, 2, results), -1, "a game that ends by itself never puts Play again under the finger");
+  assert.equal(barFocusAfter(playing, 1, results, true), -1);
 });
 
 test("when the bar's buttons change, the focus follows the same button or goes", () => {
@@ -174,7 +195,7 @@ test("stillIn counts alive players who are not spectators", () => {
 
 test("the armed Sudden death button in the bar carries the time hint", () => {
   const html = renderHostBar(view("playing", { suddenDeathButton: "ready", players: crowd(15) }), { ...ui, sdArmed: true });
-  assert.match(html, /data-cmd="suddenDeath">Sudden death now\? About 3 min<\/button>/);
+  assert.match(html, /data-cmd="suddenDeath"><span>Sudden death now\?<\/span> <small>About 3 min<\/small><\/button>/);
   const unarmed = renderHostBar(view("playing", { suddenDeathButton: "ready", players: crowd(15) }), ui);
   assert.match(unarmed, /class="sudden" data-cmd="suddenDeath">Sudden death<\/button>/);
 });

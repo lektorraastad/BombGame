@@ -5,7 +5,8 @@ import {
   SPARK_MS, SPARK_GAP_MS, HEART_BOX_MS, HEART_UP_MS, SUDDEN_ANNOUNCE_MS, HEART_DELAY_MS,
 } from "../../public/app/motion.js";
 import { seatPosition, seatedPlayers, arrowAngle, screenAngle } from "../../public/app/circle-geometry.js";
-import { ARROW_SWING_MS, EXPLOSION_MS } from "../../public/app/bomb.js";
+import { ARROW_SWING_MS, EXPLOSION_MS, arrowAt } from "../../public/app/bomb.js";
+import { renderCircle } from "../../public/app/render-circle.js";
 import { FINALE } from "../../public/app/finale.js";
 
 const player = (id: string, over: Record<string, unknown> = {}) =>
@@ -57,6 +58,16 @@ test("more than 20 seats alternate between the outer and the inner ring", () => 
   assert.ok(Math.abs(innerDown.top - 79) < 1e-9);
   const innerRight = seatPosition(7, 28); // 90°, inner ring: 30 % right of the middle
   assert.ok(Math.abs(innerRight.left - 80) < 1e-9);
+});
+
+test("two rings with an odd number: the last seat and the first don't share the outer ring side by side", () => {
+  for (const n of [21, 23, 25, 27, 29, 31]) {
+    const outer = Array.from({ length: n }, (_, i) => seatPosition(i, n)).filter((s) => s.ring === 0);
+    assert.equal(outer[0].angle, 0, "the first seat stays straight up");
+    const step = outer[1].angle - outer[0].angle;
+    for (let k = 1; k < outer.length; k++) assert.ok(Math.abs(outer[k].angle - outer[k - 1].angle - step) < 1e-9);
+    assert.ok(Math.abs(360 - outer.at(-1)!.angle - step) < 1e-9, `${n}: the last gap is as wide as the others`);
+  }
 });
 
 test("seatedPlayers: Classic seats in seat order, otherwise players without spectators", () => {
@@ -879,4 +890,31 @@ test("a seat knocked out by a bang stays in, with its last heart, until that hea
   assert.equal(seat.alive, true);
   clock.t += HEART_DELAY_MS;
   assert.equal(m.heldView(v).players.find((p: any) => p.id === "a").alive, false);
+});
+
+test("a swing that is interrupted goes on from where the arrow is, twice in a row and on a wide screen", () => {
+  const shown = (m: any, view: any, aspect?: number) => {
+    const html = renderCircle(view, { compact: false, spotlight: false, bomb: m.bombState(null, true), centre: "", ...(aspect ? { aspect } : {}) } as any);
+    const tag = html.match(/<g class="bomb-arrow[^>]*>/)![0];
+    const n = (k: string) => Number(tag.match(new RegExp(`${k}:-?([-\\d.]+)`))?.[1] ?? NaN);
+    const to = Number(tag.match(/--to:([-\d.]+)deg/)![1]), from = tag.match(/--from:([-\d.]+)deg/);
+    return from ? arrowAt({ from: Number(from[1]), to, elapsedMs: n("animation-delay") }) : to;
+  };
+  const apart = (a: number, b: number) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
+  for (const aspect of [undefined, 1.8]) {
+    const { clock, m } = tracker();
+    m.view(classicView("a"));
+    clock.t += 5_000;
+    let view = classicView("b");
+    m.view(view);
+    for (const next of ["d", "c"]) {
+      clock.t += 130;
+      const was = shown(m, view, aspect);
+      view = classicView(next);
+      m.view(view);
+      assert.ok(apart(shown(m, view, aspect), was) < 1, `to ${next}: ${was} then ${shown(m, view, aspect)}`);
+    }
+    clock.t += ARROW_SWING_MS;
+    assert.ok(!("was" in m.bombState(null, true).arrow!), "nothing is kept once the swing is over");
+  }
 });

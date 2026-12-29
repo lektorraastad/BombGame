@@ -101,7 +101,8 @@ test("serves the join page and the check page", async () => {
 
   const missing = await fetch(server.url + "/nope.html");
   assert.equal(missing.status, 404);
-  await missing.text();
+  assert.match(missing.headers.get("content-type") ?? "", /^text\/html/);
+  assert.match(await missing.text(), /Join a game/);
   const outside = await fetch(server.url + "/check/%2e%2e%2f%2e%2e%2fpackage.json");
   assert.equal(outside.status, 404);
   await outside.text();

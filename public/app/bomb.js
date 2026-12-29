@@ -10,12 +10,47 @@ import { URGENT_MS } from "./countdown.js";
 
 /** How long the arrow takes to swing to the next player, with a small bounce at the end. */
 export const ARROW_SWING_MS = 600;
+/** The bounce: how far past its seat the arrow goes at most, in degrees. A short swing bounces less. */
+const ARROW_BOUNCE = 4;
+
+/** The swing at t (0 to 1): the share of the way gone, and the share of the bounce. @param {number} t */
+const swingCurve = (t) => ({
+  gone: 1 - (1 - t) ** 4,
+  bounce: t <= 0.4 || t >= 1 ? 0 : Math.sin((Math.PI * (t - 0.4)) / 0.6),
+});
+/** A swing's bounce in degrees, the way it turns. @param {number} turn */
+const swingBump = (turn) => Math.sign(turn) * Math.min(ARROW_BOUNCE, Math.abs(turn) / 6);
+
+/**
+ * The arrow's angle part-way through a swing: the same curve as the CSS animation (bomb-swing, made from
+ * it below), so a swing that is interrupted can go on from where the arrow is.
+ * @param {{ from: number, to: number, elapsedMs: number }} swing @returns {number}
+ */
+export function arrowAt({ from, to, elapsedMs }) {
+  if (!(elapsedMs < ARROW_SWING_MS)) return to;
+  const { gone, bounce } = swingCurve(Math.max(0, elapsedMs) / ARROW_SWING_MS);
+  return from + (to - from) * gone + swingBump(to - from) * bounce;
+}
+
+/** How much further out the arrow stands where it would lie on the cap, and how near (degrees) that begins. */
+const ARROW_OUT = 5;
+const ARROW_OUT_WITHIN = 40;
+/** @param {number} deg */
+const arrowOut = (deg) => {
+  const off = Math.abs(((((deg - 45) % 360) + 540) % 360) - 180); // from the cap, at 45 degrees
+  return num(ARROW_OUT * Math.max(0, 1 - off / ARROW_OUT_WITHIN), 1);
+};
 /** How long the explosion plays. */
 export const EXPLOSION_MS = 1200;
 
+/**
+ * The arrow's swing. `was` is the swing it interrupted, as it stood then: the renderer that turns the angles
+ * for an oval (render-circle.js) works the start out again from it.
+ * @typedef {{ from: number, to: number, elapsedMs: number, was?: ArrowSwing }} ArrowSwing
+ */
 /** @typedef {{
  *   lit: boolean,                                            // false: no flame, fuse unlit (lobby)
- *   arrow: null | { from: number, to: number, elapsedMs: number },  // degrees; null = no arrow (lobby, Everyone)
+ *   arrow: null | ArrowSwing,  // degrees; null = no arrow (lobby, Everyone)
  *   countdownMs: number | null,                              // visible timer → number on the bomb with data-countdown
  *   fuse: null | { totalMs: number, elapsedMs: number },     // visible timer → fuse burns down over totalMs
  *   explosion: null | { elapsedMs: number },                 // within EXPLOSION_MS of an explosion
@@ -178,10 +213,13 @@ export function renderBomb(state, inner) {
   let arrow = "";
   if (state.arrow) {
     const to = num(state.arrow.to, 1);
+    const from = num(state.arrow.from, 1);
     const elapsed = num(state.arrow.elapsedMs);
+    const [out, outFrom] = [arrowOut(to), arrowOut(from)];
+    const stand = `--to:${to}deg${out ? `;--out:${out}px` : ""}`;
     arrow = elapsed >= ARROW_SWING_MS
-      ? `<g class="bomb-arrow" style="--to:${to}deg">${ARROW}</g>`
-      : `<g class="bomb-arrow swing" style="--from:${num(state.arrow.from, 1)}deg;--to:${to}deg;animation-delay:-${Math.max(0, elapsed)}ms">${ARROW}</g>`;
+      ? `<g class="bomb-arrow" style="${stand}">${ARROW}</g>`
+      : `<g class="bomb-arrow swing" style="--from:${from}deg;${stand}${outFrom ? `;--out-from:${outFrom}px` : ""};--bump:${num(swingBump(to - from), 1)}deg;animation-delay:-${Math.max(0, elapsed)}ms">${ARROW}</g>`;
   }
 
   const delay = boom === null ? "" : ` style="animation-delay:-${boom}ms"`;
@@ -203,6 +241,14 @@ ${fusePaths}
 ${arrow}${flame}
 </svg><div class="bomb-face">${inner}${count}</div>${explosion}</div>`;
 }
+
+/** The swing's keyframes, from swingCurve: 20 steps, straight lines between them. */
+const SWING_FRAMES = Array.from({ length: 21 }, (_, i) => {
+  const { gone, bounce } = swingCurve(i / 20);
+  const [g, b] = [num(gone, 4), num(bounce, 4)];
+  return `  ${i * 5}% { transform: rotate(calc(var(--from) + (var(--to) - var(--from)) * ${g} + var(--bump) * ${b})) `
+    + `translateY(calc(-1 * (var(--out-from, 0px) + (var(--out, 0px) - var(--out-from, 0px)) * ${g}))); }`;
+}).join("\n");
 
 /** Every bomb style, keyframe and reduced-motion rule. The page puts it in a <style> once. */
 export const BOMB_CSS = `
@@ -237,9 +283,9 @@ export const BOMB_CSS = `
 .urgent .bomb-flame { animation-duration: 0.22s; }
 .bomb-grow { transform-origin: ${px(TIP)}; }
 
-.bomb-arrow { transform-origin: 60px 60px; transform: rotate(var(--to)); }
+.bomb-arrow { transform-origin: 60px 60px; transform: rotate(var(--to)) translateY(calc(-1 * var(--out, 0px))); }
 .bomb-arrow polygon { fill: var(--spark); stroke: var(--tile-ink); stroke-width: 2.5; stroke-linejoin: round; }
-.bomb-arrow.swing { animation: bomb-swing ${ARROW_SWING_MS}ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.bomb-arrow.swing { animation: bomb-swing ${ARROW_SWING_MS}ms linear both; }
 
 .bomb-face {
   position: absolute; left: 50%; top: 50%; width: ${f1((200 * R_BODY) / 120)}%; height: ${f1((200 * R_BODY) / 120)}%;
@@ -274,7 +320,9 @@ export const BOMB_CSS = `
   70% { transform: scale(0.94, 1.1) rotate(-2deg); }
   85% { transform: scale(1.04, 0.95) rotate(4deg); }
 }
-@keyframes bomb-swing { from { transform: rotate(var(--from)); } to { transform: rotate(var(--to)); } }
+@keyframes bomb-swing {
+${SWING_FRAMES}
+}
 @keyframes bomb-shake {
   0%, 100% { transform: translate(0, 0) rotate(0deg); }
   25% { transform: translate(-2px, 1px) rotate(-4deg); }

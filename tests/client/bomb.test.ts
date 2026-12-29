@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { renderBomb, BOMB_CSS, ARROW_SWING_MS, EXPLOSION_MS, tensionProgress, SUDDEN_TENSION_START, SUDDEN_TENSION_FULL_MS, TENSION_FULL_MS } from "../../public/app/bomb.js";
+import { renderBomb, BOMB_CSS, ARROW_SWING_MS, arrowAt, EXPLOSION_MS, tensionProgress, SUDDEN_TENSION_START, SUDDEN_TENSION_FULL_MS, TENSION_FULL_MS } from "../../public/app/bomb.js";
 
 type BombState = Parameters<typeof renderBomb>[0];
 const still = (over: Partial<BombState> = {}): BombState =>
@@ -248,4 +248,46 @@ test("sudden death: the flame is drawn already grown, and grows to full in 8 s",
   const noPref = BOMB_CSS.slice(BOMB_CSS.indexOf("@media (prefers-reduced-motion: no-preference)"));
   assert.match(noPref, /\.bomb-grow\.sudden \{[^}]*animation: bomb-grow-sudden 8000ms ease-in forwards/);
   assert.match(noPref, /@keyframes bomb-grow-sudden \{ from \{ transform: scale\(1\.162\); \} to \{ transform: scale\(1\.45\); \} \}/);
+});
+
+// ---- The arrow's swing and where it stands (refinements 14 and 18) ----
+
+test("the swing starts and ends on its angles, and its bounce is at most 4 degrees however far it turns", () => {
+  for (const turn of [10, 24, 45, 90, 168, 180, -10, -60, -179]) {
+    const at = (elapsedMs: number) => arrowAt({ from: 30, to: 30 + turn, elapsedMs });
+    assert.equal(at(0), 30);
+    assert.equal(at(ARROW_SWING_MS), 30 + turn);
+    assert.equal(at(9_999), 30 + turn);
+    let past = 0, last = 30;
+    for (let ms = 0; ms <= ARROW_SWING_MS; ms += 5) {
+      past = Math.max(past, (at(ms) - (30 + turn)) * Math.sign(turn));
+      assert.ok(Math.abs(at(ms) - last) < Math.abs(turn) * 0.06 + 0.5, `no jump at ${ms} ms of ${turn}`);
+      last = at(ms);
+    }
+    assert.ok(past > 0.3 && past <= 4, `${turn} degrees goes ${past.toFixed(1)} past`);
+  }
+});
+
+test("the page's swing is the same curve: keyframes from arrowAt, and a still arrow for reduced motion", () => {
+  const frames = BOMB_CSS.match(/@keyframes bomb-swing \{([^]*?)\n\}/)![1];
+  const html = renderBomb(still({ arrow: { from: 10, to: 100, elapsedMs: 100 } }), "");
+  const bump = Number(html.match(/--bump:([-\d.]+)deg/)![1]);
+  const steps = [...frames.matchAll(/([\d.]+)% \{ transform: rotate\(calc\(var\(--from\) \+ \(var\(--to\) - var\(--from\)\) \* ([\d.]+) \+ var\(--bump\) \* ([\d.]+)\)\)/g)];
+  assert.ok(steps.length >= 12);
+  for (const [, pct, p, b] of steps) {
+    const css = 10 + 90 * Number(p) + bump * Number(b);
+    assert.ok(Math.abs(css - arrowAt({ from: 10, to: 100, elapsedMs: (Number(pct) / 100) * ARROW_SWING_MS })) < 0.2, `${pct}%`);
+  }
+  assert.match(rule(".bomb-arrow.swing"), /animation: bomb-swing 600ms linear both/);
+});
+
+test("the arrow stands a little further out where the bomb's cap and fuse are, up and to the right", () => {
+  const out = (deg: number) => Number(renderBomb(still({ arrow: { from: deg, to: deg, elapsedMs: 9_999 } }), "").match(/--out:([\d.]+)px/)?.[1] ?? 0);
+  assert.equal(out(45), 5);
+  assert.equal(out(405), 5);
+  assert.equal(out(-315), 5);
+  for (const deg of [0, 90, 135, 180, 225, 270, -90]) assert.equal(out(deg), 0, String(deg));
+  assert.ok(out(60) > 0 && out(60) < 5);
+  // Its tip (72 units out) stays short of the flame's base, 77 out.
+  assert.ok(72 + out(45) <= 77.5);
 });

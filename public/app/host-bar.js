@@ -67,21 +67,46 @@ export function setupLine(setup) {
   return `${band} · ${lives} · ${time}`;
 }
 
-/** @param {string} cmd @param {string} label @param {string} [cls] */
-const cmdButton = (cmd, label, cls = "") =>
-  `<button type="button"${cls ? ` class="${cls}"` : ""} data-cmd="${esc(cmd)}">${esc(label)}</button>`;
+/**
+ * A command's button. `hold` is the longest text it will ever show: the button keeps that width from the
+ * start (style.css, data-hold), so neither it nor the buttons beside it move when it asks "Really end?".
+ * @param {string} cmd @param {string} label @param {string} [cls] @param {string} [hold]
+ */
+export const cmdButton = (cmd, label, cls = "", hold = "") =>
+  `<button type="button"${hold ? ` data-hold="${esc(hold)}"` : ""}${cls ? ` class="${cls}"` : ""} data-cmd="${esc(cmd)}">${esc(label)}</button>`;
+
+/** Pause, or Resume in its place. @param {boolean} paused */
+export const pauseButton = (paused) => (paused ? cmdButton("resume", "▶ Resume", "", "▶ Resume") : cmdButton("pause", "❚❚ Pause", "", "▶ Resume"));
+
+/** End game, which asks "Really end?" first. @param {boolean} armed */
+export const endButton = (armed) => cmdButton("end", armed ? "Really end?" : "End game", armed ? "armed" : "", "Really end?");
 
 /**
  * Where the focus goes when the bar is redrawn: the same place when only labels changed (Pause
  * becomes Resume, End game asks "Really end?"), else the same button if it is still there, else
  * nowhere (-1). So when Sudden death leaves the bar the focus never slides onto End game.
  * @param {string[]} before the buttons' keys before @param {number} at the focused index, or -1
- * @param {string[]} after the buttons' keys now @returns {number}
+ * @param {string[]} after the buttons' keys now
+ * @param {boolean} [ended] the host just ended the game with End game: the focus goes on to Play again.
+ *   Never when a game ends by itself, or a press meant for the game would start the next one
+ * @returns {number}
  */
-export function barFocusAfter(before, at, after) {
+export function barFocusAfter(before, at, after, ended = false) {
   if (at < 0 || at >= before.length) return -1;
-  if (before.length === after.length) return at;
+  if (ended && before[at] === "end" && after.includes("playAgain")) return after.indexOf("playAgain");
+  if (before.length === after.length && before.every((k, i) => i === at || k === after[i])) return at;
   return after.indexOf(before[at]);
+}
+
+/**
+ * Enter or the space bar held down on a button: only its first press counts. Held on End game it would
+ * otherwise ask, end the game and then press Play again, past the results.
+ * @param {HTMLElement} box
+ */
+export function ignoreHeldKeys(box) {
+  box.addEventListener("keydown", (ev) => {
+    if (ev.repeat && (ev.key === "Enter" || ev.key === " ") && /** @type {HTMLElement} */ (ev.target).closest("button")) ev.preventDefault();
+  });
 }
 
 /**
@@ -112,10 +137,17 @@ export function stillIn(view) {
  */
 export function suddenDeathButton(view, armed) {
   if (view?.suddenDeathButton === "waiting") return `<button type="button" class="sudden waiting" disabled>Sudden death on Resume</button>`;
-  if (view?.suddenDeathButton === "final") return armed ? cmdButton("startFinal", "Start the final now?", "armed") : cmdButton("startFinal", "Start the final now", "sudden");
+  if (view?.suddenDeathButton === "final") {
+    const ask = "Start the final now?";
+    return armed ? cmdButton("startFinal", ask, "armed", ask) : cmdButton("startFinal", "Start the final now", "sudden", ask);
+  }
   if (view?.suddenDeathButton !== "ready") return "";
   const hint = suddenHint(stillIn(view));
-  return armed ? cmdButton("suddenDeath", hint ? `Sudden death now? ${hint}` : "Sudden death now?", "armed") : cmdButton("suddenDeath", "Sudden death", "sudden");
+  const ask = "Sudden death now?";
+  if (!armed) return cmdButton("suddenDeath", "Sudden death", "sudden", ask);
+  if (!hint) return cmdButton("suddenDeath", ask, "armed", ask);
+  // The time hint sits small under the question, so the button needs no more room for it.
+  return `<button type="button" data-hold="${ask}" class="armed hinted" data-cmd="suddenDeath"><span>${ask}</span> <small>${hint}</small></button>`;
 }
 
 /**
@@ -148,11 +180,11 @@ export function renderHostBar(view, ui) {
     if (view.results?.step !== "words") buttons.push(cmdButton("showWords", "Show words"));
     if (barWords(view).length) buttons.push(`<button type="button" class="copy-words" data-copy-words>${ui.copied === true ? "Copied" : "Copy words"}</button>`);
   } else {
-    buttons.push(view.paused ? cmdButton("resume", "▶ Resume") : cmdButton("pause", "❚❚ Pause"));
+    buttons.push(pauseButton(Boolean(view.paused)));
     buttons.push(cmdButton("skip", "Skip letters"));
     const sd = suddenDeathButton(view, ui.sdArmed === true);
     if (sd) buttons.push(sd);
-    buttons.push(ui.endArmed ? cmdButton("end", "Really end?", "armed") : cmdButton("end", "End game"));
+    buttons.push(endButton(ui.endArmed));
   }
   buttons.push(`<button type="button" data-more>⚙ More settings</button>`);
   buttons.push(`<button type="button" data-sound>${esc(ui.soundText)}</button>`);

@@ -3,7 +3,7 @@
 import { renderControl, kickClick } from "./render-control.js";
 import { reasonText } from "./render-player.js";
 import { themeOf, stageColour } from "./theme.js";
-import { END_CONFIRM_MS, stillArmed } from "./host-bar.js";
+import { END_CONFIRM_MS, ignoreHeldKeys, stillArmed } from "./host-bar.js";
 import { joinLink } from "./join-form.js";
 
 const KICK_CONFIRM_MS = 3000;
@@ -23,6 +23,8 @@ export function mountPanel(root, opts) {
   /** @type {any} */ let kickTimer = null;
   // End game: the first click arms it ("Really end?"), a second click within END_CONFIRM_MS ends.
   let endArmed = false;
+  // End game was sent from this panel, until the results show: the focus then goes on to Play again.
+  let endedHere = false;
   // Sudden death: the same two clicks ("Sudden death now?"), because it can't be undone.
   let sdArmed = false;
   /** @type {string | null} */
@@ -83,6 +85,7 @@ export function mountPanel(root, opts) {
    */
   function focusAgain(el) {
     const d = el.dataset;
+    if (d.cmd === "end") return ['button[data-cmd="end"]', ...(endedHere ? ['button[data-cmd="playAgain"]'] : [])];
     if (d.preset) return [`button[data-preset="${d.preset}"]`];
     if (d.cmd) return [`button[data-cmd="${d.cmd}"]`, ...(PARTNER[d.cmd] ? [`button[data-cmd="${PARTNER[d.cmd]}"]`] : [])];
     if (el.hasAttribute("data-copy-words")) return ["button[data-copy-words]"];
@@ -153,12 +156,12 @@ export function mountPanel(root, opts) {
     }, refused);
   }
 
-  /** @param {object} msg */
+  /** @param {object} msg @returns {boolean} whether it was sent */
   function send(msg) {
-    if (!opts.send(msg)) {
-      message = "Not connected. Try again in a moment";
-      draw();
-    }
+    if (opts.send(msg)) return true;
+    message = "Not connected. Try again in a moment";
+    draw();
+    return false;
   }
 
   /** End game: arm on the first click, end on the second. Disarms after END_CONFIRM_MS. */
@@ -167,7 +170,7 @@ export function mountPanel(root, opts) {
     endTimer = null;
     if (endArmed) {
       endArmed = false;
-      send({ t: "cmd", cmd: "end" });
+      endedHere = send({ t: "cmd", cmd: "end" });
     } else {
       endArmed = true;
       endTimer = setTimeout(() => {
@@ -253,6 +256,7 @@ export function mountPanel(root, opts) {
     }
   });
 
+  ignoreHeldKeys(root);
   root.addEventListener("keydown", (ev) => {
     const box = /** @type {HTMLElement} */ (ev.target);
     if (box.classList.contains("rename")) {
@@ -309,6 +313,7 @@ export function mountPanel(root, opts) {
       document.querySelector('meta[name="theme-color"]')?.setAttribute("content", stageColour(themeOf(v)));
       if (renaming && !v.players.some((/** @type {any} */ p) => p.id === renaming)) renaming = null;
       draw();
+      if (!(v.phase === "playing" || v.phase === "paused")) endedHere = false;
     },
     /** A result or error from the server. @param {{ ok?: boolean, reason?: string }} msg */
     setResult(msg) {

@@ -3,7 +3,8 @@
 // tiles.js). Sizes come from style.css (--seat-size on .circle), so the same markup works on the
 // projector and, with "compact", on a laptop.
 import { esc } from "./escape.js";
-import { renderBomb } from "./bomb.js";
+import { shortAttr } from "./fit-names.js";
+import { arrowAt, renderBomb } from "./bomb.js";
 import { avatarImg } from "./avatars.js";
 import { seatPosition, seatedPlayers, screenAngle, ONE_RING_MAX } from "./circle-geometry.js";
 import { tiles, matchedTiles, matchedText, promptLabel, shortestFirst } from "./tiles.js";
@@ -114,35 +115,67 @@ export function nameClass(nickname) {
 const SHORT_NAME_MAX = 10;
 /** Seats whose middles are closer than this in height (% of the circle's height) can meet side by side: about two seat sizes. */
 const SAME_HEIGHT = { oneRing: 9, twoRings: 6 };
+/** The same beside a short name on one ring: only its emoji and name can be met, not a past word as wide as the seat. */
+const SAME_HEIGHT_SHORT = 7;
 /** Room kept clear between two seats, in % of the circle's width. */
 const SEAT_GAP = 0.5;
 
+/** A short name's plate: its padding, in seat ems. */
+const SHORT_PAD = 0.9;
+
+/** About how wide a name's letters are in Rubik 800, in ems, never less than they are. @param {string} name */
+function lettersWide(name) {
+  let em = 0;
+  for (const c of name) {
+    if (/[iljI.' ]/.test(c)) em += 0.35;
+    else if (/[frt-]/.test(c)) em += 0.5;
+    else if (/[mwMWæÆ]/.test(c)) em += 1;
+    else if (/[a-zß-ÿ]/.test(c)) em += 0.67;
+    else if (/[A-Z0-9_À-Þ]/.test(c)) em += 0.76;
+    else em += 1.3; // an emoji, or an alphabet the font doesn't have
+  }
+  return em;
+}
+
 /**
- * How wide each seat may be, in % of the circle's width, so two long names never meet: a seat whose
- * long name has another long name beside it at a similar height (the top and bottom of the oval)
- * gets the horizontal distance between their middles, less a small gap. Both seats are centred on
- * their places, so two seats each that wide just clear each other. Every other seat gets null (no
- * limit): a long name shrinks first, and only a long name in a tight spot is then cut with "…".
+ * How wide each seat may be, as a CSS length, so a long name never meets a seat beside it at a similar
+ * height (the top and bottom of the oval). Both seats are centred on their places. Beside another long
+ * name each gets the horizontal distance between their middles; beside a short one the long name gets
+ * all the short one leaves (twice the distance, less the short seat: --seat-rest is what a seat needs
+ * beside its name, and --seat-gaps the part of that which is empty at its two ends). Less a small gap each time, and the tightest neighbour counts. Every other seat gets
+ * null (no limit), a short name always: a long name shrinks first, and only one in a tight spot is then
+ * shortened (fit-names.js) or cut with "…".
  * @param {unknown[]} nicknames the seated players' nicknames, in seat order
- * @returns {(number | null)[]}
+ * @returns {(string | null)[]}
  */
 export function seatRooms(nicknames) {
   const n = nicknames.length;
-  const long = nicknames.map((nick) => typeof nick === "string" && Array.from(nick).length > SHORT_NAME_MAX);
+  const letters = nicknames.map((nick) => (typeof nick === "string" ? Array.from(nick).length : 0));
   const pos = nicknames.map((_, i) => seatPosition(i, n));
   const near = n > ONE_RING_MAX ? SAME_HEIGHT.twoRings : SAME_HEIGHT.oneRing;
   return pos.map((a, i) => {
-    if (!long[i]) return null;
-    let room = Infinity;
+    if (letters[i] <= SHORT_NAME_MAX) return null;
+    let besideLong = Infinity;
+    /** @type {string[]} */
+    const limits = [];
     pos.forEach((b, j) => {
-      if (j !== i && long[j] && Math.abs(a.top - b.top) < near) room = Math.min(room, Math.abs(a.left - b.left) - SEAT_GAP);
+      if (j === i || Math.abs(a.top - b.top) >= near) return;
+      const dist = Math.abs(a.left - b.left);
+      const short = letters[j] <= SHORT_NAME_MAX;
+      if (!short) besideLong = Math.min(besideLong, dist - SEAT_GAP);
+      // Further off than two seats are ever wide: no limit to write.
+      else if (dist < 30 && Math.abs(a.top - b.top) < Math.min(near, SAME_HEIGHT_SHORT)) {
+        const name = typeof nicknames[j] === "string" ? /** @type {string} */ (nicknames[j]) : "";
+        limits.push(`calc(${(2 * (dist - SEAT_GAP)).toFixed(2)}cqw - (var(--seat-rest) - 2 * var(--seat-gaps) + ${(SHORT_PAD + lettersWide(name)).toFixed(2)}) * var(--seat-em))`);
+      }
     });
-    return Number.isFinite(room) ? Math.max(0, room) : null;
+    if (Number.isFinite(besideLong)) limits.unshift(`calc(${Math.max(0, besideLong).toFixed(2)}cqw + var(--seat-gaps) * var(--seat-em))`);
+    return limits.length === 0 ? null : limits.length === 1 ? limits[0] : `min(${limits.join(", ")})`;
   });
 }
 
-/** A seat's room as an inline style declaration, or nothing. @param {number | null} room */
-export const roomStyle = (room) => (room === null ? "" : `;--room:${room.toFixed(2)}cqw`);
+/** A seat's room as an inline style declaration, or nothing. @param {string | null} room */
+export const roomStyle = (room) => (room === null ? "" : `;--room:${room}`);
 
 /** @param {unknown} n */
 const hearts = (n) => "❤".repeat(Math.max(0, Math.min(Math.floor(Number(n)) || 0, 10)));
@@ -292,8 +325,8 @@ export function renderCircle(view, opts) {
       const answered = p.answered ? `<span class="answered" aria-label="answered">✓</span>` : "";
       const nameShakes = refused && !typingShown;
       const name = nameShakes && refusedMs !== null
-        ? `<span class="${nameClass(p.nickname)} shake" style="${late(refusedMs)}">${esc(p.nickname)}</span>`
-        : `<span class="${nameClass(p.nickname)}">${esc(p.nickname)}</span>`;
+        ? `<span class="${nameClass(p.nickname)} shake"${shortAttr(p.nickname)} style="${late(refusedMs)}">${esc(p.nickname)}</span>`
+        : `<span class="${nameClass(p.nickname)}"${shortAttr(p.nickname)}>${esc(p.nickname)}</span>`;
       const under = isThrough
         ? `<span class="through-tag">${THROUGH_TAG}</span>`
         : word(view, p, spot, refused && typingShown ? refusedMs : null, land, opts.pastWords === "text");
@@ -376,7 +409,21 @@ function onScreen(opts, seated, current) {
   const i = seated.findIndex((p) => p.id === current);
   const ring = i < 0 ? 0 : seatPosition(i, seated.length).ring;
   const to = screenAngle(bomb.arrow.to, aspect, ring);
-  // The start stays within half a turn of the target, so the swing still goes the short way round.
-  const from = to + (((screenAngle(bomb.arrow.from, aspect, 0) - to) % 360) + 540) % 360 - 180;
+  // The start stays within half a turn of the target, so the swing still goes the short way round. A swing
+  // that interrupted another starts where that one was on this screen.
+  const ringAt = (/** @type {number} */ angle) => {
+    const seat = seated.findIndex((_, k) => Math.abs(((seatPosition(k, seated.length).angle - angle) % 360 + 540) % 360 - 180) < 0.5);
+    return seat < 0 ? 0 : seatPosition(seat, seated.length).ring;
+  };
+  const start = (/** @type {import("./bomb.js").ArrowSwing} */ a, /** @type {number} */ target) => {
+    /** @type {number} */
+    let at;
+    if (a.was) {
+      const wasTo = screenAngle(a.was.to, aspect, ringAt(a.was.to));
+      at = arrowAt({ from: start(a.was, wasTo), to: wasTo, elapsedMs: a.was.elapsedMs });
+    } else at = screenAngle(a.from, aspect, 0);
+    return target + (((at - target) % 360) + 540) % 360 - 180;
+  };
+  const from = start(bomb.arrow, to);
   return { ...bomb, arrow: { ...bomb.arrow, from, to } };
 }

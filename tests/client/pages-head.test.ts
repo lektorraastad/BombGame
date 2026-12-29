@@ -98,5 +98,6 @@ test("every page a person opens is in the list above (a new page gets the same l
   const pages = ["index.html", "host.html", "control.html", "teachers.html", "stats/index.html", "check/index.html"];
   for (const p of pages) assert.ok(existsSync(new URL(`../../public/${p}`, import.meta.url)), p);
   const top = readdirSync(new URL("../../public/", import.meta.url)).filter((n) => n.endsWith(".html"));
-  assert.deepEqual(top.sort(), ["control.html", "host.html", "index.html", "teachers.html"]);
+  // 404.html has a test of its own (first-load.test.ts): it answers every wrong address, so it has none of its own.
+  assert.deepEqual(top.sort(), ["404.html", "control.html", "host.html", "index.html", "teachers.html"]);
 });

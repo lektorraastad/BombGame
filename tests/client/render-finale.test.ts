@@ -102,7 +102,7 @@ test("names are escaped", () => {
 
 test("a seat's 16-character name gets the long class, so it stays on one line as in the game", () => {
   const html = renderFinale(results(6, { 0: 1, 1: 2 }, { 3: "Kristian Johnsen", 4: "Christoffer" }), { elapsedMs: null, compact: false });
-  assert.ok(html.includes('<span class="name long-3">Kristian Johnsen</span>'), html);
+  assert.ok(html.includes('<span class="name long-3" data-short="Kristian J.">Kristian Johnsen</span>'), html);
   assert.ok(html.includes('<span class="name long-1">Christoffer</span>'));
   assert.ok(html.includes('<span class="name">p5</span>'));
 });
@@ -243,7 +243,14 @@ test("CSS: nothing in the finale runs forever, so the end picture is still (the 
 test("two long names side by side at the top keep the game's room in the finale ring", () => {
   const html = renderFinale(results(15, { 5: 1, 6: 2, 7: 3 }, { 0: "Aleksandra Berg", 1: "Kristian Johnsen" }), { elapsedMs: null, compact: false });
   const s = seats(html);
-  assert.match(s[0].style, /--room:[\d.]+cqw/);
-  assert.match(s[1].style, /--room:[\d.]+cqw/);
+  assert.match(s[0].style, /--room:(min\()?calc\([\d.]+cqw/);
+  assert.match(s[1].style, /--room:(min\()?calc\([\d.]+cqw/);
   assert.doesNotMatch(s[2].style, /--room/);
+});
+
+test("the finale's bomb shrinks a little and fades; it never shrinks to nothing", () => {
+  const css = readFileSync(new URL("../../public/app/style.css", import.meta.url), "utf8");
+  assert.match(css, /@keyframes fin-bomb-out \{ from \{ opacity: 1; scale: 1; \} to \{ opacity: 0; scale: 0\.94; \} \}/);
+  assert.match(css, /fin-bomb-out \d+ms (ease-out|cubic-bezier)/);
+  assert.match(css, /\.finale \.circle-centre \{ opacity: 0; \}/);
 });

@@ -30,11 +30,46 @@
   </script>
   <link rel="stylesheet" href="/app/themes.css">
   <link rel="stylesheet" href="/app/style.css">
+  <!-- Every script this page needs, asked for at once (tests/client/first-load.test.ts keeps the list right). -->
+  <link rel="modulepreload" href="/app/avatars.js">
+  <link rel="modulepreload" href="/app/big-word.js">
+  <link rel="modulepreload" href="/app/bomb.js">
+  <link rel="modulepreload" href="/app/bot-brain.js">
+  <link rel="modulepreload" href="/app/circle-geometry.js">
+  <link rel="modulepreload" href="/app/countdown.js">
+  <link rel="modulepreload" href="/app/demo-players.js">
+  <link rel="modulepreload" href="/app/emoji-ring.js">
+  <link rel="modulepreload" href="/app/escape.js">
+  <link rel="modulepreload" href="/app/finale.js">
+  <link rel="modulepreload" href="/app/fit-names.js">
+  <link rel="modulepreload" href="/app/host-bar.js">
+  <link rel="modulepreload" href="/app/host-cards.js">
+  <link rel="modulepreload" href="/app/host-link.js">
+  <link rel="modulepreload" href="/app/host-memory.js">
+  <link rel="modulepreload" href="/app/host-page.js">
+  <link rel="modulepreload" href="/app/host-return.js">
+  <link rel="modulepreload" href="/app/join-form.js">
+  <link rel="modulepreload" href="/app/logo.js">
+  <link rel="modulepreload" href="/app/motion.js">
+  <link rel="modulepreload" href="/app/net.js">
+  <link rel="modulepreload" href="/app/panel-page.js">
+  <link rel="modulepreload" href="/app/render-circle.js">
+  <link rel="modulepreload" href="/app/render-control.js">
+  <link rel="modulepreload" href="/app/render-finale.js">
+  <link rel="modulepreload" href="/app/render-groups.js">
+  <link rel="modulepreload" href="/app/render-lobby.js">
+  <link rel="modulepreload" href="/app/render-player.js">
+  <link rel="modulepreload" href="/app/render-projector.js">
+  <link rel="modulepreload" href="/app/render-results.js">
+  <link rel="modulepreload" href="/app/sound.js">
+  <link rel="modulepreload" href="/app/theme.js">
+  <link rel="modulepreload" href="/app/tick-styles.js">
+  <link rel="modulepreload" href="/app/tiles.js">
 </head>
 <body class="hostbody">
   <div id="start" class="joinpage hostpage">
     <div id="first-show" class="join-show"></div>
-    <div class="join-card host-card">
+    <div class="join-card host-card checking">
       <section id="card-welcome" aria-labelledby="welcome-heading" hidden>
         <p class="host-tag">For teachers</p>
         <h2 id="welcome-heading" class="host-welcome host-in"><svg id="welcome-tick" class="host-tick" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="currentColor"/><path d="M6.5 12.5l3.7 3.7 7.3-7.6" fill="none" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="welcome-title">You're in</span></h2>

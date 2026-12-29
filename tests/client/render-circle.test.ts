@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { shortAttr } from "../../public/app/fit-names.js";
 import { readFileSync } from "node:fs";
 import { renderCircle, spotlightText, circleMoments, nameClass, seatRooms } from "../../public/app/render-circle.js";
 import { seatPosition, screenAngle } from "../../public/app/circle-geometry.js";
-import { renderBomb, type BombState } from "../../public/app/bomb.js";
+import { arrowAt, renderBomb, type BombState } from "../../public/app/bomb.js";
 import { avatarImg } from "../../public/app/avatars.js";
 import { matchedTiles, matchedText, tiles } from "../../public/app/tiles.js";
 import { esc } from "../../public/app/escape.js";
@@ -47,7 +48,7 @@ test("seat shows avatar, escaped 16-char name, hearts, matched last word", () =>
   assert.ok(!html.includes("<script>"));
   const [a] = seats(html);
   assert.ok(a.inner.includes(avatarImg(7)));
-  assert.ok(a.inner.includes(`<span class="name long-3">${esc(name)}</span>`), "the whole name, escaped");
+  assert.ok(a.inner.includes(`<span class="name long-3"${shortAttr(name)}>${esc(name)}</span>`), "the whole name, escaped");
   assert.ok(a.inner.includes(`<span class="lives">❤❤</span>`));
   assert.ok(a.inner.includes(`<span class="last-word">${matchedTiles("station", lastWord.prompt)}</span>`));
   assert.equal((a.inner.match(/tile matched/g) ?? []).length, 2);
@@ -190,11 +191,11 @@ test("nameClass steps by length: 10 → name, 11 → long-1, 14 → long-2, 16 �
 
 test("a seat's name carries its length class", () => {
   const html = draw(classic([player("a", { nickname: "Kristian Johnsen" }), player("b", { nickname: "Ola" })], "b"));
-  assert.ok(html.includes('<span class="name long-3">Kristian Johnsen</span>'), html);
+  assert.ok(html.includes('<span class="name long-3" data-short="Kristian J.">Kristian Johnsen</span>'), html);
   assert.ok(html.includes('<span class="name">Ola</span>'));
   // The refused shake keeps it too.
   const shaken = draw(classic([player("a", { nickname: "Kristian Johnsen" }), player("b")], "a"), { refused: { pid: "a", elapsedMs: 10 } });
-  assert.ok(shaken.includes('<span class="name long-3 shake" style="animation-delay:-10ms">Kristian Johnsen</span>'), shaken);
+  assert.ok(shaken.includes('<span class="name long-3 shake" data-short="Kristian J." style="animation-delay:-10ms">Kristian Johnsen</span>'), shaken);
 });
 
 test("style.css: seat names stay on one line, shrink by length and are cut with … last", () => {
@@ -249,7 +250,7 @@ test("on an oval (aspect given), the arrow is turned to where the current seat r
   const many = Array.from({ length: 30 }, (_, i) => player(`p${i}`));
   const inner = seatPosition(1, 30);
   const two = draw(classic(many, "p1"), { bomb: { ...BOMB, arrow: { from: inner.angle, to: inner.angle, elapsedMs: 600 } }, aspect: 16 / 9 });
-  assert.ok(two.includes(`--to:${deg(screenAngle(inner.angle, 16 / 9, 1))}"`));
+  assert.ok(two.includes(`--to:${deg(screenAngle(inner.angle, 16 / 9, 1))}`) && !two.includes("bomb-arrow swing"));
   // No aspect (not measured yet, or a test): the arrow as the tracker gave it.
   assert.ok(draw(classic(ps, "p1"), { bomb }).includes("--from:0deg;--to:45deg;"));
   for (const bad of [Number.NaN, -1, 0, "2"]) assert.ok(draw(classic(ps, "p1"), { bomb, aspect: bad }).includes("--from:0deg;--to:45deg;"), String(bad));
@@ -711,19 +712,35 @@ test("seatRooms: a long name beside another long name at a similar height gets t
   const names = ["Aleksandra Berg", "Kristian Johnsen", "Ingrid", "Ola", "Jonas", "Emil", "Aisha", "Christoffersenno", "Maximilian Olsen", "Filip", "Ella", "Oskar", "Maja", "Henrik", "Leah"];
   const rooms = seatRooms(names);
   const n = names.length;
-  // Seats 0 and 1 at the top: the horizontal distance between them, less a small gap.
   const gap = (i: number, j: number) => Math.abs(seatPosition(i, n).left - seatPosition(j, n).left);
-  assert.ok(Math.abs(rooms[0]! - (gap(0, 1) - 0.5)) < 1e-9, `seat 0: ${rooms[0]}`);
-  assert.ok(Math.abs(rooms[1]! - (gap(0, 1) - 0.5)) < 1e-9, `seat 1: ${rooms[1]}`);
-  // Seats 7 and 8 at the bottom, side by side.
-  assert.ok(Math.abs(rooms[7]! - (gap(7, 8) - 0.5)) < 1e-9, `seat 7: ${rooms[7]}`);
-  assert.ok(Math.abs(rooms[8]! - (gap(7, 8) - 0.5)) < 1e-9, `seat 8: ${rooms[8]}`);
-  // A short name, and a long name with only short names (or far-off long names) beside it: no limit.
+  // Seats 0 and 1 at the top, 7 and 8 at the bottom: the horizontal distance between them, less a small gap.
+  for (const [i, j] of [[0, 1], [1, 0], [7, 8], [8, 7]]) assert.ok(rooms[i]!.includes(`calc(${(gap(i, j) - 0.5).toFixed(2)}cqw + var(--seat-gaps) * var(--seat-em))`), `seat ${i}: ${rooms[i]}`);
+  // A short name is never limited; nor is a long name with nobody near its height beside it.
   for (const i of [2, 3, 4, 5, 6, 9, 14]) assert.equal(rooms[i], null, `seat ${i}`);
   // Long names far apart in height (one at the top, one down the side): no limit.
   assert.deepEqual(seatRooms(["Aleksandra Berg", "Ola", "Kristian Johnsen", "Ingrid", "Jonas", "Emil"]), [null, null, null, null, null, null]);
   // Non-strings count as short.
-  assert.deepEqual(seatRooms([null, 5, "Kristian Johnsen"] as any), [null, null, null]);
+  assert.deepEqual(seatRooms([null, 5, "Kristian Johnsen"] as any)[0], null);
+});
+
+test("seatRooms: a long name beside a short one gets what the short one leaves; the short one is never limited", () => {
+  const names = Array.from({ length: 20 }, () => "Ola");
+  names[0] = "Mohammed Mahmoud";
+  const rooms = seatRooms(names);
+  const dist = Math.abs(seatPosition(0, 20).left - seatPosition(1, 20).left);
+  // Twice the distance (both seats are centred) less the short seat: its emoji and gaps, its padding, its letters
+  // ("O" a capital, "l" a narrow letter, "a" an ordinary one). The empty gaps at both seats' ends don't count.
+  assert.ok(rooms[0]!.includes(`calc(${(2 * dist - 1).toFixed(2)}cqw - (var(--seat-rest) - 2 * var(--seat-gaps) + ${(0.9 + 0.76 + 0.35 + 0.67).toFixed(2)}) * var(--seat-em))`), String(rooms[0]));
+  assert.deepEqual(rooms.slice(1), Array(19).fill(null));
+  // Beside a long name and a short one: the tighter of the two.
+  names[1] = "Kristian Johnsen";
+  assert.match(seatRooms(names)[0]!, /^min\(calc\(.*\), calc\(.*\)\)$/);
+});
+
+test("seatRooms: a short name that stands clear above or below is no limit (15 seats)", () => {
+  const names = ["Eva", "Ali", "Ingrid", "Ola", "Jonas", "Emil", "Aisha", "Christoffersenno", "Nora", "Filip", "Ella", "Oskar", "Maja", "Henrik", "Leah"];
+  // Seat 8 (Nora) is level with it; seat 6 (Aisha) is about 7% of the circle higher.
+  assert.doesNotMatch(seatRooms(names)[7]!, /^min\(/);
 });
 
 test("a seat with a tight long name carries its room as --room in % of the circle's width", () => {
@@ -731,7 +748,7 @@ test("a seat with a tight long name carries its room as --room in % of the circl
     .map((nick, i) => player(`p${i}`, { nickname: nick }));
   const s = seats(draw(classic(ps, "p3")));
   const room = seatRooms(ps.map((p) => p.nickname as string))[0]!;
-  assert.match(s[0].style, new RegExp(`--room:${room.toFixed(2)}cqw`));
+  assert.ok(s[0].style.includes(`--room:${room}`), s[0].style);
   assert.match(s[1].style, /--room:/);
   assert.doesNotMatch(s[2].style, /--room/);
   // The name's width follows it: the room less the emoji and gaps beside the name, and its padding.
@@ -792,4 +809,20 @@ test("seatButtons: a player id with a quote is escaped", () => {
   const view = { phase: "lobby", players: [player(`x"y`)], mode: null };
   const html = draw(view, { seatButtons: true });
   assert.ok(html.includes(`data-seat="${esc(`x"y`)}"`) && !html.includes(`data-seat="x"y"`));
+});
+
+test("a swing that interrupts one to the inner ring starts where that one was drawn (two rings, an oval)", () => {
+  // 24 seats: seat 1 is on the inner ring. The first swing went there from the seat straight across.
+  const ps = Array.from({ length: 24 }, (_, i) => player(`p${i}`));
+  const angle = (i: number) => seatPosition(i, 24).angle;
+  const html = (arrow: any, on: string) => draw(classic(ps, on), { aspect: 16 / 9, bomb: { ...BOMB, arrow } });
+  const num = (s: string, name: string) => Number(new RegExp(`--${name}:(-?[\\d.]+)deg`).exec(s)![1]);
+  for (let to = 1; to < 24; to += 2) {
+    const first = { from: angle((to + 12) % 24), to: angle(to), elapsedMs: 200 };
+    const drawn = html(first, `p${to}`);
+    const at = arrowAt({ from: num(drawn, "from"), to: num(drawn, "to"), elapsedMs: 200 });
+    const next = html({ from: arrowAt(first), to: angle((to + 4) % 24), elapsedMs: 0, was: first }, `p${(to + 4) % 24}`);
+    const jump = Math.abs((((num(next, "from") - at) % 360) + 540) % 360 - 180);
+    assert.ok(jump < 1, `seat ${to}: the arrow jumps ${jump.toFixed(1)} degrees`);
+  }
 });
