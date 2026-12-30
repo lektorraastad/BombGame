@@ -50,7 +50,16 @@ export const TICK_TOCK = {
       src.playbackRate.value = urgent ? URGENT_RATE : 1;
       const gain = ctx.createGain();
       gain.gain.value = high ? TICK_GAIN : TOCK_GAIN;
-      src.connect(gain);
+      // The last 3 s come four times a second: a little less of the sharp part, so they press without stinging.
+      if (urgent && typeof ctx.createBiquadFilter === "function") {
+        const soft = ctx.createBiquadFilter();
+        soft.type = "peaking";
+        soft.frequency.value = 2700;
+        soft.Q.value = 0.9;
+        soft.gain.value = -3;
+        src.connect(soft);
+        soft.connect(gain);
+      } else src.connect(gain);
       gain.connect(out);
       src.start(ctx.currentTime);
       return;

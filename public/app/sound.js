@@ -42,7 +42,7 @@ export function readLevel(get) {
 
 /**
  * @typedef {{ hz: number, sec: number }} TuneNote a note of the winner's tune, `sec` s from now
- * @typedef {{ unlock(): void, tick(urgent: boolean): void, explode(): void, chime(delaySec?: number): void,
+ * @typedef {{ unlock(): void, tick(urgent: boolean): void, explode(k?: number, of?: number): void, chime(delaySec?: number): void,
  *   fall(): void, rise(): void, patter(): void, fizz(delaySec: number, lapSec: number, slowSec: number): void,
  *   winTune(notes: TuneNote[], chord: number[], chordDelaySec: number): void, stopFinale(): void,
  *   place(delaySec: number): void, award(delaySec: number, k: number): void, join(soft: boolean): void,
@@ -77,9 +77,13 @@ export const SOUND_FILES = [
 ];
 /** The levels into the master gain (so Normal, Quiet and Off apply), and the rates. */
 const GAIN = {
-  chime: 0.55, explosion: 0.8, fall: 0.6, rise: 0.7, patter: 0.45, fizz: 0.5, fizzSlow: 0.2, place: 0.55, tune: 0.54,
-  chord: 0.4, award: 0.56, join: 0.6, joinGlock: 0.33, joinSoft: 0.7, gameStart: 0.7, suddenDeath: 0.7,
+  chime: 0.5, explosion: 0.8, fall: 0.6, rise: 0.7, patter: 0.55, fizz: 0.5, fizzSlow: 0.2, place: 0.55, tune: 0.54,
+  chord: 0.4, award: 0.45, join: 0.6, joinGlock: 0.54, joinSoft: 0.7, gameStart: 0.7, suddenDeath: 0.7,
 };
+/** The limiter's threshold; a single sound peaks below it. */
+const LIMIT_DB = -3;
+/** Bombs that go off together (Groups): each this much later, and sharing the level. */
+const BANG_GAP_SEC = 0.09;
 const FALL_RATE = 2; // an octave up
 const RISE_RATE = 0.5; // an octave down
 /** 3rd and 2nd place ring at G5, as today's place chime. */
@@ -261,7 +265,21 @@ export function createSound(audioContextFactory, tickStyle = TICK_TOCK, load = n
           ctx = audioContextFactory();
           master = ctx.createGain();
           master.gain.value = LEVEL_GAIN[level];
-          master.connect(ctx.destination);
+          // A safety limiter: silent work until several sounds add up past about -3 dBFS (Groups' bombs).
+          // The browser's compressor adds its own make-up gain, (1 / gain at 0 dBFS)^0.6; the trim takes it back out.
+          if (typeof ctx.createDynamicsCompressor === "function") {
+            const limiter = ctx.createDynamicsCompressor();
+            limiter.threshold.value = LIMIT_DB;
+            limiter.knee.value = 0;
+            limiter.ratio.value = 20;
+            limiter.attack.value = 0.002;
+            limiter.release.value = 0.12;
+            const trim = ctx.createGain();
+            trim.gain.value = 10 ** ((LIMIT_DB * (1 - 1 / 20) * 0.6) / 20);
+            master.connect(limiter);
+            limiter.connect(trim);
+            trim.connect(ctx.destination);
+          } else master.connect(ctx.destination);
         } catch {
           ctx = null;
           master = null;
@@ -284,7 +302,7 @@ export function createSound(audioContextFactory, tickStyle = TICK_TOCK, load = n
      * The boom, three layers into the master: a short snap, a triangle body falling in pitch,
      * and a low-passed crackle blast that dies away with a few embers.
      */
-    explode() {
+    explode(k = 0, of = 1) {
       const c = ready();
       if (!c) return;
       // One of the three recordings at random, never the same twice in a row.
@@ -292,7 +310,7 @@ export function createSound(audioContextFactory, tickStyle = TICK_TOCK, load = n
       if (files.length > 0) {
         const file = files[pickExplosion(files.length, files.indexOf(lastExplosion), random)];
         lastExplosion = file;
-        play(c, master, file, { gain: GAIN.explosion });
+        play(c, master, file, { gain: GAIN.explosion / Math.sqrt(Math.max(1, of)), delay: k * BANG_GAP_SEC });
         return;
       }
       const t = c.currentTime;
@@ -682,7 +700,7 @@ export function createSoundDriver(sound, now) {
       if (explosion) {
         // One per bomb that went off (Groups' circles can have several), at least one.
         const bangs = Math.max(1, moments.filter((m) => m?.kind === "explosion").length);
-        for (let i = 0; i < bangs; i++) sound.explode();
+        for (let i = 0; i < bangs; i++) sound.explode(i, bangs);
         nextHiddenTick = now() + HIDDEN_GAP_MS;
       }
       const everyone = view.mode && view.mode.round !== undefined && !Array.isArray(view.mode.seats);
