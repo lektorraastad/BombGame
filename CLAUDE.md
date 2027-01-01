@@ -97,7 +97,7 @@ Roy is a teacher, not a developer. Explain things in plain language, keep messag
 - **How we've built things so far:** test-first (watch each test fail before writing the code), a written design approved by Roy before any building, then a plan, then implementation with review. Keep that up.
 
 ## Where the game stands
-- **The sound refinement: built, not live** (branch `claude/affectionate-sagan-3f6rk0`, from Roy's `sounds-2`): a draft pull request with a deploy preview, waiting for Roy to listen, if possible on a classroom's wall speakers.
+- **The sound refinement: live** (merged into `main` on 1 January 2027, PR lektorraastad/BombGame#32, built from Roy's `sounds-2`). How it sounds on a classroom's wall speakers was not reported when it was merged.
 - **The refinements: live** (merged into `main` on 29 December 2026 from the branch `claude/sleepy-einstein-005ehi`, without a pull request: Roy chose to skip the deploy preview, so he had not tried them himself before they went live). Small known points are in `docs/improvements.md`.
 - **Groups: live** (merged into `main` on 21 December 2026, PR lektorraastad/BombGame#31, after Roy tried it on its deploy preview; a fix there made a laptop show only its own circle's explosion). Small known points are listed in the pull request.
 - **The wordfire.no batch: live** (merged into `main` on 15 December 2026, PR lektorraastad/BombGame#30, built as one draft pull request in parts A to E).
