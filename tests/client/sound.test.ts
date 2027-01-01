@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createSound, createSoundDriver, nextLevel, readLevel, LEVEL_GAIN } from "../../public/app/sound.js";
 
-/** A fake AudioContext that records which sounds were built and started, when, and what connects where. */
-function fakeAudio() {
+/** A fake AudioContext that records which sounds were built and started, when, and what connects where. An old browser has no limiter. */
+function fakeAudio(opts: { limiter?: boolean } = {}) {
   const log: string[] = [];
   let made = 0;
   const gains: any[] = [];
@@ -11,6 +11,7 @@ function fakeAudio() {
   /** Every start, in order: the node's kind, its time, and the oscillator's frequency. */
   const starts: { kind: string; t: number; hz: number }[] = [];
   const disconnected: any[] = [];
+  const limiters: any[] = [];
   const param = () => {
     const p = {
       value: 0, first: undefined as number | undefined, peak: 0,
@@ -21,7 +22,7 @@ function fakeAudio() {
     return p;
   };
   /** Every recorded file started, with its time, rate, loop and the gain it goes through. */
-  const played = [] as { file: string; t: number; rate: number; loop: boolean; gain: number; via: any }[];
+  const played = [] as { file: string; t: number; rate: number; loop: boolean; gain: number; via: any; filters: any[] }[];
   const node = (kind: string) => ({
     kind,
     frequency: param(),
@@ -40,19 +41,30 @@ function fakeAudio() {
       if (kind === "osc") oscTypes.push(this.type);
       const file = (this.buffer as { file?: string } | null)?.file;
       if (file) {
-        const via = this.to[0] as any;
-        played.push({ file, t, rate: this.playbackRate.value || 1, loop: this.loop, gain: via?.gain?.value ?? 0, via });
+        // The gain it goes through, past any filter on the way.
+        const filters: any[] = [];
+        let via = this.to[0] as any;
+        for (; via?.kind === "filter"; via = via.to[0]) filters.push(via);
+        played.push({ file, t, rate: this.playbackRate.value || 1, loop: this.loop, gain: via?.gain?.value ?? 0, via, filters });
       }
     },
     stop() {},
   });
+  const destination = { kind: "destination" };
   const factory = () => {
     made++;
     return {
+      ...(opts.limiter === false ? {} : {
+        createDynamicsCompressor: () => {
+          const l = { ...node("limiter"), threshold: param(), knee: param(), ratio: param(), attack: param(), release: param() };
+          limiters.push(l);
+          return l;
+        },
+      }),
       currentTime: 0,
       sampleRate: 8000,
       state: "suspended",
-      destination: {},
+      destination,
       resume() { log.push("resume"); return Promise.resolve(); },
       createOscillator: () => node("osc"),
       createGain: () => {
@@ -67,7 +79,7 @@ function fakeAudio() {
       decodeAudioData: (bytes: any) => (bytes?.bad ? Promise.reject(new Error("bad")) : Promise.resolve({ file: bytes.file, duration: 1 })),
     };
   };
-  return { factory: factory as any, log, made: () => made, gains, oscTypes, starts, disconnected, played };
+  return { factory: factory as any, log, made: () => made, gains, oscTypes, starts, disconnected, played, limiters, destination };
 }
 
 test("sound does nothing until unlocked and when off", () => {
@@ -461,7 +473,8 @@ test("stopFinale cuts scheduled sound: the finale's gain is disconnected", () =>
   const finale = a.gains.filter((g) => g !== master && g.to.includes(master));
   assert.equal(finale.length, 1, "one finale gain, into the master");
   // Every other node of those sounds leads to the finale gain, never straight to the master.
-  assert.ok(a.gains.filter((g) => g !== master && g !== finale[0]).every((g) => g.to.includes(finale[0])));
+  const trim = a.limiters[0].to[0]; // the limiter's own gain, after the master
+  assert.ok(a.gains.filter((g) => g !== master && g !== trim && g !== finale[0]).every((g) => g.to.includes(finale[0])));
   s.stopFinale();
   assert.deepEqual(a.disconnected, [finale[0]]);
   // A later finale gets a fresh gain; a word's chime still goes straight to the master.
@@ -775,10 +788,10 @@ test("the moment sounds: their files, gains and rates", async () => {
   s.suddenDeath();
   const got = a.played.map((p) => [p.file, p.gain, p.rate]);
   assert.deepEqual(got, [
-    ["chime.wav", 0.55, 1],
+    ["chime.wav", 0.5, 1],
     ["heart-lost-a.mp3", 0.6, 2],
     ["heart-gained.mp3", 0.7, 0.5],
-    ["patter-vibes.wav", 0.45, 1],
+    ["patter-vibes.wav", 0.55, 1],
     ["game-start.mp3", 0.7, 1],
     ["sudden-death.mp3", 0.7, 1],
   ]);
@@ -798,6 +811,70 @@ test("tick and tock alternate, 0.55 and 0.48; the last 3 s at rate 1.05", async 
   assert.notEqual(ticks[1][0], first);
   for (const [file, gain] of ticks) assert.equal(gain, file === "tick.wav" ? 0.55 : 0.48);
   assert.deepEqual(ticks.map((t) => t[2]), [1, 1, 1.05, 1.05]);
+});
+
+test("only the last 3 s's ticks are softened: a peaking filter, 2700 Hz, Q 0.9, -3 dB", async () => {
+  const { a, s } = await recorded();
+  s.tick(false);
+  s.tick(false);
+  s.tick(true);
+  s.tick(true);
+  assert.deepEqual(a.played.map((p) => p.filters.length), [0, 0, 1, 1]);
+  for (const p of a.played.slice(2)) {
+    const f = p.filters[0];
+    assert.deepEqual([f.type, f.frequency.value, f.Q.value, f.gain.value], ["peaking", 2700, 0.9, -3]);
+  }
+  assert.ok(a.played.every((p) => p.via.to.includes(a.gains[0])), "all into the master gain");
+});
+
+test("bombs that go off together: 0.09 s apart, sharing the level; one alone is unchanged", async () => {
+  const { a, s } = await recorded();
+  s.explode();
+  s.explode(0, 1);
+  assert.deepEqual(a.played.map((p) => [p.t, p.gain]), [[0, 0.8], [0, 0.8]]);
+  a.played.length = 0;
+  for (let k = 0; k < 3; k++) s.explode(k, 3);
+  a.played.forEach((p, k) => {
+    assert.ok(near(p.t, 0.09 * k), `bang ${k} at ${p.t}`);
+    assert.ok(near(p.gain, 0.8 / Math.sqrt(3)));
+  });
+  assert.equal(a.played.length, 3);
+});
+
+test("the synthesised boom is spaced and shares the level too", () => {
+  const a = fakeAudio();
+  const s = createSound(a.factory);
+  s.unlock();
+  const gainsBefore = a.gains.length;
+  s.explode(2, 4);
+  assert.equal(a.starts.length, 3);
+  assert.ok(a.starts.every((x) => near(x.t, 0.18)), "every layer 2 × 0.09 s later");
+  const peaks = a.gains.slice(gainsBefore).map((g) => g.gain.peak).sort((x, y) => x - y);
+  [0.08, 0.11, 0.13].forEach((want, i) => assert.ok(near(peaks[i], want), `half the level: ${peaks[i]}`));
+});
+
+test("a limiter sits between the master gain and the speakers, and adds no level of its own", () => {
+  const a = fakeAudio();
+  createSound(a.factory).unlock();
+  const [master, trim] = a.gains;
+  assert.equal(a.limiters.length, 1);
+  const l = a.limiters[0];
+  assert.deepEqual(master.to, [l], "the master goes only into the limiter");
+  assert.deepEqual(l.to, [trim]);
+  assert.deepEqual(trim.to, [a.destination]);
+  assert.deepEqual([l.threshold, l.ratio, l.knee, l.attack, l.release].map((p) => p.value), [-3, 20, 0, 0.002, 0.12]);
+  // The browser turns a compressor's output up by (1 / its gain at full level) ^ 0.6; the trim undoes exactly that.
+  const fullLevelDb = -3 + 3 / 20;
+  assert.ok(near(trim.gain.value * (1 / 10 ** (fullLevelDb / 20)) ** 0.6, 1));
+});
+
+test("a browser without a limiter plays straight to the speakers", () => {
+  const a = fakeAudio({ limiter: false });
+  const s = createSound(a.factory);
+  s.unlock();
+  assert.deepEqual(a.gains[0].to, [a.destination]);
+  s.explode();
+  assert.ok(a.log.includes("start:noise"));
 });
 
 test("the fizz: the loop from 0.4 s, up to 0.5, down to 0.2 from 70% of the lap, through the finale's gain", async () => {
@@ -830,11 +907,11 @@ test("places on tubular bells (G5 from C5 pitched up), the tune on glockenspiel,
   assert.equal(a.starts.filter((p) => p.kind === "osc").length, 0, "no triangle notes");
 });
 
-test("award cards: award.wav at 0.56, climbing", async () => {
+test("award cards: award.wav at 0.45, climbing", async () => {
   const { a, s } = await recorded();
   for (let k = 0; k < 4; k++) s.award(9.95 + 0.16 * k, k);
   assert.deepEqual(a.played.map((p) => p.file), Array(4).fill("award.wav"));
-  assert.ok(a.played.every((p) => p.gain === 0.56));
+  assert.ok(a.played.every((p) => p.gain === 0.45));
   a.played.forEach((p, k) => {
     assert.ok(near(p.rate, awardRate(k)));
     assert.ok(near(p.t, 9.95 + 0.16 * k));
@@ -858,14 +935,21 @@ test("joins: four instruments at random, never the same twice in a row; the note
       ? JOIN_GLOCK_HZ[step] / (p.file === "note-glock.mp3" ? 1054 : 1573)
       : joinNotes(...measured[p.file])[step] / measured[p.file][0];
     assert.ok(near(p.rate, want), `join ${i} (${p.file}) at its note`);
-    assert.equal(p.gain, p.file.startsWith("note-glock") ? 0.33 : 0.6);
+    assert.equal(p.gain, p.file.startsWith("note-glock") ? 0.54 : 0.6);
   });
+});
+
+test("joins: the glockenspiel's soft bell is 0.7 × its own gain", async () => {
+  const { a, s } = await recorded({ random: () => 0.99 }); // the last instrument: the glockenspiel
+  s.join(true);
+  assert.ok(a.played[0].file.startsWith("note-glock"));
+  assert.ok(near(a.played[0].gain, 0.54 * 0.7));
 });
 
 test("joins: soft is 0.7 × the gain; resetJoins starts at C again", async () => {
   const { a, s } = await recorded({ random: () => 0 });
   s.join(true);
-  assert.ok(near(a.played[0].gain, (a.played[0].file.startsWith("note-glock") ? 0.33 : 0.6) * 0.7));
+  assert.ok(near(a.played[0].gain, (a.played[0].file.startsWith("note-glock") ? 0.54 : 0.6) * 0.7));
   s.join(false);
   s.resetJoins();
   s.join(false);
@@ -1131,15 +1215,17 @@ test("Groups' circles: one shared tick at the calm rate, whatever each circle's 
 });
 
 test("Groups' circles: an explosion for each explosion moment", () => {
-  const { order, sound } = recordingSound();
+  const { order, args, sound } = recordingSound();
   const d = createSoundDriver(sound, () => 0);
   d.view(circles([table(1), table(2), table(3)]));
   d.view(circles([table(1), table(2), table(3)], { lastEvent: "explosion", moments: [{ kind: "hearts", pids: ["a", "c"] }, { kind: "explosion", table: 1 }, { kind: "explosion", table: 3 }] }));
   assert.deepEqual(order.filter((o) => o === "explode"), ["explode", "explode"]);
+  assert.deepEqual(args.explode, [[0, 2], [1, 2]], "each knows its place among them");
   // One bomb: one explosion, as in Classic.
   order.length = 0;
   d.view(circles([table(1), table(2), table(3)], { lastEvent: "explosion", moments: [{ kind: "explosion", table: 2 }] }));
   assert.deepEqual(order, ["explode"]);
+  assert.deepEqual(args.explode.at(-1), [0, 1]);
 });
 
 /** The final's view: one circle, the changeover holding its first turn. */

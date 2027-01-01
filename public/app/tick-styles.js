@@ -36,6 +36,20 @@ const TOCK_GAIN = 0.48;
 const URGENT_RATE = 1.05;
 
 /**
+ * The last 3 s come four times a second: a little less of the sharp part, so they press without stinging.
+ * @param {any} ctx @returns {any} the filter, or null in a browser without one
+ */
+function softened(ctx) {
+  if (typeof ctx.createBiquadFilter !== "function") return null;
+  const soft = ctx.createBiquadFilter();
+  soft.type = "peaking";
+  soft.frequency.value = 2700;
+  soft.Q.value = 0.9;
+  soft.gain.value = -3;
+  return soft;
+}
+
+/**
  * @typedef {{ tick?: any, tock?: any } | null | undefined} TickFiles the decoded tick.wav and tock.wav
  * @type {{ label: string, play(ctx: any, out: any, urgent: boolean, files?: TickFiles): void }}
  */
@@ -50,13 +64,8 @@ export const TICK_TOCK = {
       src.playbackRate.value = urgent ? URGENT_RATE : 1;
       const gain = ctx.createGain();
       gain.gain.value = high ? TICK_GAIN : TOCK_GAIN;
-      // The last 3 s come four times a second: a little less of the sharp part, so they press without stinging.
-      if (urgent && typeof ctx.createBiquadFilter === "function") {
-        const soft = ctx.createBiquadFilter();
-        soft.type = "peaking";
-        soft.frequency.value = 2700;
-        soft.Q.value = 0.9;
-        soft.gain.value = -3;
+      const soft = urgent ? softened(ctx) : null;
+      if (soft) {
         src.connect(soft);
         soft.connect(gain);
       } else src.connect(gain);

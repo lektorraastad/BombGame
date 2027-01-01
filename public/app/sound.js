@@ -80,9 +80,10 @@ const GAIN = {
   chime: 0.5, explosion: 0.8, fall: 0.6, rise: 0.7, patter: 0.55, fizz: 0.5, fizzSlow: 0.2, place: 0.55, tune: 0.54,
   chord: 0.4, award: 0.45, join: 0.6, joinGlock: 0.54, joinSoft: 0.7, gameStart: 0.7, suddenDeath: 0.7,
 };
-/** The limiter's threshold; a single sound peaks below it. */
+/** The limiter: only sounds that add up past this level (Groups' bombs) are held down. */
 const LIMIT_DB = -3;
-/** Bombs that go off together (Groups): each this much later, and sharing the level. */
+const LIMIT_RATIO = 20;
+/** Bombs that go off together (Groups) start this far apart. */
 const BANG_GAP_SEC = 0.09;
 const FALL_RATE = 2; // an octave up
 const RISE_RATE = 0.5; // an octave down
@@ -175,7 +176,31 @@ function synthChime(c, out, d) {
 }
 
 /**
- * Every sound goes through one master gain node, set from the level.
+ * Connects the master gain to the speakers through a limiter, so sounds on top of each other never
+ * clip. A browser without a compressor connects straight through.
+ * @param {any} c @param {any} master
+ */
+function connectLimited(c, master) {
+  if (typeof c.createDynamicsCompressor !== "function") {
+    master.connect(c.destination);
+    return;
+  }
+  const limiter = c.createDynamicsCompressor();
+  limiter.threshold.value = LIMIT_DB;
+  limiter.knee.value = 0;
+  limiter.ratio.value = LIMIT_RATIO;
+  limiter.attack.value = 0.002;
+  limiter.release.value = 0.12;
+  // The browser turns a compressor's output up by (1 / its gain at 0 dBFS) ^ 0.6; the trim takes that back out.
+  const trim = c.createGain();
+  trim.gain.value = 10 ** ((LIMIT_DB * (1 - 1 / LIMIT_RATIO) * 0.6) / 20);
+  master.connect(limiter);
+  limiter.connect(trim);
+  trim.connect(c.destination);
+}
+
+/**
+ * Every sound goes through one master gain node, set from the level, and then the limiter.
  * @param {() => any} audioContextFactory makes an AudioContext (or a fake in tests)
  * @param {{ play(ctx: any, out: any, urgent: boolean, files?: any): void }} [tickStyle] defaults to tick-tock (Roy's choice)
  * @param {((file: string) => Promise<ArrayBuffer>) | null} [load] fetches one file of SOUND_FILES; without it every sound is synthesised
@@ -265,21 +290,7 @@ export function createSound(audioContextFactory, tickStyle = TICK_TOCK, load = n
           ctx = audioContextFactory();
           master = ctx.createGain();
           master.gain.value = LEVEL_GAIN[level];
-          // A safety limiter: silent work until several sounds add up past about -3 dBFS (Groups' bombs).
-          // The browser's compressor adds its own make-up gain, (1 / gain at 0 dBFS)^0.6; the trim takes it back out.
-          if (typeof ctx.createDynamicsCompressor === "function") {
-            const limiter = ctx.createDynamicsCompressor();
-            limiter.threshold.value = LIMIT_DB;
-            limiter.knee.value = 0;
-            limiter.ratio.value = 20;
-            limiter.attack.value = 0.002;
-            limiter.release.value = 0.12;
-            const trim = ctx.createGain();
-            trim.gain.value = 10 ** ((LIMIT_DB * (1 - 1 / 20) * 0.6) / 20);
-            master.connect(limiter);
-            limiter.connect(trim);
-            trim.connect(ctx.destination);
-          } else master.connect(ctx.destination);
+          connectLimited(ctx, master);
         } catch {
           ctx = null;
           master = null;
@@ -301,19 +312,22 @@ export function createSound(audioContextFactory, tickStyle = TICK_TOCK, load = n
     /**
      * The boom, three layers into the master: a short snap, a triangle body falling in pitch,
      * and a low-passed crackle blast that dies away with a few embers.
+     * Bang k of `of` that go off together (Groups): each a little later, sharing the level.
      */
     explode(k = 0, of = 1) {
       const c = ready();
       if (!c) return;
+      const delay = k * BANG_GAP_SEC;
+      const share = 1 / Math.sqrt(of);
       // One of the three recordings at random, never the same twice in a row.
       const files = EXPLOSIONS.filter(has);
       if (files.length > 0) {
         const file = files[pickExplosion(files.length, files.indexOf(lastExplosion), random)];
         lastExplosion = file;
-        play(c, master, file, { gain: GAIN.explosion / Math.sqrt(Math.max(1, of)), delay: k * BANG_GAP_SEC });
+        play(c, master, file, { gain: GAIN.explosion * share, delay });
         return;
       }
-      const t = c.currentTime;
+      const t = c.currentTime + delay;
       // The snap: 40 ms of white noise through a band-pass.
       if (!snap) {
         const length = Math.floor(c.sampleRate * 0.04);
@@ -329,7 +343,7 @@ export function createSound(audioContextFactory, tickStyle = TICK_TOCK, load = n
       band.Q.value = 1.1;
       const snapGain = c.createGain();
       snapGain.gain.setValueAtTime(SILENT, t);
-      snapGain.gain.exponentialRampToValueAtTime(0.16, t + 0.003);
+      snapGain.gain.exponentialRampToValueAtTime(0.16 * share, t + 0.003);
       snapGain.gain.exponentialRampToValueAtTime(SILENT, t + 0.04);
       snapSrc.connect(band);
       band.connect(snapGain);
@@ -343,7 +357,7 @@ export function createSound(audioContextFactory, tickStyle = TICK_TOCK, load = n
       body.frequency.exponentialRampToValueAtTime(46, t + 0.22);
       const bodyGain = c.createGain();
       bodyGain.gain.setValueAtTime(SILENT, t);
-      bodyGain.gain.exponentialRampToValueAtTime(0.26, t + 0.006);
+      bodyGain.gain.exponentialRampToValueAtTime(0.26 * share, t + 0.006);
       bodyGain.gain.exponentialRampToValueAtTime(SILENT, t + 0.32);
       body.connect(bodyGain);
       bodyGain.connect(master);
@@ -372,7 +386,7 @@ export function createSound(audioContextFactory, tickStyle = TICK_TOCK, load = n
       low.frequency.exponentialRampToValueAtTime(120, t + 0.42);
       const blastGain = c.createGain();
       blastGain.gain.setValueAtTime(SILENT, t);
-      blastGain.gain.exponentialRampToValueAtTime(0.22, t + 0.008);
+      blastGain.gain.exponentialRampToValueAtTime(0.22 * share, t + 0.008);
       blastGain.gain.exponentialRampToValueAtTime(SILENT, t + 0.8);
       blast.connect(low);
       low.connect(blastGain);
