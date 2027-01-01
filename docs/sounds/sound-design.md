@@ -2,6 +2,8 @@
 
 *Written 12 December 2026 from Roy's chat about ElevenLabs. Status: **approved by Roy** (12 Dec). **All sounds picked and reviewed (14 Dec). Handed over 14 Dec:** the files are on the repo branch `sounds`, and the brief for Claude Code is `handover-sounds.md` in this Project.*
 
+> **Changed on 31 December 2026:** the sound refinement (`handover-refinement.md` in this folder) replaced seven of the files and changed four gains, and added a limiter and the spacing of Groups' bombs. Where the gains and levels below differ, that document is right.
+
 ## Review before handover (Roy, 13 Dec; done 14 Dec)
 Roy asked to look at these again before anything was sent to Claude Code. **He approved both as they are on 14 December**, after listening on the updated listening page with the hearts shown ("everything is good"):
 - **Heart lost: the sound, its timing and its pitch.** Version A, played **0.7 s after the bang** (today 0.35 s), **one octave up** (playbackRate 2, which also halves its length to about 0.44 s). The bang is not turned down under it. This also means a **game change**: the "−1 heart" animation on the projector and the laptops moves to 0.7 s after the bang as well, so sound and picture stay together (today the sound waits `FALL_DELAY_MS` = 350 ms in `sound.js`; the animation timing lives in `motion.js` / the renderers).
